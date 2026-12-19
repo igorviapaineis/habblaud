@@ -11867,7 +11867,8 @@ html.is-replay #world {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: var(--ui-bg-solid);
+  /* Opaco (o --ui-bg-solid sem a transparência): o texto que rola por baixo não aparece através. */
+  background: rgb(20, 24, 33);
 }
 
 .ui-inbox__top {
@@ -12119,4 +12120,7 @@ html.is-replay #world {
 .is-team .ui-help__team {
   grid-column: 1 / -1;
   display: block;
+}
+.ui-help__team > p {
+  margin-bottom: 14px;
 }

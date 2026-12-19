@@ -141,7 +141,7 @@ export class Inbox implements UiComponent {
     // Aba em segundo plano: a cada 3 leituras, para o aviso de pendência nova chegar (o servidor guarda a lista 15 s).
     let tick = 0;
     setInterval(() => {
-      if (document.visibilityState === 'visible' || ++tick % 3 === 0) void this.load();
+      if (document.visibilityState === 'visible' || (this.view === 'mine' && ++tick % 3 === 0)) void this.load();
     }, POLL_MS);
   }
 
@@ -163,11 +163,17 @@ export class Inbox implements UiComponent {
     if (this.isOpen) this.el.hidePopover();
   }
 
-  toggle(): void {
-    if (this.isOpen) return this.hide();
+  private place(): void {
     const r = this.button.getBoundingClientRect();
     this.el.style.top = `${Math.round(r.bottom + 8)}px`;
-    this.el.style.right = `${Math.max(8, Math.round(innerWidth - r.right - 4))}px`;
+    // A conversa (painel largo) não passa da borda esquerda da tela.
+    const right = Math.max(8, Math.round(innerWidth - r.right - 4));
+    this.el.style.right = `${Math.min(right, Math.max(8, innerWidth - this.el.offsetWidth - 8))}px`;
+  }
+
+  toggle(): void {
+    if (this.isOpen) return this.hide();
+    this.place();
     this.el.showPopover();
     // A conversa que ficou aberta continua como estava (texto, anexos, rascunho); só é conferida: pode ter saído do
     // acesso da pessoa.
@@ -217,10 +223,11 @@ export class Inbox implements UiComponent {
     }
     const n = this.list?.items.length ?? 0;
     if (this.list?.linked) {
-      const refs = new Set(this.list.items.map((i) => i.ref));
-      // Até 5 avisos por leitura: uma leva grande vira barulho.
+      // Até 5 avisos por leitura: uma leva grande vira barulho. O conjunto só cresce: uma leitura que falhou em parte
+      // (o servidor engole a falha das tarefas) não faz o item voltar como novo.
+      // ponytail: item que sai e volta (tarefa devolvida) não avisa de novo; expirar o visto se isso fizer falta.
       if (this.seen) for (const item of this.list.items.filter((i) => !this.seen!.has(i.ref)).slice(0, 5)) this.onNew?.(item);
-      this.seen = refs;
+      this.seen = new Set([...(this.seen ?? []), ...this.list.items.map((i) => i.ref)]);
     }
     setText(this.badge, String(n));
     this.badge.hidden = n === 0;
@@ -232,6 +239,7 @@ export class Inbox implements UiComponent {
   private draw(): void {
     // A conversa ocupa um painel largo; a lista volta ao estreito.
     this.el.classList.toggle('is-detail', !!this.detail);
+    if (this.isOpen) this.place();
     if (this.detail) return this.drawDetail(this.detail);
     const children: Node[] = [];
     for (const text of [this.notice, this.error]) if (text) children.push(h('p', { class: 'ui-inbox__note', role: 'status', text }));
