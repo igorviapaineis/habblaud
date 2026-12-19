@@ -4150,7 +4150,6 @@ export const EN: Readonly<Record<string, string>> = {
   "Cancelar execução": "Cancel execution",
   "Criando a tarefa…": "Creating the task…",
   "Clique para ver a sala": "Click to view the room",
-  "Suas pendências no Paperclip. Clique para abrir a lista.": "What is waiting on you in Paperclip. Click to open the list.",
   "a execução não foi encontrada no Paperclip": "the execution was not found in Paperclip",
   "Cada agente do Paperclip é um personagem, e as pessoas da equipe também aparecem no escritório. Quem está trabalhando fica na mesa; o status segue o que o Paperclip informa.": "Each Paperclip agent is a character, and the people on the team also show up in the office. Whoever is working sits at their desk; the status follows what Paperclip reports.",
   "Pendências": "Waiting on you",

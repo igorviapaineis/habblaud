@@ -17,9 +17,9 @@ export const teamRole = (a: Pick<AgentInfo, 'id' | 'role'>): string | undefined 
 /** Dica da sala: no modo equipe o caminho é virtual (/paperclip/<id da empresa>/...) e não diz nada a quem lê. */
 export const roomHint = (path: string): string => (access().team ? tr('Clique para ver a sala') : tr('{0}\nClique para ver a sala', [path]));
 
-/** Contadores do topo: pessoas fora de "agentes" e "trabalhando"; "precisam de você" são as pendências da pessoa. */
-export function teamCounters(c: Counters, agents: readonly Pick<AgentInfo, 'id' | 'status'>[], pending: number | null): Counters {
-  const out = { ...c, waiting: pending ?? 0 };
+/** Contadores do topo: pessoas fora de "agentes" e "trabalhando" (as pendências têm botão próprio). */
+export function teamCounters(c: Counters, agents: readonly Pick<AgentInfo, 'id' | 'status'>[]): Counters {
+  const out = { ...c };
   for (const a of agents) {
     if (!isPerson(a) || !isPresent(a)) continue;
     out.agents--;

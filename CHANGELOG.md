@@ -51,10 +51,12 @@ do meio (0.**3**.0).
   o "Voltar" e o campo de resposta sempre à vista; o pedido vem recolhido quando já há conversa, que abre no último
   comentário. Ctrl+Enter (⌘+Enter no Mac) comenta, "Aprovar" é o botão principal, o anexo tem botão próprio, as listas
   numeradas mostram os números e endereços soltos viram link.
-- **Topo do modo equipe:** "precisam de você" conta as suas pendências e abre a lista, o título da aba leva o mesmo
-  número e uma pendência nova toca o sino e avisa pelo navegador (com a aba em segundo plano, a lista é relida a cada
-  3 minutos). Pessoas não contam mais como agentes nem como "trabalhando"; saem o contador de subagentes, os cartões de
-  uso das contas e o Histórico de sessões, que são do Claude Code.
+- **Topo do modo equipe:** o resumo fica no centro e os botões das janelas da equipe (Pendências, Recentes, Agenda,
+  Equipe), com nome, à direita, de onde as janelas abrem; a Atividade vai para baixo, à direita. Pendências acende
+  quando há algo esperando, e o "precisam de você", que abria a mesma lista, sai. O título da aba leva o número de
+  pendências e uma pendência nova toca o sino e avisa pelo navegador (com a aba em segundo plano, a lista é relida a
+  cada 3 minutos). Pessoas não contam mais como agentes nem como "trabalhando"; saem o contador de subagentes, os
+  cartões de uso das contas e o Histórico de sessões, que são do Claude Code.
 - **Cartão do agente e da pessoa no modo equipe:** sem Subagentes, Linha do tempo, Estatísticas nem "Dispensar", que
   são de sessão do Claude Code; a vida social vai para o fim. O cartão de pessoa não mostra o botão do terminal, e a
   lista lateral anuncia cada um pelo cargo ("Pessoa da equipe" para gente), não como "agente principal".

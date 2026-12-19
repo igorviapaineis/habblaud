@@ -10,8 +10,7 @@ describe('modo equipe', () => {
       { id: 'person:u1', status: 'working' as const },
       { id: 'person:u2', status: 'offline' as const },
     ];
-    expect(teamCounters(base, agents, 21)).toEqual({ ...base, agents: 2, working: 1, waiting: 21 });
-    expect(teamCounters(base, [], null).waiting).toBe(0);
+    expect(teamCounters(base, agents)).toEqual({ ...base, agents: 2, working: 1 });
   });
 
   it('reconhece a pessoa pelo id', () => {
