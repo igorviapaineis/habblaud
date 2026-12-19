@@ -45,6 +45,13 @@ do meio (0.**3**.0).
   administrador também pausa, retoma e cancela execução. No Paperclip a ação aparece em nome da pessoa. Cada ação fica
   registrada.
 
+### Alterado
+
+- **Conversa da tarefa mais fácil de ler e responder (modo equipe):** a pendência abre num painel largo, com o título,
+  o "Voltar" e o campo de resposta sempre à vista; o pedido vem recolhido quando já há conversa, que abre no último
+  comentário. Ctrl+Enter (⌘+Enter no Mac) comenta, "Aprovar" é o botão principal, o anexo tem botão próprio, as listas
+  numeradas mostram os números e endereços soltos viram link.
+
 ### Corrigido
 
 - **Recentes e Agenda respeitam a lista `"agents"` da ACL (modo equipe):** quem tem a lista só vê as tarefas

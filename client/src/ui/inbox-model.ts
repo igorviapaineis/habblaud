@@ -31,9 +31,10 @@ export function answerOf(q: InboxQuestion, checked: readonly string[], other: st
 
 /** Pedaço de texto em linha: o que o markdown das tarefas usa no dia a dia. */
 export type Span = { kind: 'text' | 'bold' | 'italic' | 'code'; text: string } | { kind: 'link'; text: string; href: string };
-export type Block = { kind: 'p' | 'h'; spans: Span[] } | { kind: 'ul' | 'ol'; items: Span[][] };
+export type Block = { kind: 'p' | 'h'; spans: Span[] } | { kind: 'ul' | 'ol'; items: Span[][]; start?: number };
 
-const INLINE = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)|(?<![*\w])\*([^*\n]+)\*(?![*\w])/g;
+// Endereço solto: termina antes da pontuação final da frase.
+const INLINE = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)|(?<![*\w])\*([^*\n]+)\*(?![*\w])|(?<![\w/])(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]'"])/g;
 
 export function inlineSpans(line: string): Span[] {
   const out: Span[] = [];
@@ -43,7 +44,8 @@ export function inlineSpans(line: string): Span[] {
     if (m[1] !== undefined) out.push({ kind: 'bold', text: m[1] });
     else if (m[2] !== undefined) out.push({ kind: 'code', text: m[2] });
     else if (m[3] !== undefined) out.push({ kind: 'link', text: m[3], href: m[4] });
-    else out.push({ kind: 'italic', text: m[5] });
+    else if (m[5] !== undefined) out.push({ kind: 'italic', text: m[5] });
+    else out.push({ kind: 'link', text: m[6], href: m[6] });
     at = m.index + m[0].length;
   }
   if (at < line.length) out.push({ kind: 'text', text: line.slice(at) });
@@ -68,7 +70,11 @@ export function markdownBlocks(source: string): Block[] {
       const kind = item[1] ? 'ul' : 'ol';
       const last = blocks.at(-1);
       if (last && last.kind === kind) last.items.push(inlineSpans(item[3]));
-      else blocks.push({ kind, items: [inlineSpans(item[3])] });
+      else {
+        // Lista numerada que recomeça depois de um parágrafo segue o número do texto.
+        const start = kind === 'ol' ? Number(item[2]) : 1;
+        blocks.push({ kind, items: [inlineSpans(item[3])], ...(start > 1 ? { start } : {}) });
+      }
     } else para.push(line);
   }
   flush();

@@ -22,4 +22,22 @@ describe('pendências na página', () => {
     expect(blocks.map((b) => b.kind)).toEqual(['h', 'ol', 'ul', 'p']);
     expect(blocks[1]).toMatchObject({ items: [expect.anything(), expect.anything()] });
   });
+
+  it('liga endereços soltos sem a pontuação da frase', () => {
+    expect(inlineSpans('veja https://x.io/a?b=1. e (https://y.io/c), ok')).toEqual([
+      { kind: 'text', text: 'veja ' },
+      { kind: 'link', text: 'https://x.io/a?b=1', href: 'https://x.io/a?b=1' },
+      { kind: 'text', text: '. e (' },
+      { kind: 'link', text: 'https://y.io/c', href: 'https://y.io/c' },
+      { kind: 'text', text: '), ok' },
+    ]);
+    expect(inlineSpans('[d](https://x.io/y)')).toEqual([{ kind: 'link', text: 'd', href: 'https://x.io/y' }]);
+    expect(inlineSpans('`https://x.io` ftp://z.io')).toEqual([{ kind: 'code', text: 'https://x.io' }, { kind: 'text', text: ' ftp://z.io' }]);
+  });
+
+  it('lista numerada que recomeça depois de um parágrafo segue o número', () => {
+    const blocks = markdownBlocks('1. um\n2. dois\n\nmeio\n\n3. três');
+    expect(blocks[0]).not.toHaveProperty('start');
+    expect(blocks[2]).toMatchObject({ kind: 'ol', start: 3 });
+  });
 });

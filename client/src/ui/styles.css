@@ -11832,15 +11832,71 @@ html.is-replay #world {
 }
 
 .ui-inbox {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   width: 440px;
   max-height: min(720px, calc(100vh - var(--top-h) - 24px));
 }
 
+/* A rolagem é do corpo: o cabeçalho da janela (título e fechar) fica parado. */
 .ui-inbox__body {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
   padding: 0 14px 10px;
+}
+
+/* Conversa aberta: painel largo e alto, com o cabeçalho da tarefa e a resposta fixos (a conversa rola entre eles). */
+.ui-inbox.is-detail {
+  width: min(760px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--top-h) - 24px);
+}
+
+.ui-inbox.is-detail .ui-inbox__body {
+  padding-bottom: 0;
+}
+
+.ui-inbox__top,
+.ui-inbox__compose {
+  position: sticky;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--ui-bg-solid);
+}
+
+.ui-inbox__top {
+  top: 0;
+  align-items: flex-start;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.ui-inbox__compose {
+  bottom: 0;
+  margin-top: auto;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.ui-inbox__brief > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-muted);
+}
+
+.ui-inbox__brief[open] > summary {
+  margin-bottom: 6px;
+}
+
+.ui-inbox__comment.is-last {
+  box-shadow: inset 3px 0 0 var(--ui-accent);
 }
 
 .ui-inbox__item {
@@ -11872,7 +11928,8 @@ html.is-replay #world {
 }
 
 .ui-inbox__text {
-  font-size: 12.5px;
+  font-size: 13px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -11924,7 +11981,8 @@ html.is-replay #world {
 }
 
 @media (max-width: 600px) {
-  .ui-inbox {
+  .ui-inbox,
+  .ui-inbox.is-detail {
     width: auto;
   }
 }
@@ -11948,10 +12006,15 @@ html.is-replay #world {
   overflow-wrap: anywhere;
 }
 
-.ui-inbox__picker {
-  max-width: 100%;
-  font-size: 12px;
-  color: var(--ui-muted);
+.ui-inbox__attach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.ui-inbox__attach > .ui-inbox__files {
+  flex-basis: 100%;
 }
 
 .ui-inbox__text > p,
@@ -11962,7 +12025,15 @@ html.is-replay #world {
 
 .ui-inbox__text ul,
 .ui-inbox__text ol {
-  padding-left: 18px;
+  padding-left: 20px;
+}
+
+.ui-inbox__text ul {
+  list-style: disc;
+}
+
+.ui-inbox__text ol {
+  list-style: decimal;
 }
 
 .ui-inbox__text code {
