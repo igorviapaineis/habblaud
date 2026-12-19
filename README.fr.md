@@ -145,8 +145,8 @@ Personne n'installe rien sur son ordinateur.
 - **Les agents de Paperclip** avec leur nom et leur poste, chacun dans la salle de son service, avec l'état en direct.
 - **Les membres de l'équipe** dont la clé est liée (`"paperclipKey"`) comme personnages, dans la salle de leur service.
 - **En attente de vous :** ce qui vous attend dans Paperclip (validations, questions des agents, tâches pour vous). La
-  conversation s'ouvre dans un panneau large, avec les pièces jointes, et vous pouvez **Approuver**, demander des
-  changements et **Commenter** sans quitter le bureau. Le nombre s'affiche en haut et dans le titre de l'onglet, et un
+  conversation s'ouvre dans un panneau large, avec les pièces jointes, et vous pouvez **Envoyer** un message à l'agent (lors d'une revue, la
+  tâche lui revient) ou **Approuver** sans quitter le bureau. Le nombre s'affiche en haut et dans le titre de l'onglet, et un
   nouvel élément fait sonner la cloche et envoie une notification du navigateur.
 - **Récentes :** les tâches terminées, pour les commenter plus tard.
 - **Agenda :** les routines de Paperclip avec leur prochaine exécution et **Exécuter maintenant**.

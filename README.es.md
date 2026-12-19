@@ -143,8 +143,8 @@ nada en su computadora.
 - **Agentes de Paperclip** con nombre y cargo, cada uno en la sala de su sector, con el estado en vivo.
 - **Personas del equipo** con la clave vinculada (`"paperclipKey"`) como personajes, en la sala del sector de cada una.
 - **Pendientes:** lo que te espera en Paperclip (aprobaciones, preguntas de los agentes, tareas para ti). La
-  conversación se abre en un panel ancho, con adjuntos, y puedes **Aprobar**, pedir cambios y **Comentar** sin salir de
-  la oficina. El número aparece arriba y en el título de la pestaña, y un pendiente nuevo toca la campana y avisa por el
+  conversación se abre en un panel ancho, con adjuntos, y puedes **Enviar** un mensaje al agente (en una revisión, la tarea
+  vuelve a él) o **Aprobar** sin salir de la oficina. El número aparece arriba y en el título de la pestaña, y un pendiente nuevo toca la campana y avisa por el
   navegador.
 - **Recientes:** las tareas terminadas, para comentar después.
 - **Agenda:** las rutinas de Paperclip con su próximo horario y **Ejecutar ahora**.

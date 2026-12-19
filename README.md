@@ -141,8 +141,8 @@ on their own computer.
 - **Paperclip agents** with name and role, each in the room of its sector, with live status.
 - **Team members** with a linked key (`"paperclipKey"`) as characters, in the room of their sector.
 - **Waiting on you:** what waits for you in Paperclip (approvals, questions from agents, tasks for you). The
-  conversation opens in a wide panel, with attachments, and you can **Approve**, ask for changes and **Comment** without
-  leaving the office. The count shows in the top bar and in the tab title, and a new item rings the bell and sends a
+  conversation opens in a wide panel, with attachments, and you can **Send** the agent a message (on a review, the task
+  goes back to it) or **Approve** without leaving the office. The count shows in the top bar and in the tab title, and a new item rings the bell and sends a
   browser notification.
 - **Recent:** finished tasks, to comment on later.
 - **Schedule:** Paperclip routines with their next run and **Run now**.

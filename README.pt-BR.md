@@ -139,7 +139,8 @@ instala nada.
 - **Agentes do Paperclip** com nome e cargo, cada um na sala do seu setor, com o status ao vivo.
 - **Pessoas da equipe** com a chave ligada (`"paperclipKey"`) como personagens, na sala do setor de cada uma.
 - **Pendências:** o que espera por você no Paperclip (aprovações, perguntas dos agentes, tarefas para você). A conversa
-  abre num painel largo, com anexos, e dá para **Aprovar**, pedir mudanças e **Comentar** sem sair do escritório. O
+  abre num painel largo, com anexos, e dá para **Enviar** uma mensagem ao agente (na revisão, a tarefa
+  volta para ele) ou **Aprovar** sem sair do escritório. O
   número aparece no topo e no título da aba, e pendência nova toca o sino e avisa pelo navegador.
 - **Recentes:** as tarefas concluídas, para comentar depois.
 - **Agenda:** as rotinas do Paperclip com o próximo horário e **Rodar agora**.

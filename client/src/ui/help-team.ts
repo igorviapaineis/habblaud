@@ -16,7 +16,7 @@ export function teamHelpSection(): HTMLElement {
     list([
       tr('"Precisam de você", na barra do topo, conta o que espera por você no Paperclip: tarefas para revisar, aprovações e perguntas dos agentes. Clique para abrir a lista; o título da aba mostra o mesmo número.'),
       tr('Abra um item para ler a conversa da tarefa. Responda no campo de baixo (Ctrl+Enter, ou ⌘+Enter no Mac, envia) e anexe arquivos se precisar.'),
-      tr('Aprovar (ou concluir a tarefa) pede um segundo clique para confirmar; Pedir mudanças envia o que você escreveu no campo. O que você faz aqui vai direto para o Paperclip.'),
+      tr('Para o agente agir, escreva no campo e clique em Enviar: numa revisão, a tarefa volta para ele com a sua mensagem. Aprovar (ou concluir a tarefa) fecha sem mandar texto e pede um segundo clique para confirmar. O que você faz aqui vai direto para o Paperclip.'),
       tr('Com as notificações do navegador ligadas (Configurações), uma pendência nova avisa mesmo com a aba em segundo plano.'),
     ]),
     h('h3', { text: tr('Recentes, Agenda e Equipe') }),

@@ -332,6 +332,8 @@ export class Inbox implements UiComponent {
       if (typeof v === 'string') f.value = v;
       else if (v !== undefined && f instanceof HTMLInputElement) f.checked = v;
     }
+    // O texto volta sem o evento de digitação: os botões (aprovar desligado com texto) precisam se recalcular.
+    this.body.querySelector('.ui-inbox__input')?.dispatchEvent(new Event('input'));
     const status = this.body.querySelector('.ui-inbox__status');
     if (status) setText(status, message);
   }
@@ -419,51 +421,89 @@ export class Inbox implements UiComponent {
     if (d.questions) children.push(this.form(d.questions, (answers) => void send('answer', { answers })));
 
     const compose: Node[] = [];
-    const actions: Node[] = [];
+    const actions: HTMLButtonElement[] = [];
     let field: HTMLTextAreaElement | null = null;
-    let comment: HTMLButtonElement | null = null;
-    if (d.changes || d.comment) {
+    let sender: HTMLButtonElement | null = null;
+    let approve: HTMLButtonElement | null = null;
+    let armed = false;
+    // Um só botão de enviar. Na revisão ele devolve a tarefa ao agente com o texto (pedir mudanças): ali um
+    // comentário ficaria parado esperando a pessoa, e o agente nunca leria. Nos outros casos, comenta.
+    const verb = d.changes ? 'changes' : d.comment ? 'comment' : null;
+    const typed = () => field?.value.trim() ?? '';
+    const approveText = d.kind === 'task' ? tr('Concluir') : tr('Aprovar e concluir');
+    const approveNote = h('p', {
+      class: 'ui-inbox__note',
+      hidden: true,
+      attrs: { id: 'ui-inbox-approve-note', 'aria-live': 'polite' },
+      text: d.kind === 'task' ? tr('Com mensagem escrita, use Enviar: concluir não envia o texto.') : tr('Com mensagem escrita, use Enviar: aprovar não envia o texto.'),
+    });
+    // Com texto ou anexo, aprovar perderia a mensagem: fica desligado, e "Enviar" vira o botão principal.
+    const sync = () => {
+      const has = !!typed() || this.picked.length > 0;
+      sender?.classList.toggle('ui-btn--primary', has || !approve);
+      approve?.classList.toggle('ui-btn--primary', !has);
+      if (!approve) return;
+      // aria-disabled, não disabled: o botão continua no Tab e o leitor de tela lê o motivo (aria-describedby).
+      approve.setAttribute('aria-disabled', String(has));
+      approveNote.hidden = !has;
+      if (has) ((armed = false), (approve.textContent = approveText));
+    };
+    if (verb) {
       field = h('textarea', {
         class: 'ui-inbox__input',
-        attrs: { 'data-key': 'comment', rows: 3, maxlength: 4000, 'aria-label': tr('Seu texto'), placeholder: tr('Seu texto'), 'aria-keyshortcuts': d.comment ? 'Control+Enter Meta+Enter' : undefined },
-        // Ctrl/⌘+Enter só comenta: aprovar continua no botão.
-        on: { keydown: (e) => e instanceof KeyboardEvent && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && comment && (e.preventDefault(), comment.click()) },
+        attrs: {
+          'data-key': 'comment',
+          rows: 3,
+          maxlength: 4000,
+          'aria-label': tr('Seu texto'),
+          placeholder: d.changes ? tr('O que {0} deve fazer?', [d.changes]) : tr('Seu texto'),
+          'aria-keyshortcuts': 'Control+Enter Meta+Enter',
+        },
+        // Ctrl/⌘+Enter envia: aprovar continua só no botão.
+        on: {
+          keydown: (e) => e instanceof KeyboardEvent && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && sender && (e.preventDefault(), sender.click()),
+          input: sync,
+        },
       });
-      compose.push(field, this.picker(status));
-      if (d.comment) compose.push(h('p', { class: 'ui-inbox__note', text: commentHint(d.comment) }));
-    }
-    const typed = () => field?.value.trim() ?? '';
-    if (d.approve) {
-      // Dois cliques: aprovar conclui a tarefa.
-      let armed = false;
-      const approve = h('button', {
-        class: 'ui-btn ui-btn--primary',
+      compose.push(field, this.picker(status, sync));
+      compose.push(h('p', { class: 'ui-inbox__note', text: d.changes ? tr('{0} recebe a tarefa de volta com a sua mensagem.', [d.changes]) : commentHint(d.comment) }));
+      sender = h('button', {
+        class: 'ui-btn',
         type: 'button',
-        text: d.kind === 'task' ? tr('Concluir') : tr('Aprovar'),
+        text: d.changes ? tr('Enviar para {0}', [d.changes]) : tr('Enviar'),
+        title: tr('Ctrl+Enter (⌘+Enter no Mac)'),
         on: {
           click: () => {
-            if (armed) return void send('approve', {});
-            armed = true;
-            approve.textContent = d.kind === 'task' ? tr('Confirmar conclusão') : tr('Confirmar aprovação');
+            // Devolver precisa dizer o que mudar; o comentário pode ir só com anexo.
+            if (verb === 'changes' ? typed() : typed() || this.picked.length) return void send(verb, { text: typed() });
+            if (d.changes && this.picked.length) setText(status, tr('Escreva o que {0} deve mudar.', [d.changes]));
+            field?.focus();
           },
         },
       });
-      actions.push(approve);
+      actions.push(sender);
     }
-    if (d.changes) {
-      actions.push(h('button', { class: 'ui-btn', type: 'button', text: tr('Pedir mudanças a {0}', [d.changes]), on: { click: () => (typed() ? void send('changes', { text: typed() }) : field?.focus()) } }));
-    }
-    if (d.comment) {
-      comment = h('button', {
+    if (d.approve) {
+      // Dois cliques: aprovar conclui a tarefa.
+      const button = h('button', {
         class: 'ui-btn',
         type: 'button',
-        text: tr('Comentar'),
-        title: tr('Ctrl+Enter (⌘+Enter no Mac)'),
-        on: { click: () => (typed() || this.picked.length ? void send('comment', { text: typed() }) : field?.focus()) },
+        text: approveText,
+        attrs: { 'aria-describedby': field ? 'ui-inbox-approve-note' : undefined },
+        on: {
+          click: () => {
+            if (button.getAttribute('aria-disabled') === 'true') return;
+            if (armed) return void send('approve', {});
+            armed = true;
+            button.textContent = d.kind === 'task' ? tr('Confirmar conclusão') : tr('Confirmar aprovação');
+          },
+        },
       });
-      actions.push(comment);
+      actions.push((approve = button));
     }
+    sync();
     if (actions.length) compose.push(h('div', { class: 'ui-inbox__actions' }, ...actions));
+    if (approve && field) compose.push(approveNote);
     compose.push(status);
     this.body.replaceChildren(top, ...children, h('div', { class: 'ui-inbox__compose' }, ...compose));
     // Abre no último comentário (abaixo do cabeçalho fixo); sem conversa, no começo.
@@ -488,9 +528,10 @@ export class Inbox implements UiComponent {
   }
 
   /** O campo de arquivos, com o que já foi escolhido e como tirar. */
-  private picker(status: HTMLElement): HTMLElement {
+  private picker(status: HTMLElement, changed: () => void): HTMLElement {
     const chosen = h('ul', { class: 'ui-inbox__files' });
     const show = () => {
+      changed();
       chosen.replaceChildren(
         ...this.picked.map((f) =>
           h(
