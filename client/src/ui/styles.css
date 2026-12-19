@@ -11988,6 +11988,246 @@ html.is-replay #world {
   }
 }
 
+/* Agenda em calendário (ui/agenda.ts, specs/009-agenda-calendario/): janela larga e alta, com a visão, anterior/próximo
+   e o período no cabeçalho; a semana tem as horas em linhas e o mês, os dias em grade. */
+.ui-inbox.is-calendar {
+  width: min(1120px, calc(100vw - 16px));
+  height: calc(100vh - var(--top-h) - 24px);
+  max-height: none;
+}
+
+.ui-agenda__tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 8px 0 auto;
+}
+
+.ui-agenda__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ui-agenda__nav .ui-icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.ui-agenda__today {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ui-text);
+}
+
+.ui-agenda__today:hover:not(:disabled) {
+  background: var(--ui-bg-hover);
+}
+
+.ui-agenda__today:disabled {
+  opacity: 0.45;
+}
+
+.ui-agenda__period {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-agenda__views .ui-seg__opt {
+  padding: 0 10px;
+}
+
+.ui-cal {
+  display: grid;
+  flex: none;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-sm);
+  /* clip, não hidden: hidden faria da grade uma área de rolagem e o cabeçalho dos dias deixaria de grudar no topo. */
+  overflow: clip;
+}
+
+.ui-cal--week {
+  grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+}
+
+.ui-cal--month {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(96px, auto);
+}
+
+.ui-cal__corner,
+.ui-cal__dayhead,
+.ui-cal__dayname {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ui-bg-solid);
+  border-bottom: 1px solid var(--ui-line-strong);
+}
+
+.ui-cal__dayhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 4px;
+  font-size: 12px;
+  color: var(--ui-muted);
+  text-transform: capitalize;
+}
+
+.ui-cal__dayhead b {
+  font-size: 15px;
+  color: var(--ui-text);
+}
+
+.ui-cal__dayhead.is-today b {
+  color: var(--ui-accent);
+}
+
+.ui-cal__dayhead.is-past,
+.ui-cal__day.is-other {
+  opacity: 0.55;
+}
+
+.ui-cal__dayname {
+  padding: 6px;
+  font-size: 11.5px;
+  color: var(--ui-muted);
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.ui-cal__hour {
+  padding: 3px 8px 0 0;
+  border-top: 1px solid var(--ui-line);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-faint);
+  text-align: right;
+}
+
+.ui-cal__cell,
+.ui-cal__day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border-top: 1px solid var(--ui-line);
+  border-left: 1px solid var(--ui-line);
+}
+
+/* Hora sem rotina fica baixa: a semana inteira cabe sem esconder horário. */
+.ui-cal__cell {
+  min-height: 18px;
+}
+
+.ui-cal__day {
+  padding: 4px;
+}
+
+.ui-cal__day:nth-child(7n + 1) {
+  border-left: 0;
+}
+
+.ui-cal__cell.is-past,
+.ui-cal__day.is-past {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.ui-cal__cell.is-now {
+  box-shadow: inset 0 2px 0 var(--ui-accent);
+}
+
+.ui-cal__ev {
+  display: block;
+  width: 100%;
+  padding: 2px 6px;
+  border-radius: 4px;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ui-text);
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: hsl(var(--ev-h, 205) 70% 60% / 0.16);
+  box-shadow: inset 3px 0 0 hsl(var(--ev-h, 205) 70% 62%);
+}
+
+.ui-cal__ev:hover {
+  background: hsl(var(--ev-h, 205) 70% 60% / 0.28);
+}
+
+.ui-cal__ev.is-picked {
+  outline: 1px solid hsl(var(--ev-h, 205) 70% 62%);
+  outline-offset: -1px;
+}
+
+.ui-cal__date {
+  align-self: flex-start;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-muted);
+}
+
+.ui-cal__date:hover {
+  background: var(--ui-bg-hover);
+  color: var(--ui-text);
+}
+
+.ui-cal__day.is-today .ui-cal__date {
+  background: var(--ui-accent);
+  color: #0b1220;
+}
+
+.ui-cal__more {
+  align-self: flex-start;
+  padding: 1px 4px;
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.ui-cal__more:hover {
+  color: var(--ui-text);
+  text-decoration: underline;
+}
+
+/* Detalhe da rotina clicada: preso embaixo da janela, à vista enquanto a grade rola. */
+.ui-agenda__detail {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--radius);
+  background: var(--ui-bg-solid);
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.4);
+}
+
+.ui-agenda__detail .ui-inbox__item {
+  flex: 1;
+  border: 0;
+  background: none;
+}
+
 .ui-inbox__files {
   list-style: none;
   margin: 0;
