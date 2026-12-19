@@ -956,6 +956,8 @@ export interface InboxDetail extends InboxItem {
   approve?: boolean;
   /** Pedir mudanças: nome do agente para quem a tarefa volta. */
   changes?: string;
+  /** Aprovar devolve a tarefa a esse agente com o ok, e ele a encerra; ausente = aprovar conclui. */
+  approveTo?: string;
   /** O que um comentário provoca; ausente = não dá para comentar por aqui. */
   comment?: 'reopens' | 'wakes' | 'silent';
   questions?: InboxQuestion[];
