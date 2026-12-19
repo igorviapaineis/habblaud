@@ -8,6 +8,7 @@ import { CODEX_LIVE_HINT } from './provider';
 import { createUsageSetup, richText } from './usage';
 import { createAccountChip, updateAccountChip } from './widgets';
 import { tr } from '../../../shared/i18n';
+import { teamHelpSection } from './help-team';
 
 const STATUS_HELP: [AgentStatus, string][] = [
   ['working', tr('Na mesa, digitando: está processando um pedido.')],
@@ -129,6 +130,7 @@ export class HelpDialog {
         'div',
         { class: 'ui-dialog__body' },
         h('section', { class: 'ui-help__intro' }, h('p', { text: INTRO })),
+        teamHelpSection(),
         h('section', {}, h('h3', { text: 'Status' }), statusList),
         h('section', {}, h('h3', { text: tr('Atividades') }), iconList),
         this.shellSection(),
@@ -136,7 +138,7 @@ export class HelpDialog {
         this.githubSection(),
         h(
           'section',
-          { class: 'ui-help__shell' },
+          { class: 'ui-help__shell ui-help--cc' },
           h('h3', { text: tr('Controles') }),
           h(
             'ul',
@@ -193,7 +195,7 @@ export class HelpDialog {
       h('li', {}, h('span', { class: 'ui-icon-legend__icon', text: emoji, attrs: { 'aria-hidden': 'true' } }), h('span', { text }));
     return h(
       'section',
-      { class: 'ui-help__shell' },
+      { class: 'ui-help__shell ui-help--cc' },
       h('h3', { text: tr('Esperando o shell') }),
       h('p', {
         class: 'ui-help__lead',
@@ -230,7 +232,7 @@ export class HelpDialog {
       h('li', {}, h('span', { class: 'ui-icon-legend__icon', text: emoji, attrs: { 'aria-hidden': 'true' } }), h('span', { text }));
     return h(
       'section',
-      { class: 'ui-help__shell' },
+      { class: 'ui-help__shell ui-help--cc' },
       h('h3', { text: tr('GitHub no escritório') }),
       h('p', {
         class: 'ui-help__lead',

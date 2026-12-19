@@ -12108,3 +12108,15 @@ html.is-replay #world {
 .is-team .ui-room-hero__path {
   display: none;
 }
+
+/* Ajuda (ui/help-team.ts): no modo equipe, a seção do Paperclip no lugar das que são só do Claude Code e do Codex. */
+.ui-help__team,
+.is-team .ui-help__intro,
+.is-team .ui-help--cc,
+.is-team .ui-help__usage {
+  display: none;
+}
+.is-team .ui-help__team {
+  grid-column: 1 / -1;
+  display: block;
+}

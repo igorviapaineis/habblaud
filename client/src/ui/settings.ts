@@ -92,7 +92,7 @@ export function segmented<T extends string>(label: string, options: readonly [T,
 
 export class SettingsPopover implements UiComponent {
   readonly el: HTMLElement;
-  private switches = new Map<BoolPref | 'demo', SwitchRefs>();
+  private switches = new Map<BoolPref | 'demo', ReturnType<typeof switchRow>>();
   private bubbles: ReturnType<typeof segmented<UiPrefs['bubbles']>>;
   private liveliness: ReturnType<typeof segmented<UiPrefs['liveliness']>>;
   private daylight: ReturnType<typeof segmented<UiPrefs['daylight']>>;
@@ -330,7 +330,9 @@ export class SettingsPopover implements UiComponent {
     this.soundGroup.render();
     this.pushGroup.render();
     setHidden(this.demoGroup, this.ctx.store.mock || access().remote);
-    setHidden(this.remoteGroup, !access().remote);
+    // Modo equipe: o login é o do Cloudflare Access (não há "sair deste aparelho") e não há uso de conta para avisar.
+    setHidden(this.remoteGroup, !access().remote || !!access().team);
+    setHidden(this.switches.get('quotaAlerts')!.row, !!access().team);
     this.about.render();
 
     const notif = this.switches.get('browserNotifications')!;

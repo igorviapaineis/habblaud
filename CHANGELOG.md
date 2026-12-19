@@ -63,6 +63,9 @@ do meio (0.**3**.0).
   quando o Paperclip não guarda mais o registro de uma execução, o painel diz isso em vez de "este item não está mais
   esperando por você". Criar tarefa mostra "Criando a tarefa…"; Pausar, Retomar e Cancelar execução perdem os
   símbolos, e Cancelar execução e Rodar agora pedem um segundo clique no lugar da caixa de confirmação do navegador.
+- **Ajuda e Configurações no modo equipe:** a Ajuda ganha uma seção sobre pendências, Recentes, Agenda, Equipe e o
+  cartão do agente, e esconde o que é só do Claude Code e do Codex (shell, GitHub, terminal, contas e uso). As
+  Configurações escondem "Avisos de limite de uso" e "Acesso pelo celular", que não valem atrás do Cloudflare Access.
 
 ### Corrigido
 
