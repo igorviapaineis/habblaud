@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstDay, parseCron, period, planned, shift, slots } from './agenda-calendar';
+import { ahead, firstDay, parseCron, period, planned, shift, slots } from './agenda-calendar';
 
 const Z = (iso: string) => Date.parse(iso);
 const DAY = 86_400_000;
@@ -104,6 +104,16 @@ describe('period', () => {
     expect(new Date(shift('week', sat, 1))).toEqual(new Date(2026, 11, 26));
     expect(new Date(shift('month', sat, 1))).toEqual(new Date(2027, 0, 1));
     expect(new Date(shift('month', sat, -1))).toEqual(new Date(2026, 10, 1));
+  });
+
+  it('não volta para antes do período atual, nem quando o mês seguinte começa ainda neste mês', () => {
+    const late = new Date(2026, 11, 29, 10, 0).getTime();
+    const jan = shift('month', late, 1);
+    expect(ahead('month', jan, late)).toBe(true);
+    expect(ahead('month', shift('month', jan, -1), late)).toBe(false);
+    expect(ahead('week', shift('week', late, 1), late)).toBe(true);
+    expect(ahead('week', new Date(2026, 11, 29, 23, 0).getTime(), late)).toBe(false);
+    expect(ahead('week', new Date(2026, 11, 20).getTime(), late)).toBe(false);
   });
 
   it('idioma inválido começa no domingo', () => {

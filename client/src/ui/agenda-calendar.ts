@@ -151,6 +151,14 @@ export function shift(view: CalendarView, t: number, n: number): number {
   return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime();
 }
 
+/** Se a semana ou o mês de `t` vem depois do atual (o de `now`). Se não vem, a agenda fica no atual: não há passado. */
+export function ahead(view: CalendarView, t: number, now: number): boolean {
+  if (view === 'week') return addDays(t, 0) > addDays(now, 0);
+  const a = new Date(t);
+  const b = new Date(now);
+  return a.getFullYear() * 12 + a.getMonth() > b.getFullYear() * 12 + b.getMonth();
+}
+
 /** Primeiro dia da semana no idioma (0 = domingo); sem a informação no navegador, domingo. */
 export function firstDay(lang: string): number {
   try {

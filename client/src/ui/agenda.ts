@@ -5,7 +5,7 @@ import { cronText } from '../../../shared/cron-text';
 import { tr } from '../../../shared/i18n';
 import type { AgendaItem, AgendaList } from '../../../shared/types';
 import { access } from '../net/access';
-import { addDays, firstDay, period, planned, shift, slots, type CalendarView, type Slot } from './agenda-calendar';
+import { addDays, ahead, firstDay, period, planned, shift, slots, type CalendarView, type Slot } from './agenda-calendar';
 import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setStyleVar } from './dom';
 import { formatClock, formatDateTime } from './format';
@@ -172,6 +172,12 @@ export class Agenda implements UiComponent {
     }
     this.ctx.announce(this.notice);
     this.draw();
+    this.focusIn('.ui-agenda__detail');
+  }
+
+  /** Depois de redesenhar, o foco fica dentro da janela, para quem anda pelo teclado. */
+  private focusIn(selector: string): void {
+    this.body.querySelector<HTMLElement>(selector)?.focus();
   }
 
   private draw(): void {
@@ -181,7 +187,7 @@ export class Agenda implements UiComponent {
     const now = Date.now();
     const p = view === 'list' ? null : period(view, this.anchor || now, this.first);
     this.el.classList.toggle('is-calendar', !!p);
-    this.drawTools(view, p, narrow, now);
+    this.drawTools(view, p, narrow);
     const children: Node[] = [];
     for (const text of [this.notice, this.error]) if (text) children.push(h('p', { class: 'ui-inbox__note', role: 'status', text }));
     if (!this.list) {
@@ -201,7 +207,7 @@ export class Agenda implements UiComponent {
     if (this.isOpen) this.place();
   }
 
-  private drawTools(view: View, p: Period | null, narrow: boolean, now: number): void {
+  private drawTools(view: View, p: Period | null, narrow: boolean): void {
     // Redesenhar troca os botões: o foco volta ao mesmo, para quem anda pelo teclado.
     const act = (document.activeElement as HTMLElement | null)?.dataset.act;
     const kids: Node[] = [];
@@ -214,13 +220,13 @@ export class Agenda implements UiComponent {
         return b;
       };
       const today = h('button', { class: 'ui-agenda__today', type: 'button', text: tr('Hoje'), attrs: { 'data-act': 'today' }, on: { click: () => this.go(0) } });
-      today.disabled = p.start <= now && now < p.end;
+      // Sem âncora = o período atual, o primeiro com execução prevista: nem "Hoje" nem para trás.
+      today.disabled = !this.anchor;
       kids.push(
         h(
           'div',
           { class: 'ui-agenda__nav' },
-          // Para trás só enquanto o período anterior ainda tem futuro: execução passada não é prevista.
-          nav('prev', ICONS.chevronLeft, week ? tr('Semana anterior') : tr('Mês anterior'), p.start <= now, -1),
+          nav('prev', ICONS.chevronLeft, week ? tr('Semana anterior') : tr('Mês anterior'), !this.anchor, -1),
           today,
           nav('next', ICONS.chevronRight, week ? tr('Próxima semana') : tr('Próximo mês'), false, 1),
         ),
@@ -255,7 +261,10 @@ export class Agenda implements UiComponent {
 
   /** Semana ou mês à frente (1), atrás (-1) ou o de hoje (0). */
   private go(n: number): void {
-    this.anchor = n ? shift(this.view as CalendarView, this.anchor || Date.now(), n) : 0;
+    const view = this.view as CalendarView;
+    const t = shift(view, this.anchor || Date.now(), n);
+    // Antes do período atual não há execução prevista: volta para o atual.
+    this.anchor = n && ahead(view, t, Date.now()) ? t : 0;
     this.picked = null;
     this.draw();
   }
@@ -303,7 +312,7 @@ export class Agenda implements UiComponent {
     const picked = this.picked;
     const item = picked && this.list?.items.find((i) => i.ref === picked.ref);
     if (picked && item) {
-      const close = iconButton(ICONS.close, tr('Fechar detalhe'), () => ((this.picked = null), this.draw()), 'ui-icon-btn--sm');
+      const close = iconButton(ICONS.close, tr('Fechar detalhe'), () => ((this.picked = null), this.draw(), this.focusIn('.ui-cal')), 'ui-icon-btn--sm');
       out.push(h('div', { class: 'ui-agenda__detail', tabIndex: -1, role: 'region', attrs: { 'aria-label': item.title } }, this.row(item, picked.at), close));
     }
     return out;
@@ -321,28 +330,38 @@ export class Agenda implements UiComponent {
   }
 
   private weekGrid(p: Period, days: DayEntry[][], dense: Set<AgendaItem>, now: number): HTMLElement {
-    const grid = h('div', { class: 'ui-cal ui-cal--week', role: 'group', attrs: { 'aria-label': this.title('week', p) } });
+    const grid = h('div', { class: 'ui-cal ui-cal--week', role: 'group', tabIndex: -1, attrs: { 'aria-label': this.title('week', p) } });
     grid.append(h('div', { class: 'ui-cal__corner' }), ...p.days.map((d) => this.dayHead(d, now)));
     // Rotina de minutos em minutos: uma entrada por dia, no topo, em vez de dezenas pela grade.
     if (dense.size) {
       grid.append(h('div', { class: 'ui-cal__hour', text: tr('Várias vezes') }));
       days.forEach((list, i) => {
         const chips = list.filter((e) => dense.has(e.item)).map((e) => this.chip(e.item, e.times[0], e.times.length, false));
-        grid.append(h('div', { class: `ui-cal__cell${p.days[i] + 86_400_000 <= now ? ' is-past' : ''}` }, ...chips));
+        grid.append(h('div', { class: `ui-cal__cell${(p.days[i + 1] ?? p.end) <= now ? ' is-past' : ''}` }, ...chips));
       });
     }
+    // Cada horário vai na linha da hora local dele (getHours): na troca de horário de verão, faixa de 1h somada à
+    // meia-noite repetiria ou pularia uma linha.
+    const rows = days.map((list) => {
+      const byHour = new Map<number, { at: number; el: HTMLElement }[]>();
+      for (const e of list) {
+        if (dense.has(e.item)) continue;
+        const mine = new Map<number, number[]>();
+        for (const t of e.times) {
+          const hour = new Date(t).getHours();
+          mine.set(hour, [...(mine.get(hour) ?? []), t]);
+        }
+        for (const [hour, ts] of mine) byHour.set(hour, [...(byHour.get(hour) ?? []), { at: ts[0], el: this.chip(e.item, ts[0], ts.length, true) }]);
+      }
+      return byHour;
+    });
+    const today = addDays(now, 0);
+    const nowHour = new Date(now).getHours();
     for (let hour = 0; hour < 24; hour++) {
       grid.append(h('div', { class: 'ui-cal__hour', text: formatClock(new Date(2000, 0, 1, hour).getTime(), false) }));
-      days.forEach((list, i) => {
-        const start = new Date(p.days[i]).setHours(hour);
-        const entries: { at: number; el: HTMLElement }[] = [];
-        for (const e of list) {
-          if (dense.has(e.item)) continue;
-          const here = e.times.filter((t) => t >= start && t < start + 3_600_000);
-          if (here.length) entries.push({ at: here[0], el: this.chip(e.item, here[0], here.length, true) });
-        }
-        entries.sort((a, b) => a.at - b.at);
-        const state = start + 3_600_000 <= now ? ' is-past' : start <= now ? ' is-now' : '';
+      p.days.forEach((day, i) => {
+        const entries = (rows[i].get(hour) ?? []).sort((a, b) => a.at - b.at);
+        const state = day < today || (day === today && hour < nowHour) ? ' is-past' : day === today && hour === nowHour ? ' is-now' : '';
         grid.append(h('div', { class: `ui-cal__cell${state}` }, ...entries.map((e) => e.el)));
       });
     }
@@ -350,7 +369,7 @@ export class Agenda implements UiComponent {
   }
 
   private monthGrid(p: Period, days: DayEntry[][], dense: Set<AgendaItem>, now: number): HTMLElement {
-    const grid = h('div', { class: 'ui-cal ui-cal--month', role: 'group', attrs: { 'aria-label': this.title('month', p) } });
+    const grid = h('div', { class: 'ui-cal ui-cal--month', role: 'group', tabIndex: -1, attrs: { 'aria-label': this.title('month', p) } });
     grid.append(...p.days.slice(0, 7).map((d) => h('div', { class: 'ui-cal__dayname', text: new Date(d).toLocaleDateString(undefined, { weekday: 'short' }) })));
     const month = new Date(this.anchor || now).getMonth();
     const today = addDays(now, 0);
@@ -359,7 +378,13 @@ export class Agenda implements UiComponent {
       // As de minutos em minutos por último: não tomam o lugar das que rodam uma vez.
       const list = [...days[i].filter((e) => !dense.has(e.item)), ...days[i].filter((e) => dense.has(e.item))];
       // O dia (ou o "+N") abre a semana dele, sem trocar a visão lembrada.
-      const open = () => ((this.view = 'week'), (this.anchor = day), (this.picked = null), this.draw());
+      const open = () => {
+        this.view = 'week';
+        this.anchor = ahead('week', day, Date.now()) ? day : 0;
+        this.picked = null;
+        this.draw();
+        this.focusIn('.ui-cal');
+      };
       const name = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
       const cls = ['ui-cal__day', d.getMonth() !== month && 'is-other', day < today && 'is-past', day === today && 'is-today'].filter(Boolean).join(' ');
       grid.append(
@@ -383,6 +408,8 @@ export class Agenda implements UiComponent {
       type: 'button',
       text: [withTime ? clock : '', item.title, count > 1 ? `×${count}` : ''].filter(Boolean).join(' '),
       title: [clock, item.title, item.agent].filter(Boolean).join(' · '),
+      // O leitor de tela não liga o chip à coluna do dia: o dia vai no nome.
+      attrs: { 'aria-label': [dayLabel(at, Date.now()), withTime ? clock : '', item.title, count > 1 ? `×${count}` : '', item.agent].filter(Boolean).join(', ') },
       on: {
         click: () => {
           this.picked = { ref: item.ref, at };

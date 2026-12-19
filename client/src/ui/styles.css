@@ -12207,6 +12207,12 @@ html.is-replay #world {
 }
 
 /* Detalhe da rotina clicada: preso embaixo da janela, à vista enquanto a grade rola. */
+/* Grade e detalhe só recebem foco para o teclado não cair fora da janela ao redesenhar; não são controles. */
+.ui-cal:focus,
+.ui-agenda__detail:focus {
+  outline: none;
+}
+
 .ui-agenda__detail {
   position: sticky;
   bottom: 0;
