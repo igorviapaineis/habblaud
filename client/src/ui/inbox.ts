@@ -35,7 +35,7 @@ const span = (s: Span): Node =>
 function markdown(source: string): HTMLElement {
   const box = h('div', { class: 'ui-inbox__text' });
   for (const b of markdownBlocks(source)) {
-    if ('items' in b) box.append(h(b.kind, {}, ...b.items.map((i) => h('li', {}, ...i.map(span)))));
+    if ('items' in b) box.append(h(b.kind, { attrs: { start: b.start } }, ...b.items.map((i) => h('li', {}, ...i.map(span)))));
     else box.append(h('p', { class: b.kind === 'h' ? 'ui-inbox__heading' : '' }, ...b.spans.map(span)));
   }
   return box;
@@ -86,6 +86,12 @@ export class Inbox implements UiComponent {
   private polling = false;
   /** Geração das leituras da lista: resposta de uma anterior é descartada. */
   private loads = 0;
+  /** Itens já vistos (Pendências): só o que entra depois da primeira leitura avisa. */
+  private seen: Set<string> | null = null;
+  /** Pendência nova (ui/index.ts toca o sino e mostra o aviso). */
+  onNew?: (item: InboxItem) => void;
+  /** Leitura de Pendências terminada (ui/index.ts: o título da aba acompanha mesmo com a aba oculta). */
+  onLoad?: () => void;
 
   constructor(
     private readonly ctx: UiContext,
@@ -134,9 +140,21 @@ export class Inbox implements UiComponent {
     // Recentes não tem selo: só lê ao abrir.
     if (this.view === 'recent') return;
     void this.load();
+    // Aba em segundo plano: a cada 3 leituras, para o aviso de pendência nova chegar (o servidor guarda a lista 15 s).
+    let tick = 0;
     setInterval(() => {
-      if (document.visibilityState === 'visible') void this.load();
+      if (document.visibilityState === 'visible' || (this.view === 'mine' && ++tick % 3 === 0)) void this.load();
     }, POLL_MS);
+  }
+
+  /** Total de pendências (null = ainda sem lista ou conta não ligada). */
+  get count(): number | null {
+    return this.list?.linked ? this.list.items.length : null;
+  }
+
+  /** Abre a lista (o contador do topo). */
+  show(): void {
+    if (!this.isOpen) this.toggle();
   }
 
   private get isOpen(): boolean {
@@ -147,12 +165,19 @@ export class Inbox implements UiComponent {
     if (this.isOpen) this.el.hidePopover();
   }
 
-  toggle(): void {
-    if (this.isOpen) return this.hide();
+  private place(): void {
     const r = this.button.getBoundingClientRect();
     this.el.style.top = `${Math.round(r.bottom + 8)}px`;
-    this.el.style.right = `${Math.max(8, Math.round(innerWidth - r.right - 4))}px`;
+    // A conversa (painel largo) não passa da borda esquerda da tela.
+    const right = Math.max(8, Math.round(innerWidth - r.right - 4));
+    this.el.style.right = `${Math.min(right, Math.max(8, innerWidth - this.el.offsetWidth - 8))}px`;
+  }
+
+  toggle(): void {
+    if (this.isOpen) return this.hide();
     this.el.showPopover();
+    // Depois de abrir: fechado, o painel não tem largura para a conta da borda.
+    this.place();
     // A conversa que ficou aberta continua como estava (texto, anexos, rascunho); só é conferida: pode ter saído do
     // acesso da pessoa.
     if (this.detail) void this.recheck(this.detail.ref);
@@ -200,14 +225,25 @@ export class Inbox implements UiComponent {
       return;
     }
     const n = this.list?.items.length ?? 0;
+    if (this.list?.linked) {
+      // Até 5 avisos por leitura: uma leva grande vira barulho. O conjunto só cresce: uma leitura que falhou em parte
+      // (o servidor engole a falha das tarefas) não faz o item voltar como novo.
+      // ponytail: item que sai e volta (tarefa devolvida) não avisa de novo; expirar o visto se isso fizer falta.
+      if (this.seen) for (const item of this.list.items.filter((i) => !this.seen!.has(i.ref)).slice(0, 5)) this.onNew?.(item);
+      this.seen = new Set([...(this.seen ?? []), ...this.list.items.map((i) => i.ref)]);
+    }
     setText(this.badge, String(n));
     this.badge.hidden = n === 0;
     setAttr(this.button, 'aria-label', n ? tr('Suas pendências: {0}', [n]) : tr('Suas pendências'));
+    this.onLoad?.();
     // Com um item aberto a janela não é redesenhada: não apaga o que a pessoa está escrevendo.
     if (this.isOpen && !this.detail && !this.loading) this.draw();
   }
 
   private draw(): void {
+    // A conversa ocupa um painel largo; a lista volta ao estreito.
+    this.el.classList.toggle('is-detail', !!this.detail);
+    if (this.isOpen) this.place();
     if (this.detail) return this.drawDetail(this.detail);
     const children: Node[] = [];
     for (const text of [this.notice, this.error]) if (text) children.push(h('p', { class: 'ui-inbox__note', role: 'status', text }));
@@ -277,6 +313,7 @@ export class Inbox implements UiComponent {
     this.detail = null;
     this.notice = message;
     this.draw();
+    this.body.scrollTop = 0;
     if (message) this.ctx.announce(message);
     void this.load();
   }
@@ -316,25 +353,37 @@ export class Inbox implements UiComponent {
 
   private drawDetail(d: InboxDetail): void {
     const status = h('p', { class: 'ui-inbox__note ui-inbox__status', role: 'status' });
-    const children: Node[] = [
+    // Cabeçalho e resposta ficam à vista; a conversa rola entre eles (todos dentro de this.body: typed() e redraw()
+    // leem os campos de lá).
+    const top = h(
+      'div',
+      { class: 'ui-inbox__top' },
       h('button', { class: 'ui-link-btn ui-inbox__back', type: 'button', text: tr('Voltar para a lista'), on: { click: () => this.back() } }),
       h('h3', { class: 'ui-inbox__heading', text: d.title }),
       h('p', { class: 'ui-inbox__meta', text: this.meta(d) }),
-    ];
+      d.href ? h('a', { class: 'ui-link-btn', text: tr('Abrir no Paperclip'), attrs: { href: d.href, target: '_blank', rel: 'noopener noreferrer' } }) : null,
+    );
+    const children: Node[] = [];
     const files = d.files ? this.fileList(d.ref, d.files) : null;
-    if (d.href) children.push(h('a', { class: 'ui-link-btn', text: tr('Abrir no Paperclip'), attrs: { href: d.href, target: '_blank', rel: 'noopener noreferrer' } }));
     if (d.why) children.push(h('p', { class: 'ui-inbox__note', text: d.why }));
-    if (d.description) children.push(markdown(d.description));
+    if (d.description) {
+      // Com conversa, o pedido fica recolhido: o que importa agora é a última resposta.
+      const brief = h('details', { class: 'ui-inbox__brief' }, h('summary', { text: tr('Pedido') }), markdown(d.description));
+      brief.open = !d.comments.length;
+      children.push(brief);
+    }
+    let last: HTMLElement | null = null;
     for (const c of d.comments) {
       children.push(
-        h(
+        (last = h(
           'div',
           { class: `ui-inbox__comment${c.mine ? ' is-mine' : ''}` },
           h('p', { class: 'ui-inbox__meta', text: `${c.mine ? tr('Você') : c.author} · ${formatDateTime(c.at)}` }),
           markdown(c.body),
-        ),
+        )),
       );
     }
+    last?.classList.add('is-last');
 
     if (files) children.push(files);
     if (d.filesError) children.push(h('p', { class: 'ui-inbox__note', text: tr('Não deu para carregar os anexos; volte e abra de novo.') }));
@@ -371,19 +420,26 @@ export class Inbox implements UiComponent {
 
     if (d.questions) children.push(this.form(d.questions, (answers) => void send('answer', { answers })));
 
+    const compose: Node[] = [];
     const actions: Node[] = [];
     let field: HTMLTextAreaElement | null = null;
+    let comment: HTMLButtonElement | null = null;
     if (d.changes || d.comment) {
-      field = h('textarea', { class: 'ui-inbox__input', attrs: { 'data-key': 'comment', rows: 3, maxlength: 4000, 'aria-label': tr('Seu texto'), placeholder: tr('Seu texto') } });
-      children.push(field, this.picker(status));
-      if (d.comment) children.push(h('p', { class: 'ui-inbox__note', text: commentHint(d.comment) }));
+      field = h('textarea', {
+        class: 'ui-inbox__input',
+        attrs: { 'data-key': 'comment', rows: 3, maxlength: 4000, 'aria-label': tr('Seu texto'), placeholder: tr('Seu texto'), 'aria-keyshortcuts': d.comment ? 'Control+Enter Meta+Enter' : undefined },
+        // Ctrl/⌘+Enter só comenta: aprovar continua no botão.
+        on: { keydown: (e) => e instanceof KeyboardEvent && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && comment && (e.preventDefault(), comment.click()) },
+      });
+      compose.push(field, this.picker(status));
+      if (d.comment) compose.push(h('p', { class: 'ui-inbox__note', text: commentHint(d.comment) }));
     }
     const typed = () => field?.value.trim() ?? '';
     if (d.approve) {
       // Dois cliques: aprovar conclui a tarefa.
       let armed = false;
       const approve = h('button', {
-        class: 'ui-btn',
+        class: 'ui-btn ui-btn--primary',
         type: 'button',
         text: d.kind === 'task' ? tr('Concluir') : tr('Aprovar'),
         on: {
@@ -400,12 +456,20 @@ export class Inbox implements UiComponent {
       actions.push(h('button', { class: 'ui-btn', type: 'button', text: tr('Pedir mudanças a {0}', [d.changes]), on: { click: () => (typed() ? void send('changes', { text: typed() }) : field?.focus()) } }));
     }
     if (d.comment) {
-      actions.push(h('button', { class: 'ui-btn', type: 'button', text: tr('Comentar'), on: { click: () => (typed() || this.picked.length ? void send('comment', { text: typed() }) : field?.focus()) } }));
+      comment = h('button', {
+        class: 'ui-btn',
+        type: 'button',
+        text: tr('Comentar'),
+        title: tr('Ctrl+Enter (⌘+Enter no Mac)'),
+        on: { click: () => (typed() || this.picked.length ? void send('comment', { text: typed() }) : field?.focus()) },
+      });
+      actions.push(comment);
     }
-    if (actions.length) children.push(h('div', { class: 'ui-inbox__actions' }, ...actions));
-    children.push(status);
-    this.body.replaceChildren(...children);
-    this.body.scrollTop = 0;
+    if (actions.length) compose.push(h('div', { class: 'ui-inbox__actions' }, ...actions));
+    compose.push(status);
+    this.body.replaceChildren(top, ...children, h('div', { class: 'ui-inbox__compose' }, ...compose));
+    // Abre no último comentário (abaixo do cabeçalho fixo); sem conversa, no começo.
+    this.body.scrollTop = last ? last.offsetTop - top.offsetHeight - 8 : 0;
   }
 
   private fileList(ref: string, files: NonNullable<InboxDetail['files']>): HTMLElement {
@@ -443,6 +507,7 @@ export class Inbox implements UiComponent {
     const input = h('input', {
       type: 'file',
       class: 'ui-inbox__picker',
+      hidden: true,
       attrs: { multiple: '', 'aria-label': tr('Anexar arquivos') },
       on: {
         change: () => {
@@ -457,7 +522,9 @@ export class Inbox implements UiComponent {
       },
     });
     show();
-    return h('div', { class: 'ui-inbox__attach' }, input, chosen);
+    // O campo nativo fica escondido: o botão segue o visual do escritório.
+    const pick = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', text: tr('Anexar arquivos'), on: { click: () => input.click() } });
+    return h('div', { class: 'ui-inbox__attach' }, pick, input, chosen);
   }
 
   private form(questions: InboxQuestion[], submit: (answers: Answer[]) => void): HTMLElement {

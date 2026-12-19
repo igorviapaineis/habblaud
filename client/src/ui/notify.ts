@@ -18,6 +18,8 @@ export function notificationState(): NotificationState {
 
 export class Notifier implements UiComponent {
   private lastTitle = '';
+  /** Modo equipe (ui/index.ts): o título da aba conta as pendências; null = o de sempre. */
+  count?: () => number | null;
 
   constructor(
     private ctx: UiContext,
@@ -39,7 +41,7 @@ export class Notifier implements UiComponent {
 
   render(): void {
     // Ao vivo, mesmo durante o timelapse: o título da aba avisa quem precisa de você agora.
-    const waiting = computeCounters(this.ctx.store.liveSnapshot).waiting;
+    const waiting = this.count?.() ?? computeCounters(this.ctx.store.liveSnapshot).waiting;
     const title = waiting > 0 ? `(${waiting}) ${BASE_TITLE}` : BASE_TITLE;
     if (title !== this.lastTitle) {
       this.lastTitle = title;
@@ -47,7 +49,8 @@ export class Notifier implements UiComponent {
     }
   }
 
-  private onNotice(n: Notice): void {
+  /** Som e aviso do navegador de um alerta (também os do modo equipe, ui/index.ts). */
+  onNotice(n: Notice): void {
     const prefs = this.ctx.prefs;
     // o sino toca mesmo com a aba oculta (é ele que chama você de volta); o estalo, só com ela à vista
     if (n.level === 'alert') this.sounds.play('chime');

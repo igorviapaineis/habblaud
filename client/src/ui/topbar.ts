@@ -12,6 +12,7 @@ import { UsageCards } from './usage';
 import { VersionChip } from './version';
 import { wordmark } from './widgets';
 import { tr } from '../../../shared/i18n';
+import { teamCounters } from './team-mode';
 
 interface CounterRefs {
   el: HTMLElement;
@@ -53,6 +54,8 @@ export class TopBar implements UiComponent {
   private readonly spawnPanel: SpawnPanel;
   /** Grupo dos botões de painéis (feed, Habblaud World, configurações, ajuda); o histórico entra aqui (ui/index.ts). */
   readonly panelGroup: HTMLElement;
+  /** Modo equipe (ui/index.ts): "precisam de você" conta as pendências e abre a lista. */
+  pending?: { count(): number | null; open(): void };
 
   constructor(private ctx: UiContext) {
     // Marca: usa o logo do projeto se existir; senão, o prédio em pixels.
@@ -197,7 +200,8 @@ export class TopBar implements UiComponent {
 
     // Contadores.
     const now = this.ctx.now();
-    const c = computeCounters(snap, now);
+    const team = access().team && this.pending;
+    const c = team ? teamCounters(computeCounters(snap, now), snap?.agents ?? [], team.count()) : computeCounters(snap, now);
     for (const def of COUNTERS) {
       const refs = this.counters.get(def.key)!;
       const n = c[def.key];
@@ -208,14 +212,18 @@ export class TopBar implements UiComponent {
     const waiting = this.counters.get('waiting')!.el as HTMLButtonElement;
     waiting.classList.toggle('is-active', c.waiting > 0);
     waiting.disabled = c.waiting === 0;
+    // Modo equipe sem lista de pendências (só olha o escritório): o contador não tem o que contar.
+    setHidden(waiting, !!team && !access().inbox);
     // Pedidos que dá para responder por aqui (hook de permissão: permissões e perguntas): a dica diz quantos.
     const answerable = permissionAgents(snap?.agents ?? []).length;
     waiting.classList.toggle('has-answer', answerable > 0);
     setTitle(
       waiting,
-      answerable
-        ? tr('{0}. {1} para responder por aqui: clique para ir até {2} (P).', [WAITING_HINT, answerable === 1 ? tr('1 pedido (permissão ou pergunta) dá') : tr('{0} pedidos (permissões ou perguntas) dão', [answerable]), answerable === 1 ? tr('ele') : tr('cada um')])
-        : tr('{0}. Clique para ir até o primeiro.', [WAITING_HINT]),
+      team
+        ? tr('Suas pendências no Paperclip. Clique para abrir a lista.')
+        : answerable
+          ? tr('{0}. {1} para responder por aqui: clique para ir até {2} (P).', [WAITING_HINT, answerable === 1 ? tr('1 pedido (permissão ou pergunta) dá') : tr('{0} pedidos (permissões ou perguntas) dão', [answerable]), answerable === 1 ? tr('ele') : tr('cada um')])
+          : tr('{0}. Clique para ir até o primeiro.', [WAITING_HINT]),
     );
     this.renderShells(c.shells, now);
 
@@ -264,6 +272,7 @@ export class TopBar implements UiComponent {
   }
 
   private focusFirstWaiting(): void {
+    if (access().team && this.pending) return this.pending.open();
     // Quem tem pedido para responder pelo escritório vem antes (cliques seguidos passam por todos).
     const agents = this.ctx.store.snapshot?.agents ?? [];
     const sel = this.ctx.selection();

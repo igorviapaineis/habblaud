@@ -70,6 +70,7 @@ import {
   updateTaskItem,
 } from './widgets';
 import { tr } from '../../../shared/i18n';
+import { isPaperclip, isPerson, roomHint } from './team-mode';
 
 /** Itens da linha do tempo mostrados de início; "Mostrar mais" acrescenta outro tanto. */
 const TIMELINE_STEP = 15;
@@ -427,6 +428,8 @@ class AgentView {
       ['bg', tr('Execução')],
     ]);
     const statsSec = section(tr('Estatísticas'), this.stats.el);
+    // Só de sessão do Claude Code ou do Codex: o modo equipe esconde (styles.css, "modo equipe").
+    for (const s of [this.teamSec, this.childSec, this.timelineSec, statsSec]) s.el.classList.add('ui-sec--session');
     this.codexHint = h('p', { class: 'ui-codex-hint', hidden: true }, ...richText(CODEX_LIVE_HINT));
 
     this.el = h(
@@ -561,6 +564,11 @@ class AgentView {
     const room = this.ctx.store.room(a.roomId);
     const provider = providerOf(a);
     const codex = provider === 'codex';
+    // Modo equipe: agente ou pessoa do Paperclip sem as seções de sessão, e a vida social por último.
+    const paperclip = isPaperclip(a);
+    this.el.classList.toggle('is-paperclip', paperclip);
+    this.el.classList.toggle('is-person', isPerson(a));
+    if (paperclip && this.el.lastElementChild !== this.social.el) this.el.append(this.social.el);
 
     updateAvatar(this.avatar, a, 'lg');
     setStyleVar(this.avatar, '--acc', account?.color ?? '#8b98b3');
@@ -579,7 +587,7 @@ class AgentView {
     setText(this.accEmail, accSub);
     setHidden(this.accEmail, !accSub);
     setText(this.roomName, room?.name ?? a.roomId);
-    setTitle(this.roomBtn, room ? tr('{0}\nClique para ver a sala', [room.path]) : '');
+    setTitle(this.roomBtn, room ? roomHint(room.path) : '');
     setHidden(this.gone, !!live);
     this.el.classList.toggle('is-gone', !live);
 

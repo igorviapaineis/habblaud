@@ -45,6 +45,28 @@ do meio (0.**3**.0).
   administrador também pausa, retoma e cancela execução. No Paperclip a ação aparece em nome da pessoa. Cada ação fica
   registrada.
 
+### Alterado
+
+- **Conversa da tarefa mais fácil de ler e responder (modo equipe):** a pendência abre num painel largo, com o título,
+  o "Voltar" e o campo de resposta sempre à vista; o pedido vem recolhido quando já há conversa, que abre no último
+  comentário. Ctrl+Enter (⌘+Enter no Mac) comenta, "Aprovar" é o botão principal, o anexo tem botão próprio, as listas
+  numeradas mostram os números e endereços soltos viram link.
+- **Topo do modo equipe:** "precisam de você" conta as suas pendências e abre a lista, o título da aba leva o mesmo
+  número e uma pendência nova toca o sino e avisa pelo navegador (com a aba em segundo plano, a lista é relida a cada
+  3 minutos). Pessoas não contam mais como agentes nem como "trabalhando"; saem o contador de subagentes, os cartões de
+  uso das contas e o Histórico de sessões, que são do Claude Code.
+- **Cartão do agente e da pessoa no modo equipe:** sem Subagentes, Linha do tempo, Estatísticas nem "Dispensar", que
+  são de sessão do Claude Code; a vida social vai para o fim. O cartão de pessoa não mostra o botão do terminal, e a
+  lista lateral anuncia cada um pelo cargo ("Pessoa da equipe" para gente), não como "agente principal".
+- **Textos do modo equipe sem dado cru:** o caminho virtual da sala (`/paperclip/...`) sai da lista lateral e do cartão
+  da sala; a execução não mostra mais as linhas de sistema do Paperclip e traduz o resultado ("concluída", "falhou");
+  quando o Paperclip não guarda mais o registro de uma execução, o painel diz isso em vez de "este item não está mais
+  esperando por você". Criar tarefa mostra "Criando a tarefa…"; Pausar, Retomar e Cancelar execução perdem os
+  símbolos, e Cancelar execução e Rodar agora pedem um segundo clique no lugar da caixa de confirmação do navegador.
+- **Ajuda e Configurações no modo equipe:** a Ajuda ganha uma seção sobre pendências, Recentes, Agenda, Equipe e o
+  cartão do agente, e esconde o que é só do Claude Code e do Codex (shell, GitHub, terminal, contas e uso). As
+  Configurações escondem "Avisos de limite de uso" e "Acesso pelo celular", que não valem atrás do Cloudflare Access.
+
 ### Corrigido
 
 - **Recentes e Agenda respeitam a lista `"agents"` da ACL (modo equipe):** quem tem a lista só vê as tarefas

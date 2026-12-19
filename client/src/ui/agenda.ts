@@ -154,7 +154,12 @@ export class Agenda implements UiComponent {
     const meta = [item.agent, repeat, item.paused ? tr('pausada') : '', last].filter(Boolean).join(' · ');
     // Só para quem opera a conta (o servidor confere de novo).
     const button = item.canRun ? h('button', { class: 'ui-link-btn', type: 'button', text: tr('Rodar agora') }) : null;
-    button?.addEventListener('click', () => void this.run(item, button));
+    // Dois cliques: rodar fora de hora não se desfaz (a lista redesenhada desarma).
+    button?.addEventListener('click', () => {
+      if (button.dataset.armed) return void this.run(item, button);
+      button.dataset.armed = '1';
+      button.textContent = tr('Confirmar: rodar agora');
+    });
     return h(
       'div',
       { class: 'ui-inbox__item' },

@@ -53,6 +53,7 @@ function setup() {
     logBytes: undefined as number | undefined,
     keyGone: [] as string[],
     dropKey: '',
+    logGone: false,
     attentionDown: false, noAgent: false, tasks: [] as Record<string, unknown>[], sent: [] as Record<string, unknown>[], onRoutines: undefined as undefined | (() => void) };
   const inbox = new TeamInbox({
     source: {
@@ -81,6 +82,7 @@ function setup() {
       }
       if (path.includes('/heartbeat-runs?agentId=a1')) return ok([{ id: state.run, status: 'running', startedAt: '2026-01-02T03:00:00.000Z', logBytes: state.logBytes ?? Buffer.byteLength(state.log) }]);
       if (path.startsWith(`/heartbeat-runs/${state.run}/log`)) {
+        if (state.logGone) return { status: 404, data: {} };
         let offset = Number(/offset=(\d+)/.exec(path)![1]);
         const limit = Number(/limitBytes=(\d+)/.exec(path)![1]);
         // Como o Paperclip: alinhado, começa na linha seguinte.
@@ -192,6 +194,15 @@ describe('agenda e execução', () => {
     expect((await t.inbox.runLog('ana@example.com', 'paperclip:a2', null, 0)).status).toBe(404);
     expect((await t.inbox.runLog('fora@example.com', 'paperclip:a1', null, 0)).status).toBe(404);
     expect((await t.inbox.runLog('sem@example.com', 'paperclip:a1', null, 0)).body).toMatchObject({ linked: false });
+  });
+
+  it('registro apagado no Paperclip devolve o estado da execução, sem a mensagem das pendências', async () => {
+    const t = setup();
+    t.state.log = 'x';
+    t.state.logGone = true;
+    const res = await t.inbox.runLog('ana@example.com', 'paperclip:a1', null, 0);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ linked: true, gone: true, events: [], status: 'running' });
   });
 
   it('registro grande abre pelo final e uma linha maior que o pedaço não trava a leitura', async () => {
