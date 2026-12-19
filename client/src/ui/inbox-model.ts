@@ -73,7 +73,7 @@ export function markdownBlocks(source: string): Block[] {
       else {
         // Lista numerada que recomeça depois de um parágrafo segue o número do texto.
         const start = kind === 'ol' ? Number(item[2]) : 1;
-        blocks.push({ kind, items: [inlineSpans(item[3])], ...(start > 1 ? { start } : {}) });
+        blocks.push({ kind, items: [inlineSpans(item[3])], ...(start !== 1 ? { start } : {}) });
       }
     } else para.push(line);
   }

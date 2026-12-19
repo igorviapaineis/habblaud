@@ -310,6 +310,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // Modo equipe: o "precisam de você" do topo e o título da aba contam as pendências; pendência nova toca o sino.
   topbar.pending = { count: () => inbox.count, open: () => inbox.show() };
   notifier.count = () => (access().team ? (inbox.count ?? 0) : null);
+  inbox.onLoad = () => notifier.render();
   inbox.onNew = (item) => {
     const n: Notice = { id: `inbox:${item.ref}`, level: 'alert', text: tr('Nova pendência: {0}', [item.title]), at: Date.now() };
     notifier.onNotice(n);

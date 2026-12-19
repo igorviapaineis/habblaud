@@ -90,6 +90,8 @@ export class Inbox implements UiComponent {
   private seen: Set<string> | null = null;
   /** Pendência nova (ui/index.ts toca o sino e mostra o aviso). */
   onNew?: (item: InboxItem) => void;
+  /** Leitura de Pendências terminada (ui/index.ts: o título da aba acompanha mesmo com a aba oculta). */
+  onLoad?: () => void;
 
   constructor(
     private readonly ctx: UiContext,
@@ -173,8 +175,9 @@ export class Inbox implements UiComponent {
 
   toggle(): void {
     if (this.isOpen) return this.hide();
-    this.place();
     this.el.showPopover();
+    // Depois de abrir: fechado, o painel não tem largura para a conta da borda.
+    this.place();
     // A conversa que ficou aberta continua como estava (texto, anexos, rascunho); só é conferida: pode ter saído do
     // acesso da pessoa.
     if (this.detail) void this.recheck(this.detail.ref);
@@ -232,6 +235,7 @@ export class Inbox implements UiComponent {
     setText(this.badge, String(n));
     this.badge.hidden = n === 0;
     setAttr(this.button, 'aria-label', n ? tr('Suas pendências: {0}', [n]) : tr('Suas pendências'));
+    this.onLoad?.();
     // Com um item aberto a janela não é redesenhada: não apaga o que a pessoa está escrevendo.
     if (this.isOpen && !this.detail && !this.loading) this.draw();
   }
