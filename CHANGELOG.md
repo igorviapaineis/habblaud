@@ -55,6 +55,9 @@ do meio (0.**3**.0).
   número e uma pendência nova toca o sino e avisa pelo navegador (com a aba em segundo plano, a lista é relida a cada
   3 minutos). Pessoas não contam mais como agentes nem como "trabalhando"; saem o contador de subagentes, os cartões de
   uso das contas e o Histórico de sessões, que são do Claude Code.
+- **Cartão do agente e da pessoa no modo equipe:** sem Subagentes, Linha do tempo, Estatísticas nem "Dispensar", que
+  são de sessão do Claude Code; a vida social vai para o fim. O cartão de pessoa não mostra o botão do terminal, e a
+  lista lateral anuncia cada um pelo cargo ("Pessoa da equipe" para gente), não como "agente principal".
 
 ### Corrigido
 

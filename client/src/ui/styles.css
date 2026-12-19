@@ -12092,3 +12092,13 @@ html.is-replay #world {
 .is-team .ui-hist-btn {
   display: none;
 }
+
+/* Cartão de agente ou pessoa do Paperclip (ui/drawer.ts): sem subagentes, linha do tempo, estatísticas nem "Dispensar";
+   pessoa também sem o botão do terminal. Na lista lateral, todos são principais: o selo "Principal" não diz nada. */
+.ui-agent-view.is-paperclip .ui-sec--session,
+.ui-agent-view.is-paperclip .ui-btn--dismiss,
+.ui-agent-view.is-person .ui-term-cta,
+.ui-agent-view.is-person .ui-term-cta__why,
+.is-team .ui-agent .ui-role--main {
+  display: none;
+}
