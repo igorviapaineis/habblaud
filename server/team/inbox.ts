@@ -953,18 +953,27 @@ export class TeamInbox {
       const status = str(latest.status) ?? '';
       const running = status === 'running' || status === 'queued';
       const events: RunView['events'] = [];
+      // O Paperclip pode ter apagado o registro de uma execução antiga: a página diz isso, com o estado dela.
+      let gone = false;
       // Atrasado (registro crescendo rápido): até alguns pedaços por pedido.
-      for (let i = 0; i < LOG_CHUNKS_MAX; i++) {
+      for (let i = 0; i < LOG_CHUNKS_MAX && !gone; i++) {
         // Alinhado e com um caractere cortado no fim, o tamanho recontado aqui não é o do Paperclip e o início fica
         // incerto: pede de novo um pouco menos (um dos próximos 3 tamanhos termina num caractere inteiro).
         let limit = LOG_CHUNK;
         let log: Record<string, unknown> = {};
         let content = '';
         for (let k = 0; k < 4; k++, limit--) {
-          log = rec(await this.get(mine.call, `/heartbeat-runs/${enc(id)}/log?offset=${at}&limitBytes=${limit}${align ? '&alignStartToRecord=true' : ''}`));
+          try {
+            log = rec(await this.get(mine.call, `/heartbeat-runs/${enc(id)}/log?offset=${at}&limitBytes=${limit}${align ? '&alignStartToRecord=true' : ''}`));
+          } catch (e) {
+            if (!(e instanceof Upstream && e.status === 404)) throw e;
+            gone = true;
+            break;
+          }
           content = typeof log.content === 'string' ? log.content : '';
           if (!align || !content.endsWith('\uFFFD')) break;
         }
+        if (gone) break;
         const bytes = new TextEncoder().encode(content).length;
         const full = bytes >= limit;
         let read = readRunLog(content, { final: !running, now: this.now() });
@@ -995,10 +1004,12 @@ export class TeamInbox {
         ...(Number.isFinite(finished) ? { finishedAt: finished } : {}),
         events,
         next: at,
+        ...(gone ? { gone: true as const } : {}),
       };
       return { status: 200, body };
     } catch (e) {
-      return e instanceof Upstream ? refused(e.status) : unreachable();
+      // 404 aqui é do agente ou da execução (a mensagem das pendências não serve).
+      return e instanceof Upstream ? (e.status === 404 ? fail(404, tr('a execução não foi encontrada no Paperclip')) : refused(e.status)) : unreachable();
     }
   }
 }

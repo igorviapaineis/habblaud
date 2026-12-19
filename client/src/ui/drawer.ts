@@ -70,7 +70,7 @@ import {
   updateTaskItem,
 } from './widgets';
 import { tr } from '../../../shared/i18n';
-import { isPaperclip, isPerson } from './team-mode';
+import { isPaperclip, isPerson, roomHint } from './team-mode';
 
 /** Itens da linha do tempo mostrados de início; "Mostrar mais" acrescenta outro tanto. */
 const TIMELINE_STEP = 15;
@@ -587,7 +587,7 @@ class AgentView {
     setText(this.accEmail, accSub);
     setHidden(this.accEmail, !accSub);
     setText(this.roomName, room?.name ?? a.roomId);
-    setTitle(this.roomBtn, room ? tr('{0}\nClique para ver a sala', [room.path]) : '');
+    setTitle(this.roomBtn, room ? roomHint(room.path) : '');
     setHidden(this.gone, !!live);
     this.el.classList.toggle('is-gone', !live);
 

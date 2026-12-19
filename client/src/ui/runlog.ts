@@ -13,6 +13,15 @@ const POLL_MS = 3_000;
 /** Aba escondida: só de vez em quando. */
 const IDLE_MS = 15_000;
 
+/** O resultado que o Paperclip dá como uma palavra só (ex.: "completed") vira texto; o resto (o resumo) fica. */
+function resultText(text: string): string {
+  const word = text.trim().toLowerCase();
+  if (word === 'completed' || word === 'succeeded' || word === 'success') return tr('concluída');
+  if (word === 'failed' || word === 'error') return tr('falhou');
+  if (word === 'cancelled' || word === 'canceled') return tr('cancelada');
+  return text;
+}
+
 export class RunPanel implements UiComponent {
   readonly el: HTMLElement;
   private readonly title = h('h2', { text: tr('Execução') });
@@ -100,7 +109,7 @@ export class RunPanel implements UiComponent {
       this.run = data.run;
       this.next = data.next;
       mergeRunEvents(this.events, data.events);
-      setText(this.status, this.describe(data));
+      setText(this.status, data.gone && !data.running ? `${this.describe(data)} ${tr('O Paperclip não guarda mais o registro dela.')}` : this.describe(data));
       this.draw(data.events.length > 0);
     } catch (e) {
       if (mine !== this.seq) return;
@@ -121,13 +130,14 @@ export class RunPanel implements UiComponent {
   private draw(grew: boolean): void {
     // Quem rolou para cima para ler não é puxado para o fim.
     const atEnd = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 40;
-    this.list.replaceChildren(...this.events.map((e) => this.row(e)));
+    // Notas do Paperclip (linhas de sistema, em inglês) não vão à tela; o leitor ainda as usa para separar o texto.
+    this.list.replaceChildren(...this.events.filter((e) => e.kind !== 'note').map((e) => this.row(e)));
     if (grew && atEnd) this.list.scrollTop = this.list.scrollHeight;
   }
 
   private row(e: RunEvent): HTMLElement {
     if (e.kind === 'text') return h('p', { class: 'ui-run__text', text: e.text });
-    if (e.kind === 'result') return h('p', { class: 'ui-run__text ui-run__result', text: tr('Resultado: {0}', [e.text]) });
+    if (e.kind === 'result') return h('p', { class: 'ui-run__text ui-run__result', text: tr('Resultado: {0}', [resultText(e.text)]) });
     if (e.kind === 'note') return h('p', { class: 'ui-inbox__meta', text: e.text });
     const state = e.status === 'done' ? tr('feito') : e.status === 'failed' ? tr('falhou') : tr('rodando');
     return h('p', { class: `ui-run__tool is-${e.status ?? 'running'}`, text: `${e.name ?? tr('ferramenta')} · ${state}` });

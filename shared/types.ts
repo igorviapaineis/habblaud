@@ -914,6 +914,8 @@ export interface RunView {
   events: RunEvent[];
   /** Até onde o registro já foi lido: a página manda de volta no próximo pedido. */
   next: number;
+  /** O Paperclip não tem mais o registro desta execução (só o estado dela). */
+  gone?: true;
 }
 
 /** `mine` = pendências; `recent` = tarefas concluídas mais recentes. */

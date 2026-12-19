@@ -12102,3 +12102,9 @@ html.is-replay #world {
 .is-team .ui-agent .ui-role--main {
   display: none;
 }
+
+/* O caminho da sala é virtual no modo equipe (/paperclip/<id da empresa>/...): não aparece. */
+.is-team .ui-room__path,
+.is-team .ui-room-hero__path {
+  display: none;
+}

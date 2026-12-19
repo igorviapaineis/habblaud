@@ -58,6 +58,11 @@ do meio (0.**3**.0).
 - **Cartão do agente e da pessoa no modo equipe:** sem Subagentes, Linha do tempo, Estatísticas nem "Dispensar", que
   são de sessão do Claude Code; a vida social vai para o fim. O cartão de pessoa não mostra o botão do terminal, e a
   lista lateral anuncia cada um pelo cargo ("Pessoa da equipe" para gente), não como "agente principal".
+- **Textos do modo equipe sem dado cru:** o caminho virtual da sala (`/paperclip/...`) sai da lista lateral e do cartão
+  da sala; a execução não mostra mais as linhas de sistema do Paperclip e traduz o resultado ("concluída", "falhou");
+  quando o Paperclip não guarda mais o registro de uma execução, o painel diz isso em vez de "este item não está mais
+  esperando por você". Criar tarefa mostra "Criando a tarefa…"; Pausar, Retomar e Cancelar execução perdem os
+  símbolos, e Cancelar execução e Rodar agora pedem um segundo clique no lugar da caixa de confirmação do navegador.
 
 ### Corrigido
 

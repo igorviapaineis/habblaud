@@ -1,5 +1,6 @@
 // Modo equipe (specs/008-equipe-ux-paperclip/): o que muda na moldura do escritório quando os personagens são agentes e
 // pessoas do Paperclip. Os arquivos do upstream só chamam daqui; sem o modo equipe nada disto roda.
+import { tr } from '../../../shared/i18n';
 import type { AgentInfo } from '../../../shared/types';
 import { access } from '../net/access';
 import { isPresent, type Counters } from './model';
@@ -12,6 +13,9 @@ export const isPaperclip = (a: Pick<AgentInfo, 'id'>): boolean => !!access().tea
 
 /** Como anunciar o personagem: o cargo no Paperclip ("Pessoa da equipe" para gente); undefined fora do modo equipe. */
 export const teamRole = (a: Pick<AgentInfo, 'id' | 'role'>): string | undefined => (isPaperclip(a) && a.role ? a.role : undefined);
+
+/** Dica da sala: no modo equipe o caminho é virtual (/paperclip/<id da empresa>/...) e não diz nada a quem lê. */
+export const roomHint = (path: string): string => (access().team ? tr('Clique para ver a sala') : tr('{0}\nClique para ver a sala', [path]));
 
 /** Contadores do topo: pessoas fora de "agentes" e "trabalhando"; "precisam de você" são as pendências da pessoa. */
 export function teamCounters(c: Counters, agents: readonly Pick<AgentInfo, 'id' | 'status'>[], pending: number | null): Counters {

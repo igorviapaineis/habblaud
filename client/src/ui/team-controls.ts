@@ -18,6 +18,8 @@ export class TeamControls {
   private cancel: HTMLButtonElement;
   private status: HTMLElement;
   private note: HTMLElement;
+  /** "Cancelar execução" já clicado uma vez. */
+  private armed = false;
 
   constructor() {
     this.title = h('input', { class: 'ui-perm__reason ui-work__title', type: 'text', attrs: { maxlength: 200, placeholder: tr('O que fazer (título da tarefa)'), 'aria-label': tr('O que fazer (título da tarefa)') } });
@@ -36,8 +38,9 @@ export class TeamControls {
         if (id === this.agentId && this.title.value.trim() === title && this.description.value.trim() === description) form.reset();
       });
     });
-    this.pause = h('button', { class: 'ui-btn', type: 'button', on: { click: () => void this.post('pause', {}, tr('Agente pausado.')) } }, tr('⏸ Pausar'));
-    this.resume = h('button', { class: 'ui-btn', type: 'button', on: { click: () => void this.post('resume', {}, tr('Agente retomado.')) } }, tr('▶ Retomar'));
+    this.pause = h('button', { class: 'ui-btn', type: 'button', on: { click: () => void this.post('pause', {}, tr('Agente pausado.')) } }, tr('Pausar'));
+    this.resume = h('button', { class: 'ui-btn', type: 'button', on: { click: () => void this.post('resume', {}, tr('Agente retomado.')) } }, tr('Retomar'));
+    // Dois cliques, como "Aprovar" nas pendências: o primeiro arma, o segundo cancela a execução que estava na tela.
     this.cancel = h(
       'button',
       {
@@ -45,12 +48,17 @@ export class TeamControls {
         type: 'button',
         on: {
           click: () => {
-            const run = this.run;
-            if (window.confirm(tr('Cancelar a execução em andamento?'))) void this.post('cancel', { run }, tr('Execução cancelada.'));
+            if (!this.armed) {
+              this.armed = true;
+              setText(this.cancel, tr('Confirmar cancelamento'));
+              return;
+            }
+            this.disarm();
+            void this.post('cancel', { run: this.run }, tr('Execução cancelada.'));
           },
         },
       },
-      tr('✕ Cancelar execução'),
+      tr('Cancelar execução'),
     );
     this.status = h('p', { class: 'ui-msg__tip', attrs: { role: 'status' }, hidden: true });
     this.el = h('div', { class: 'ui-work' }, form, h('div', { class: 'ui-perm__actions' }, this.pause, this.resume, this.cancel), this.status);
@@ -64,7 +72,10 @@ export class TeamControls {
       this.agentId = agent.id;
       this.title.value = this.description.value = '';
       this.say('');
+      this.disarm();
     }
+    // A execução mudou ou acabou: o clique armado não vale para a próxima.
+    if (team.run !== this.run || !team.running) this.disarm();
     setText(this.note, tr('Vai para o Paperclip atribuída a {0}, criada por você.', [agent.name]));
     const admin = team.role === 'admin';
     this.run = team.run;
@@ -76,6 +87,11 @@ export class TeamControls {
     return true;
   }
 
+  private disarm(): void {
+    this.armed = false;
+    setText(this.cancel, tr('Cancelar execução'));
+  }
+
   private say(text: string): void {
     setHidden(this.status, !text);
     setText(this.status, text);
@@ -85,7 +101,7 @@ export class TeamControls {
     if (this.busy) return;
     this.busy = true;
     const id = this.agentId;
-    this.say(tr('Enviando a resposta…'));
+    this.say(action === 'issues' ? tr('Criando a tarefa…') : tr('Enviando...'));
     let message = done;
     try {
       const res = await fetch(`/api/team/agents/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
