@@ -4170,4 +4170,5 @@ export const ES: Readonly<Record<string, string>> = {
   "{0} recebe a tarefa de volta com a sua mensagem.": "{0} recibe la tarea de vuelta con tu mensaje.",
   "Enviar para {0}": "Enviar a {0}",
   "Para o agente agir, escreva no campo e clique em Enviar: numa revisão, a tarefa volta para ele com a sua mensagem. Aprovar (ou concluir a tarefa) fecha sem mandar texto e pede um segundo clique para confirmar. O que você faz aqui vai direto para o Paperclip.": "Para que el agente actúe, escribe en el campo y haz clic en Enviar: en una revisión, la tarea vuelve a él con tu mensaje. Aprobar (o completar la tarea) la cierra sin enviar texto y pide un segundo clic para confirmar. Lo que haces aquí va directo a Paperclip.",
+  "Escreva o que {0} deve mudar.": "Escribe qué debe cambiar {0}.",
 };

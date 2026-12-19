@@ -53,8 +53,7 @@ do meio (0.**3**.0).
   desligado e avisa que não envia o texto. Ctrl+Enter (⌘+Enter no Mac) envia.
 - **Conversa da tarefa mais fácil de ler e responder (modo equipe):** a pendência abre num painel largo, com o título,
   o "Voltar" e o campo de resposta sempre à vista; o pedido vem recolhido quando já há conversa, que abre no último
-  comentário. o anexo tem botão próprio, as listas
-  numeradas mostram os números e endereços soltos viram link.
+  comentário. O anexo tem botão próprio, as listas numeradas mostram os números e endereços soltos viram link.
 - **Topo do modo equipe:** a barra volta a ter uma linha só (a dos cartões de uso ficava vazia), o resumo fica no meio e os botões das janelas da equipe (Pendências, Recentes, Agenda,
   Equipe), com nome, à direita, de onde as janelas abrem; a Atividade vai para baixo, à direita. Pendências acende
   quando há algo esperando, e o "precisam de você", que abria a mesma lista, sai. O título da aba leva o número de

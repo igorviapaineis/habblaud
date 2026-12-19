@@ -11968,8 +11968,9 @@ html.is-replay #world {
 }
 
 /* "Aprovar" com texto no campo: desligado e com cara de desligado, para o "Enviar" ser a escolha óbvia. */
-.ui-inbox__actions .ui-btn:disabled {
+.ui-inbox__actions .ui-btn[aria-disabled='true'] {
   opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .ui-inbox__question {

@@ -332,6 +332,8 @@ export class Inbox implements UiComponent {
       if (typeof v === 'string') f.value = v;
       else if (v !== undefined && f instanceof HTMLInputElement) f.checked = v;
     }
+    // O texto volta sem o evento de digitação: os botões (aprovar desligado com texto) precisam se recalcular.
+    this.body.querySelector('.ui-inbox__input')?.dispatchEvent(new Event('input'));
     const status = this.body.querySelector('.ui-inbox__status');
     if (status) setText(status, message);
   }
@@ -432,6 +434,7 @@ export class Inbox implements UiComponent {
     const approveNote = h('p', {
       class: 'ui-inbox__note',
       hidden: true,
+      attrs: { id: 'ui-inbox-approve-note', 'aria-live': 'polite' },
       text: d.kind === 'task' ? tr('Com mensagem escrita, use Enviar: concluir não envia o texto.') : tr('Com mensagem escrita, use Enviar: aprovar não envia o texto.'),
     });
     // Com texto ou anexo, aprovar perderia a mensagem: fica desligado, e "Enviar" vira o botão principal.
@@ -440,7 +443,8 @@ export class Inbox implements UiComponent {
       sender?.classList.toggle('ui-btn--primary', has || !approve);
       approve?.classList.toggle('ui-btn--primary', !has);
       if (!approve) return;
-      approve.disabled = has;
+      // aria-disabled, não disabled: o botão continua no Tab e o leitor de tela lê o motivo (aria-describedby).
+      approve.setAttribute('aria-disabled', String(has));
       approveNote.hidden = !has;
       if (has) ((armed = false), (approve.textContent = approveText));
     };
@@ -471,8 +475,9 @@ export class Inbox implements UiComponent {
         on: {
           click: () => {
             // Devolver precisa dizer o que mudar; o comentário pode ir só com anexo.
-            if (verb === 'changes' ? typed() : typed() || this.picked.length) void send(verb, { text: typed() });
-            else field?.focus();
+            if (verb === 'changes' ? typed() : typed() || this.picked.length) return void send(verb, { text: typed() });
+            if (d.changes && this.picked.length) setText(status, tr('Escreva o que {0} deve mudar.', [d.changes]));
+            field?.focus();
           },
         },
       });
@@ -484,8 +489,10 @@ export class Inbox implements UiComponent {
         class: 'ui-btn',
         type: 'button',
         text: approveText,
+        attrs: { 'aria-describedby': field ? 'ui-inbox-approve-note' : undefined },
         on: {
           click: () => {
+            if (button.getAttribute('aria-disabled') === 'true') return;
             if (armed) return void send('approve', {});
             armed = true;
             button.textContent = d.kind === 'task' ? tr('Confirmar conclusão') : tr('Confirmar aprovação');
