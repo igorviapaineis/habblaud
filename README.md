@@ -38,9 +38,15 @@ Everything runs on your machine, reading the files Claude Code itself already wr
 your shell, to give each account its letter). Nothing leaves the computer: Habblaud doesn't read credentials or make
 external calls.
 
+> **Fork `habblaud-paperclip`:** this copy adds **[team mode](#team-mode-paperclip)**, a central office on a server that
+> shows [Paperclip](https://github.com/paperclipai/paperclip) agents and the people on the team. In team mode the office
+> reads the Paperclip API and each person's key; without it, everything works as in the original Habblaud, on your
+> machine only.
+
 ## Contents
 
 - [What it looks like](#what-it-looks-like)
+- [Team mode (Paperclip)](#team-mode-paperclip)
 - [Installation](#installation)
 - [How to use](#how-to-use)
 - [Accounts and usage (5-hour and weekly)](#accounts-and-usage-5-hour-and-weekly)
@@ -122,6 +128,173 @@ shrinks on its own.
 </table>
 
 > The images above use **demo mode** (made-up projects, people and accounts).
+
+## Team mode (Paperclip)
+
+Team mode turns Habblaud into a central office. It runs on a server, next to
+[Paperclip](https://github.com/paperclipai/paperclip), behind Cloudflare Access. Each person signs in from the browser
+with their own email and sees only the companies and agents the permission list (ACL) allows. Nobody installs anything
+on their own computer.
+
+### What the team sees
+
+- **Paperclip agents** with name and role, each in the room of its sector, with live status.
+- **Team members** with a linked key (`"paperclipKey"`) as characters, in the room of their sector.
+- **Waiting on you:** what waits for you in Paperclip (approvals, questions from agents, tasks for you). The
+  conversation opens in a wide panel, with attachments, and you can **Approve**, ask for changes and **Comment** without
+  leaving the office. The count shows in the top bar and in the tab title, and a new item rings the bell and sends a
+  browser notification.
+- **Recent:** finished tasks, to comment on later.
+- **Schedule:** Paperclip routines with their next run and **Run now**.
+- **Team** (admins only): everyone's pending items.
+- **Agent card:** the current task, **View run** live, **New task**, **Pause**, **Resume** and **Cancel execution**.
+
+Waiting on you, Recent, Schedule, Team and the card actions exist only with `HABBLAUD_PAPERCLIP_ACTIONS=1`.
+
+Left out in team mode: the terminal, Claude Code messages and approvals, account usage, Habblaud World and external
+agents.
+
+### Roles
+
+Each person has a role per company:
+
+| Role | Can |
+|------|-----|
+| `viewer` | look |
+| `operator` | also comment, answer questions, ask for changes, finish tasks under review, create tasks, run routines and approve everyday requests (CEO strategy and board approval) |
+| `admin` | also pause, resume and cancel agents, approve requests that touch agents or money, and see the Team tab |
+
+With `"agents"`, the role applies only to the agents on the list: the others stay in the office, but the person can't
+act on them or see their tasks in Recent and Schedule. Tasks for a team member don't depend on the list. Every action
+goes to Paperclip with the person's own key (`"paperclipKey"`): Paperclip records who asked and runs the agent with that
+person's AI account. Without a key, the person sees the office but has no Waiting on you list and can't act.
+
+### Server setup
+
+You need Node.js 22.12 or newer, the Paperclip API reachable from the server, a Cloudflare tunnel (`cloudflared`)
+pointing at the team port, and a Cloudflare Access application in front of the public address.
+
+```bash
+sudo git clone https://github.com/igorviapaineis/habblaud-paperclip.git /opt/habblaud
+cd /opt/habblaud
+sudo npm ci
+sudo npm run build
+sudo useradd --system --home-dir /var/lib/habblaud --create-home habblaud
+sudo install -d -o habblaud -m 700 /var/lib/habblaud/keys
+```
+
+Settings live in a file outside the repository, for example `/var/lib/habblaud/env`:
+
+```ini
+HABBLAUD_TEAM=1
+HABBLAUD_TEAM_ACCESS_TEAM=your-team.cloudflareaccess.com
+HABBLAUD_TEAM_ACCESS_AUD=access-application-aud-tag
+HABBLAUD_TEAM_ACL=/var/lib/habblaud/acl.json
+HABBLAUD_TEAM_PEERS=192.0.2.10
+HABBLAUD_WORLD=0
+HABBLAUD_EXTERNAL=0
+HABBLAUD_PAPERCLIP_URL=http://127.0.0.1:3100
+HABBLAUD_PAPERCLIP_TOKEN_FILE=/var/lib/habblaud/paperclip-read.token
+HABBLAUD_PAPERCLIP_SECTORS_FILE=/var/lib/habblaud/sectors.json
+HABBLAUD_PAPERCLIP_ACTIONS=1
+HABBLAUD_TEAM_ORIGIN=https://office.example.com
+HABBLAUD_PAPERCLIP_PUBLIC_URL=https://paperclip.example.com
+```
+
+| Variable | What for |
+|----------|----------|
+| `HABBLAUD_TEAM` | `1` turns team mode on |
+| `HABBLAUD_TEAM_PORT`, `HABBLAUD_TEAM_HOST` | port and address of the team office (default `4749` and `0.0.0.0`) |
+| `HABBLAUD_TEAM_ACCESS_TEAM`, `HABBLAUD_TEAM_ACCESS_AUD` | team (`<team>.cloudflareaccess.com`) and AUD tag of the Access application |
+| `HABBLAUD_TEAM_PEERS` | IPs `cloudflared` connects from, comma-separated |
+| `HABBLAUD_TEAM_ACL` | ACL file |
+| `HABBLAUD_PAPERCLIP_URL` | base address of the Paperclip API, no path |
+| `HABBLAUD_PAPERCLIP_TOKEN_FILE` | file (mode 600) with the key that reads the company, ideally from a read-only account |
+| `HABBLAUD_PAPERCLIP_SECTORS_FILE` | optional: which room each agent sits in |
+| `HABBLAUD_PAPERCLIP_ACTIONS` | `1` turns on the actions (comment, approve, create task, pause…) and the Waiting on you, Recent, Schedule and Team panels; needs `HABBLAUD_TEAM_ORIGIN` |
+| `HABBLAUD_TEAM_ORIGIN` | public address of the office, over https |
+| `HABBLAUD_PAPERCLIP_PUBLIC_URL` | optional, with actions on: public address of Paperclip, for the **Open in Paperclip** link |
+| `HABBLAUD_TEAM_OPENBOT_AGENTS` | optional: folder with `agent-<uuid>/AGENTS.md` (first line `# Name — role`), to give name and role to Claude Code sessions from another machine read through `HABBLAUD_CLAUDE_DIRS`, matched by each session's folder |
+
+In team mode the server refuses to start if Access, the ACL or `HABBLAUD_TEAM_PEERS` is missing, if the regular port
+(`HABBLAUD_HOST`) leaves loopback, or with remote access, Habblaud World or external agents turned on.
+
+**ACL** (`HABBLAUD_TEAM_ACL`). The account of each Paperclip company is `paperclip-` plus the lowercase task prefix
+(tasks `EXP-12` give `paperclip-exp`); `"*"` covers all of them. `"accounts"` takes `"*"`, a list (look only) or a role
+per account. The file is read again when it changes; if it is invalid, nobody sees anything and the log says so.
+
+```json
+{
+  "users": {
+    "ana@example.com": {
+      "accounts": { "*": "admin" },
+      "paperclipKey": "/var/lib/habblaud/keys/ana.token",
+      "sector": "Board"
+    },
+    "beto@example.com": {
+      "accounts": { "paperclip-exp": "operator" },
+      "agents": ["Atlas", "Nova"],
+      "paperclipKey": "/var/lib/habblaud/keys/beto.token",
+      "sector": "Sales"
+    },
+    "cris@example.com": { "accounts": ["paperclip-exp"] }
+  }
+}
+```
+
+**Sectors** (`HABBLAUD_PAPERCLIP_SECTORS_FILE`), by agent name; anyone not on the list goes to `default`:
+
+```json
+{ "default": "General", "sectors": { "Sales": ["Atlas", "Nova"], "Marketing": ["Echo"] } }
+```
+
+**Each person's key.** Run it on the server, as the service user. The script prints an address; the person opens it,
+signed in to their own Paperclip account, and approves within 10 minutes. The key goes to the file, with mode 600. The
+account must belong to exactly one company. The read key (`HABBLAUD_PAPERCLIP_TOKEN_FILE`) is made the same way,
+ideally with a read-only account:
+
+```bash
+sudo -u habblaud HOME=/var/lib/habblaud npx tsx scripts/paperclip-link.ts beto@example.com /var/lib/habblaud/keys/beto.token http://127.0.0.1:3100 365
+```
+
+**Service** (systemd; adjust the `node` path):
+
+```ini
+[Unit]
+Description=Habblaud team office
+After=network-online.target
+
+[Service]
+User=habblaud
+EnvironmentFile=/var/lib/habblaud/env
+ExecStart=/usr/bin/node /opt/habblaud/dist/server/index.js
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**Updating:**
+
+```bash
+cd /opt/habblaud
+sudo git pull --ff-only
+sudo npm ci            # only when package-lock.json changed
+sudo npm run build
+sudo systemctl restart habblaud
+```
+
+### Team mode security
+
+- Every request on the team port needs the Cloudflare Access JWT, with signature, `aud` and expiry checked. Without it
+  the answer is 401; an email outside the ACL gets 403.
+- Only the IPs in `HABBLAUD_TEAM_PEERS` can connect; any other origin gets 403.
+- Paperclip keys live in mode 600 files outside the repository. Each action uses the key of whoever asked; the attempt
+  and its result go to the monthly log in the `team/` folder of the data folder (`HABBLAUD_DATA_DIR`), without the typed text.
+- The regular port (`4747`) stays on loopback and answers without login to any user of the machine itself: give server
+  access only to people who may see everything.
+
+The design of each part is in [`specs/`](specs/), from `001-modo-central-equipe` to `008-equipe-ux-paperclip`.
 
 ## Installation
 
@@ -1158,6 +1331,8 @@ on the host by `docker:up` and passed to the container.
 </details>
 
 ## Privacy and security
+
+> Team mode follows other rules: see [Team mode security](#team-mode-security).
 
 - **Read-only:** Habblaud never writes to the Claude Code folders. The exceptions are the installers, which you run:
   `npm run mod:install` / `mod:uninstall` uses `claude plugin` itself (which registers the marketplace and the plugins
