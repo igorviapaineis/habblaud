@@ -12084,3 +12084,11 @@ html.is-replay #world {
 .ui-run__tool.is-failed {
   border-left-color: #d64545;
 }
+
+/* ---------------------------------------------------------------- modo equipe (ui/team-mode.ts, specs/008) */
+/* O que é só do Claude Code sai da moldura: uso das contas, subagentes e o histórico de sessões. */
+.is-team .ui-usage,
+.is-team .ui-counter--subagents,
+.is-team .ui-hist-btn {
+  display: none;
+}

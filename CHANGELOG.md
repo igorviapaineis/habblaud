@@ -51,6 +51,10 @@ do meio (0.**3**.0).
   o "Voltar" e o campo de resposta sempre à vista; o pedido vem recolhido quando já há conversa, que abre no último
   comentário. Ctrl+Enter (⌘+Enter no Mac) comenta, "Aprovar" é o botão principal, o anexo tem botão próprio, as listas
   numeradas mostram os números e endereços soltos viram link.
+- **Topo do modo equipe:** "precisam de você" conta as suas pendências e abre a lista, o título da aba leva o mesmo
+  número e uma pendência nova toca o sino e avisa pelo navegador (com a aba em segundo plano, a lista é relida a cada
+  3 minutos). Pessoas não contam mais como agentes nem como "trabalhando"; saem o contador de subagentes, os cartões de
+  uso das contas e o Histórico de sessões, que são do Claude Code.
 
 ### Corrigido
 

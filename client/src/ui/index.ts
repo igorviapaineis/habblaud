@@ -53,6 +53,7 @@ import { SceneSwitch, type CitySceneHost } from './world/scene-switch';
 import { worldSource } from '../net/world';
 import { FreeArea } from './viewport';
 import { tr } from '../../../shared/i18n';
+import type { Notice } from '../../../shared/types';
 
 /** Relógio dos tempos relativos ("há 5 s"). */
 const CLOCK_MS = 5_000;
@@ -306,6 +307,14 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // Pendências da própria pessoa (modo equipe): o botão só aparece quando o servidor diz que há.
   const inbox = new Inbox(ctx);
   topbar.addPanelButton(inbox.button);
+  // Modo equipe: o "precisam de você" do topo e o título da aba contam as pendências; pendência nova toca o sino.
+  topbar.pending = { count: () => inbox.count, open: () => inbox.show() };
+  notifier.count = () => (access().team ? inbox.count : null);
+  inbox.onNew = (item) => {
+    const n: Notice = { id: `inbox:${item.ref}`, level: 'alert', text: tr('Nova pendência: {0}', [item.title]), at: Date.now() };
+    notifier.onNotice(n);
+    toasts.push(n);
+  };
   // Modo equipe: no lugar de "Meu dia", do timelapse e do terminal (que lá não funcionam), Agenda, Recentes e execução.
   const agenda = new Agenda(ctx);
   topbar.addPanelButton(agenda.button);
@@ -355,6 +364,8 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   const roleLabels: UiComponent = {
     render() {
       const on = !!access().team;
+      // A moldura do modo equipe (styles.css, "modo equipe"): some o que é só do Claude Code.
+      root.classList.toggle('is-team', on);
       if (on !== roles) world.setOptions({ roles: (roles = on) });
     },
   };

@@ -86,6 +86,10 @@ export class Inbox implements UiComponent {
   private polling = false;
   /** Geração das leituras da lista: resposta de uma anterior é descartada. */
   private loads = 0;
+  /** Itens já vistos (Pendências): só o que entra depois da primeira leitura avisa. */
+  private seen: Set<string> | null = null;
+  /** Pendência nova (ui/index.ts toca o sino e mostra o aviso). */
+  onNew?: (item: InboxItem) => void;
 
   constructor(
     private readonly ctx: UiContext,
@@ -134,9 +138,21 @@ export class Inbox implements UiComponent {
     // Recentes não tem selo: só lê ao abrir.
     if (this.view === 'recent') return;
     void this.load();
+    // Aba em segundo plano: a cada 3 leituras, para o aviso de pendência nova chegar (o servidor guarda a lista 15 s).
+    let tick = 0;
     setInterval(() => {
-      if (document.visibilityState === 'visible') void this.load();
+      if (document.visibilityState === 'visible' || ++tick % 3 === 0) void this.load();
     }, POLL_MS);
+  }
+
+  /** Total de pendências (null = ainda sem lista ou conta não ligada). */
+  get count(): number | null {
+    return this.list?.linked ? this.list.items.length : null;
+  }
+
+  /** Abre a lista (o contador do topo). */
+  show(): void {
+    if (!this.isOpen) this.toggle();
   }
 
   private get isOpen(): boolean {
@@ -200,6 +216,12 @@ export class Inbox implements UiComponent {
       return;
     }
     const n = this.list?.items.length ?? 0;
+    if (this.list?.linked) {
+      const refs = new Set(this.list.items.map((i) => i.ref));
+      // Até 5 avisos por leitura: uma leva grande vira barulho.
+      if (this.seen) for (const item of this.list.items.filter((i) => !this.seen!.has(i.ref)).slice(0, 5)) this.onNew?.(item);
+      this.seen = refs;
+    }
     setText(this.badge, String(n));
     this.badge.hidden = n === 0;
     setAttr(this.button, 'aria-label', n ? tr('Suas pendências: {0}', [n]) : tr('Suas pendências'));
