@@ -12,6 +12,12 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Agenda em calendário (modo equipe):** além da lista, a Agenda abre numa janela larga com a semana (os próximos sete
+  dias, com as horas) e o mês, com anterior, próximo e "Hoje". As execuções seguintes de cada rotina são calculadas a
+  partir da repetição e do fuso dela, só do agora para a frente; se o cálculo não bater com o próximo horário que o
+  Paperclip informa, só esse horário aparece. Rotinas de minutos em minutos viram uma entrada por dia; no mês, cada dia
+  mostra três e "+N", que abre a semana. Clicar numa rotina mostra o agente, a repetição, a última execução e "Rodar
+  agora". A visão escolhida fica lembrada; no celular continua a lista.
 - **Aba "Equipe" para o administrador (modo equipe):** no lugar da cidade dos projetos, o administrador vê o que está
   aberto com cada pessoa da equipe ("Com Carlos") e o que ela pediu aos agentes e ainda não terminou ("Carlos pediu",
   com o agente), inclusive o que espera revisão. A conversa abre só para ler. Quem não é administrador não vê o botão.
