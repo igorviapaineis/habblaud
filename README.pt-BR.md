@@ -137,15 +137,17 @@ instala nada.
 ### O que a equipe vê
 
 - **Agentes do Paperclip** com nome e cargo, cada um na sala do seu setor, com o status ao vivo.
-- **Pessoas da equipe** como personagens, na sala do setor de cada uma.
+- **Pessoas da equipe** com a chave ligada (`"paperclipKey"`) como personagens, na sala do setor de cada uma.
 - **Pendências:** o que espera por você no Paperclip (aprovações, perguntas dos agentes, tarefas para você). A conversa
-  abre num painel largo, com anexos, e dá para **Aprovar**, **Pedir mudanças** e **Comentar** sem sair do escritório. O
+  abre num painel largo, com anexos, e dá para **Aprovar**, pedir mudanças e **Comentar** sem sair do escritório. O
   número aparece no topo e no título da aba, e pendência nova toca o sino e avisa pelo navegador.
 - **Recentes:** as tarefas concluídas, para comentar depois.
 - **Agenda:** as rotinas do Paperclip com o próximo horário e **Rodar agora**.
 - **Equipe** (só administrador): as pendências de todo mundo.
 - **Cartão do agente:** a tarefa atual, **Ver execução** ao vivo, **Nova tarefa**, **Pausar**, **Retomar** e
   **Cancelar execução**.
+
+Pendências, Recentes, Agenda, Equipe e as ações do cartão só existem com `HABBLAUD_PAPERCLIP_ACTIONS=1`.
 
 Ficam de fora no modo equipe: terminal, mensagens e aprovações do Claude Code, uso das contas, Habblaud World e agentes
 externos.
@@ -157,12 +159,13 @@ Cada pessoa tem um papel por empresa:
 | Papel | O que pode |
 |-------|------------|
 | `viewer` | ver |
-| `operator` | também comentar, pedir mudanças, criar tarefas, rodar rotinas e aprovar pedidos de rotina (estratégia e aprovação do board) |
+| `operator` | também comentar, responder perguntas, pedir mudanças, concluir tarefas em revisão, criar tarefas, rodar rotinas e aprovar pedidos do dia a dia (estratégia do CEO e aprovação do board) |
 | `admin` | também pausar, retomar e cancelar agentes, aprovar pedidos que mexem em agentes ou dinheiro e ver a aba Equipe |
 
-Com `"agents"`, o papel vale só para os agentes da lista; nos outros a pessoa só vê. Toda ação vai ao Paperclip com a
-chave da própria pessoa (`"paperclipKey"`): o Paperclip registra quem pediu e roda o agente com a conta de IA dela. Sem
-chave, a pessoa só vê.
+Com `"agents"`, o papel vale só para os agentes da lista: os outros continuam no escritório, mas a pessoa não age
+sobre eles nem vê as tarefas deles em Recentes e na Agenda. Tarefa para uma pessoa da equipe não depende da lista.
+Toda ação vai ao Paperclip com a chave da própria pessoa (`"paperclipKey"`): o Paperclip registra quem pediu e roda o
+agente com a conta de IA dela. Sem chave, a pessoa vê o escritório, mas não tem Pendências nem age.
 
 ### Instalação no servidor
 
@@ -170,10 +173,12 @@ Precisa de Node.js 22.12 ou mais novo, da API do Paperclip ao alcance do servido
 (`cloudflared`) apontando para a porta da equipe e de uma aplicação do Cloudflare Access na frente do endereço público.
 
 ```bash
-git clone https://github.com/igorviapaineis/habblaud-paperclip.git /opt/habblaud
+sudo git clone https://github.com/igorviapaineis/habblaud-paperclip.git /opt/habblaud
 cd /opt/habblaud
-npm ci
-npm run build
+sudo npm ci
+sudo npm run build
+sudo useradd --system --home-dir /var/lib/habblaud --create-home habblaud
+sudo install -d -o habblaud -m 700 /var/lib/habblaud/keys
 ```
 
 As configurações ficam num arquivo fora do repositório, por exemplo `/var/lib/habblaud/env`:
@@ -204,10 +209,10 @@ HABBLAUD_PAPERCLIP_PUBLIC_URL=https://paperclip.example.com
 | `HABBLAUD_PAPERCLIP_URL` | endereço base da API do Paperclip, sem caminho |
 | `HABBLAUD_PAPERCLIP_TOKEN_FILE` | arquivo (modo 600) com a chave que lê a empresa, de preferência de uma conta só de leitura |
 | `HABBLAUD_PAPERCLIP_SECTORS_FILE` | opcional: em que sala fica cada agente |
-| `HABBLAUD_PAPERCLIP_ACTIONS` | `1` liga as ações (comentar, aprovar, criar tarefa, pausar…); pede `HABBLAUD_TEAM_ORIGIN` |
+| `HABBLAUD_PAPERCLIP_ACTIONS` | `1` liga as ações (comentar, aprovar, criar tarefa, pausar…) e os painéis Pendências, Recentes, Agenda e Equipe; pede `HABBLAUD_TEAM_ORIGIN` |
 | `HABBLAUD_TEAM_ORIGIN` | endereço público do escritório, em https |
-| `HABBLAUD_PAPERCLIP_PUBLIC_URL` | opcional: endereço público do Paperclip, para o link **Abrir no Paperclip** |
-| `HABBLAUD_TEAM_OPENBOT_AGENTS` | opcional: pasta com cópias de `Agents/*/AGENTS.md`, para dar nome às sessões do Claude Code de outra máquina lidas por `HABBLAUD_CLAUDE_DIRS` |
+| `HABBLAUD_PAPERCLIP_PUBLIC_URL` | opcional, com as ações ligadas: endereço público do Paperclip, para o link **Abrir no Paperclip** |
+| `HABBLAUD_TEAM_OPENBOT_AGENTS` | opcional: pasta com `agent-<uuid>/AGENTS.md` (primeira linha `# Nome — cargo`), para dar nome e cargo às sessões do Claude Code de outra máquina lidas por `HABBLAUD_CLAUDE_DIRS`, pela pasta de cada sessão |
 
 No modo equipe o servidor recusa subir se faltar o Access, a ACL ou `HABBLAUD_TEAM_PEERS`, se a porta normal
 (`HABBLAUD_HOST`) sair do loopback, ou com o acesso remoto, o Habblaud World ou os agentes externos ligados.
@@ -242,7 +247,9 @@ ver) ou um papel por conta. O arquivo é relido quando muda; se estiver inválid
 ```
 
 **Chave de cada pessoa.** Rode no servidor, como o usuário do serviço. O script mostra um endereço; a pessoa abre,
-logada na própria conta do Paperclip, e aprova em até 10 minutos. A chave vai para o arquivo, com modo 600:
+logada na própria conta do Paperclip, e aprova em até 10 minutos. A chave vai para o arquivo, com modo 600. A conta
+precisa participar de exatamente uma empresa. A chave de leitura (`HABBLAUD_PAPERCLIP_TOKEN_FILE`) sai do mesmo jeito,
+de preferência com uma conta só de leitura:
 
 ```bash
 sudo -u habblaud HOME=/var/lib/habblaud npx tsx scripts/paperclip-link.ts beto@example.com /var/lib/habblaud/keys/beto.token http://127.0.0.1:3100 365
@@ -269,9 +276,9 @@ WantedBy=multi-user.target
 
 ```bash
 cd /opt/habblaud
-git pull --ff-only
-npm ci            # só quando o package-lock.json mudou
-npm run build
+sudo git pull --ff-only
+sudo npm ci            # só quando o package-lock.json mudou
+sudo npm run build
 sudo systemctl restart habblaud
 ```
 
@@ -280,8 +287,8 @@ sudo systemctl restart habblaud
 - Toda requisição na porta da equipe precisa do JWT do Cloudflare Access, com assinatura, `aud` e validade conferidos.
   Sem ele a resposta é 401; email fora da ACL recebe 403.
 - Só os IPs de `HABBLAUD_TEAM_PEERS` conectam; outra origem recebe 403.
-- As chaves do Paperclip ficam em arquivos com modo 600, fora do repositório. Cada ação usa a chave de quem pediu e vira
-  uma linha no registro mensal da pasta `team/`, dentro da pasta de dados (`HABBLAUD_DATA_DIR`), sem o texto digitado.
+- As chaves do Paperclip ficam em arquivos com modo 600, fora do repositório. Cada ação usa a chave de quem pediu; a
+  tentativa e o resultado vão para o registro mensal da pasta `team/`, dentro da pasta de dados (`HABBLAUD_DATA_DIR`), sem o texto digitado.
 - A porta normal (`4747`) fica no loopback e responde sem login a qualquer usuário da própria máquina: só dê acesso ao
   servidor a quem pode ver tudo.
 
