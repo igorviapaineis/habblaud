@@ -154,11 +154,6 @@ export class Inbox implements UiComponent {
     return this.list?.linked ? this.list.items.length : null;
   }
 
-  /** Abre a lista (o contador do topo). */
-  show(): void {
-    if (!this.isOpen) this.toggle();
-  }
-
   private get isOpen(): boolean {
     return this.el.matches(':popover-open');
   }

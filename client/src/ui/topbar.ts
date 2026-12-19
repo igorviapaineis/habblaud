@@ -54,7 +54,6 @@ export class TopBar implements UiComponent {
   private readonly spawnPanel: SpawnPanel;
   /** Grupo dos botões de painéis (feed, Habblaud World, configurações, ajuda); o histórico entra aqui (ui/index.ts). */
   readonly panelGroup: HTMLElement;
-  /** Modo equipe (ui/index.ts): "precisam de você" conta as pendências e abre a lista. */
 
   constructor(private ctx: UiContext) {
     // Marca: usa o logo do projeto se existir; senão, o prédio em pixels.

@@ -12087,7 +12087,8 @@ html.is-replay #world {
 }
 
 /* ---------------------------------------------------------------- modo equipe (ui/team-mode.ts, specs/008) */
-/* O que é só do Claude Code sai da moldura: uso das contas, subagentes e o histórico de sessões. */
+/* O que é só do Claude Code sai da moldura: subagentes e o histórico de sessões (os cartões de uso nem são criados,
+   ui/usage.ts). */
 .is-team .ui-usage,
 .is-team .ui-counter--subagents,
 .is-team .ui-hist-btn {
@@ -12101,12 +12102,14 @@ html.is-replay #world {
   display: none;
 }
 
-.is-team .ui-counters,
-.is-team .ui-topbar__right {
-  margin-left: auto;
+@media (min-width: 601px) {
+  .is-team .ui-counters,
+  .is-team .ui-topbar__right {
+    margin-left: auto;
+  }
 }
 
-@media (min-width: 1040px) {
+@media (min-width: 1280px) {
   .is-team .ui-btn-inbox {
     grid-auto-flow: column;
     gap: 6px;
