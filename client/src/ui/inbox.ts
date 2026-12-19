@@ -98,12 +98,14 @@ export class Inbox implements UiComponent {
     private readonly view: InboxView = 'mine',
   ) {
     const look = {
-      mine: { icon: INBOX_ICON, title: tr('Suas pendências'), head: tr('Suas pendências'), close: tr('Fechar pendências') },
-      recent: { icon: RECENT_ICON, title: tr('Recentes: tarefas concluídas'), head: tr('Recentes'), close: tr('Fechar recentes') },
-      team: { icon: TEAM_ICON, title: tr('Equipe: o que está com as outras pessoas'), head: tr('Equipe'), close: tr('Fechar equipe') },
+      mine: { icon: INBOX_ICON, title: tr('Suas pendências'), head: tr('Suas pendências'), label: tr('Pendências'), close: tr('Fechar pendências') },
+      recent: { icon: RECENT_ICON, title: tr('Recentes: tarefas concluídas'), head: tr('Recentes'), label: tr('Recentes'), close: tr('Fechar recentes') },
+      team: { icon: TEAM_ICON, title: tr('Equipe: o que está com as outras pessoas'), head: tr('Equipe'), label: tr('Equipe'), close: tr('Fechar equipe') },
     }[view];
     this.button = iconButton(look.icon, look.title, () => this.toggle(), 'ui-btn-inbox');
     this.button.setAttribute('aria-haspopup', 'dialog');
+    // Nome visível no topo largo do modo equipe (styles.css); no estreito fica só o ícone.
+    this.button.append(h('span', { class: 'ui-tool__label', text: look.label }));
     if (view === 'mine') this.button.append(this.badge);
     this.button.hidden = true;
     const close = iconButton(ICONS.close, look.close, () => this.hide(), 'ui-icon-btn--sm');
@@ -150,11 +152,6 @@ export class Inbox implements UiComponent {
   /** Total de pendências (null = ainda sem lista ou conta não ligada). */
   get count(): number | null {
     return this.list?.linked ? this.list.items.length : null;
-  }
-
-  /** Abre a lista (o contador do topo). */
-  show(): void {
-    if (!this.isOpen) this.toggle();
   }
 
   private get isOpen(): boolean {
@@ -234,6 +231,7 @@ export class Inbox implements UiComponent {
     }
     setText(this.badge, String(n));
     this.badge.hidden = n === 0;
+    this.button.classList.toggle('has-items', n > 0);
     setAttr(this.button, 'aria-label', n ? tr('Suas pendências: {0}', [n]) : tr('Suas pendências'));
     this.onLoad?.();
     // Com um item aberto a janela não é redesenhada: não apaga o que a pessoa está escrevendo.

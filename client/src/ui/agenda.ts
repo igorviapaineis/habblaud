@@ -39,6 +39,7 @@ export class Agenda implements UiComponent {
   constructor(private readonly ctx: UiContext) {
     this.button = iconButton(ICON, tr('Agenda: próximas rotinas (M)'), () => this.toggle(), 'ui-btn-inbox');
     this.button.setAttribute('aria-haspopup', 'dialog');
+    this.button.append(h('span', { class: 'ui-tool__label', text: tr('Agenda') }));
     this.button.hidden = true;
     const close = iconButton(ICONS.close, tr('Fechar agenda'), () => this.hide(), 'ui-icon-btn--sm');
     this.el = h(

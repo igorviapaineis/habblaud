@@ -307,8 +307,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // Pendências da própria pessoa (modo equipe): o botão só aparece quando o servidor diz que há.
   const inbox = new Inbox(ctx);
   topbar.addPanelButton(inbox.button);
-  // Modo equipe: o "precisam de você" do topo e o título da aba contam as pendências; pendência nova toca o sino.
-  topbar.pending = { count: () => inbox.count, open: () => inbox.show() };
+  // Modo equipe: o título da aba conta as pendências; pendência nova toca o sino.
   notifier.count = () => (access().team ? (inbox.count ?? 0) : null);
   inbox.onLoad = () => notifier.render();
   inbox.onNew = (item) => {

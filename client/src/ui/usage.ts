@@ -18,6 +18,7 @@ import { isCodex } from './provider';
 import { usageRowFits } from './usage-row';
 import { createAccountChip, createProviderTag, updateAccountChip, updateProviderTag } from './widgets';
 import { tr } from '../../../shared/i18n';
+import { access } from '../net/access';
 
 export const SOURCE_LABEL: Record<NonNullable<AccountInfo['usage']>['source'], string> = {
   cache: tr('cache do /usage do Claude Code'),
@@ -290,7 +291,9 @@ export class UsageCards {
   }
 
   render(): void {
-    const accounts = usageCardAccounts(this.ctx.store.snapshot?.accounts ?? []);
+    // Modo equipe: nenhum cartão (o uso é das contas do Claude Code). Escondê-los só no CSS não basta: as regras da barra
+    // contam os cartões para esconder o resumo e o zoom, e fit() abriria uma segunda linha vazia para eles.
+    const accounts = access().team ? [] : usageCardAccounts(this.ctx.store.snapshot?.accounts ?? []);
     this.list.sync(accounts);
     this.el.classList.toggle('is-empty', accounts.length === 0);
     setStyleVar(this.el, '--count', String(accounts.length));

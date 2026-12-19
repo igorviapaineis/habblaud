@@ -12087,11 +12087,68 @@ html.is-replay #world {
 }
 
 /* ---------------------------------------------------------------- modo equipe (ui/team-mode.ts, specs/008) */
-/* O que é só do Claude Code sai da moldura: uso das contas, subagentes e o histórico de sessões. */
+/* O que é só do Claude Code sai da moldura: subagentes e o histórico de sessões (os cartões de uso nem são criados,
+   ui/usage.ts). */
 .is-team .ui-usage,
 .is-team .ui-counter--subagents,
 .is-team .ui-hist-btn {
   display: none;
+}
+
+/* Sem os cartões de uso no meio, o topo encolhia todo para a esquerda. O resumo vai para o centro e as janelas da equipe
+   e as ferramentas, para a direita: as janelas (Pendências, Recentes, Agenda, Equipe) abrem desse lado, longe da lista
+   lateral. Com espaço, os botões delas ganham nome; Pendências acende quando há algo esperando. */
+.ui-tool__label {
+  display: none;
+}
+
+@media (min-width: 601px) {
+  .is-team .ui-counters,
+  .is-team .ui-topbar__right {
+    margin-left: auto;
+  }
+}
+
+@media (min-width: 1280px) {
+  .is-team .ui-btn-inbox {
+    grid-auto-flow: column;
+    gap: 6px;
+    width: auto;
+    padding: 0 10px 0 8px;
+  }
+
+  .is-team .ui-tool__label {
+    display: inline;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .is-team .ui-btn-inbox.has-items {
+    background: rgba(255, 181, 71, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(255, 181, 71, 0.55);
+    color: var(--st-waiting);
+  }
+
+  .is-team .ui-btn-inbox .ui-inbox__badge {
+    position: static;
+  }
+}
+
+/* A Atividade vai para baixo, à direita: a esquerda já tem a lista lateral. Com o cartão do agente aberto, ela fica à
+   esquerda dele. Na tela estreita continua ocupando a largura toda (regra de 900px acima). */
+@media (min-width: 901px) {
+  .is-team .ui-feed {
+    left: auto;
+    right: var(--gap);
+    transition:
+      height 0.3s var(--ease),
+      right 0.32s var(--ease),
+      width 0.32s var(--ease);
+  }
+
+  .is-team.has-drawer .ui-feed {
+    right: calc(var(--drawer-w) + var(--gap) * 2);
+  }
 }
 
 /* Cartão de agente ou pessoa do Paperclip (ui/drawer.ts): sem subagentes, linha do tempo, estatísticas nem "Dispensar";
