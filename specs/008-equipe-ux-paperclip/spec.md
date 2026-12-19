@@ -23,8 +23,8 @@ fechar o tempo todo, chega ao último comentário do agente ao abrir e escreve a
    de resposta continuam à vista.
 2. **Given** uma tarefa com comentários, **When** abre, **Then** o pedido original vem recolhido e a conversa começa
    no último comentário.
-3. **Given** texto no campo, **When** a pessoa aperta Ctrl+Enter (⌘+Enter no Mac), **Then** o texto vai como
-   comentário; o atalho nunca aprova.
+3. **Given** texto no campo, **When** a pessoa aperta Ctrl+Enter (⌘+Enter no Mac), **Then** o texto vai como o botão
+   "Enviar" mandaria; o atalho nunca aprova.
 4. **Given** uma lista numerada ou um endereço solto no texto do agente, **When** aparece, **Then** os números ficam
    visíveis e o endereço abre em outra aba.
 5. **Given** um anexo a mandar, **When** a pessoa escolhe, **Then** o botão segue o visual do escritório e a lista do
@@ -69,8 +69,11 @@ atrás do Cloudflare Access.
 - **FR-001**: No detalhe de uma pendência, o painel fica largo (até 760 px) e da altura da tela; cabeçalho e campo de
   resposta fixos, a conversa rola entre eles.
 - **FR-002**: Com comentários, o pedido original vem recolhido ("Pedido") e a conversa abre no último comentário.
-- **FR-003**: Ctrl/⌘+Enter no campo manda "Comentar"; sem "Comentar", não faz nada. "Aprovar"/"Concluir" é o botão
-  principal.
+- **FR-003**: Um só botão manda o texto: "Enviar para <agente>" na revisão (devolve a tarefa ao agente com a
+  mensagem, o antigo "Pedir mudanças"; ali um comentário ficaria parado esperando a pessoa) e "Enviar" nos outros
+  casos (comentário). Ctrl/⌘+Enter faz o mesmo. Com texto ou anexo no campo, "Aprovar e concluir"/"Concluir" fica
+  desligado com o aviso de que não envia o texto, e "Enviar" passa a ser o botão principal (decisão de 2026-12-19:
+  todos aprovavam com o texto escrito, e o agente nunca lia).
 - **FR-004**: Listas numeradas mostram os números (inclusive a partir do número do texto) e endereços http(s) soltos
   viram link.
 - **FR-005**: No modo equipe, "precisam de você" conta as pendências da pessoa e abre a lista; o título da aba leva o
