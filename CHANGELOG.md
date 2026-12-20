@@ -56,7 +56,9 @@ do meio (0.**3**.0).
 - **Aprovar devolve a tarefa ao agente (modo equipe):** na revisão, "Aprovar" não fecha mais a tarefa por você: ela
   volta ao agente com o seu ok, e ele termina o que faltar e a encerra. Antes, quando o agente pedia aprovação para
   seguir com algo, aprovar fechava a tarefa e ele nunca fazia. Com política de revisão no Paperclip, "Aprovar e
-  concluir" segue como antes; numa tarefa sua, "Concluir" fecha direto.
+  concluir" segue como antes; numa tarefa sua, "Concluir" fecha direto. A nota embaixo do campo separa os dois: "Enviar:
+  <agente> recebe o que mudar. Aprovar: <agente> recebe o seu ok para seguir. Nos dois casos, <agente> encerra a
+  tarefa."
 - **Conversa da pendência (modo equipe):** um só botão para mandar o texto. Na revisão ele se chama "Enviar para
   <agente>" e devolve a tarefa ao agente com a mensagem (o antigo "Pedir mudanças"); "Comentar" saiu dali, porque o
   comentário ficava parado esperando você e o agente não lia. Com texto ou anexo no campo, "Aprovar e concluir" fica
