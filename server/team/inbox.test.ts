@@ -311,7 +311,7 @@ describe('pendências de cada pessoa', () => {
   it('mascara segredo, monta o link e não oferece ação a quem só vê', async () => {
     const t = setup();
     const d = await t.open('ana@example.com');
-    expect(d).toMatchObject({ description: 'Bearer ***', approve: true, changes: 'Ada', comment: 'silent', href: 'https://paperclip.example.com/T/issues/T-1' });
+    expect(d).toMatchObject({ description: 'Bearer ***', approve: true, changes: 'Ada', approveTo: 'Ada', comment: 'silent', href: 'https://paperclip.example.com/T/issues/T-1' });
     const v = await t.open('vera@example.com');
     expect([v.approve, v.changes, v.comment]).toEqual([undefined, undefined, undefined]);
     expect((await t.act('vera@example.com', v.ref, 'approve', { rev: v.rev })).status).toBe(403);
@@ -333,7 +333,8 @@ describe('pendências de cada pessoa', () => {
       ['ana', 'POST', '/issues/i1/comments'],
       ['ana', 'POST', '/issues/i2/interactions/q1/respond'],
     ]);
-    expect(t.writes[0].body).toEqual({ status: 'done' });
+    // Aprovar a revisão devolve a tarefa ao agente com o ok: quem encerra é ele.
+    expect(t.writes[0].body).toEqual({ status: 'todo', assigneeAgentId: 'a1', assigneeUserId: null, comment: expect.stringContaining('Aprovado.') });
     // O reenvio do mesmo rascunho depois de o estado mudar é o mesmo comentário.
     t.state.issue = { ...t.state.issue, updatedAt: 't9' };
     const again = await t.open('ana@example.com');
@@ -344,6 +345,16 @@ describe('pendências de cada pessoa', () => {
     t.writes.pop();
     expect(t.writes[1].body).toMatchObject({ status: 'todo', assigneeAgentId: 'a1', assigneeUserId: null });
     expect(JSON.stringify(t.audit)).not.toContain('refaça');
+  });
+
+  it('aprovar que devolveu a tarefa não grava de novo no reenvio', async () => {
+    const t = setup();
+    const d = await t.open('ana@example.com');
+    expect((await t.act('ana@example.com', d.ref, 'approve', { rev: d.rev })).status).toBe(200);
+    // O Paperclip devolveu a tarefa ao agente: deixou de ser uma revisão da pessoa.
+    t.state.issue = { ...t.state.issue, status: 'todo', assigneeAgentId: 'a1', assigneeUserId: null, updatedAt: 't3' };
+    expect((await t.act('ana@example.com', d.ref, 'approve', { rev: d.rev })).status).not.toBe(200);
+    expect(t.writes).toHaveLength(1);
   });
 
   it('recusa origem de fora, estado velho e revisão por política com comentário', async () => {
@@ -358,6 +369,10 @@ describe('pendências de cada pessoa', () => {
     expect((await t.act('ana@example.com', p.ref, 'comment', { rev: p.rev, text: 'decision: approved', draft: 'r2' })).status).toBe(409);
     expect((await t.act('ana@example.com', p.ref, 'changes', { rev: p.rev, text: 'não' })).status).toBe(200);
     expect(t.writes).toEqual([{ key: 'ana', method: 'PATCH', path: '/issues/i1', body: expect.objectContaining({ status: 'in_progress' }) }]);
+    // Com política, aprovar conclui: o Paperclip registra a aprovação da etapa.
+    expect(p.approveTo).toBeUndefined();
+    expect((await t.act('ana@example.com', p.ref, 'approve', { rev: p.rev })).status).toBe(200);
+    expect(t.writes[1].body).toEqual({ status: 'done' });
     t.state.reply = 403;
     expect((await t.act('ana@example.com', p.ref, 'approve', { rev: p.rev })).status).toBe(403);
   });
@@ -376,7 +391,11 @@ describe('pendências de cada pessoa', () => {
     // Da própria pessoa, feita por agente fora da lista: também é dela.
     const mine = setup();
     mine.state.issue.assigneeUserId = 'u-rui';
-    expect((await mine.open('rui@example.com')).approve).toBe(true);
+    const m = await mine.open('rui@example.com');
+    expect([m.approve, m.changes, m.approveTo]).toEqual([true, undefined, undefined]);
+    // Sem poder devolver ao agente, aprovar conclui (não devolve a um agente que não é da pessoa).
+    expect((await mine.act('rui@example.com', m.ref, 'approve', { rev: m.rev })).status).toBe(200);
+    expect(mine.writes.map((w) => w.body)).toEqual([{ status: 'done' }]);
     expect((await t.open('lia@example.com')).approve).toBe(true);
     expect((await t.open('rui@example.com')).approve).toBeUndefined();
     // Responsável fora da lista (o comentário o acordaria): só vê, e a ação é recusada.
@@ -399,8 +418,10 @@ describe('pendências de cada pessoa', () => {
     const items = (await t.list('ana@example.com')).items;
     expect(items.filter((i) => i.kind === 'task').map((i) => i.title)).toEqual(['Ligar para o cliente']);
     const d = await t.open('ana@example.com', items.findIndex((i) => i.kind === 'task'));
-    expect([d.kind, d.approve, d.comment]).toEqual(['task', true, 'silent']);
+    expect([d.kind, d.approve, d.comment, d.approveTo]).toEqual(['task', true, 'silent', undefined]);
     expect((await t.act('ana@example.com', d.ref, 'approve', { rev: d.rev })).status).toBe(200);
+    // Tarefa da própria pessoa: concluir fecha direto.
+    expect(t.writes.at(-1)?.body).toEqual({ status: 'done' });
     expect(t.writes.at(-1)).toMatchObject({ key: 'ana', method: 'PATCH', body: { status: 'done' } });
     // Só leitura para quem não tem papel.
     expect((await t.list('vera@example.com')).items.some((i) => i.kind === 'task')).toBe(false);

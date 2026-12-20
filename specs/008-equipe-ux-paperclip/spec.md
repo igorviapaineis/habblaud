@@ -74,6 +74,11 @@ atrás do Cloudflare Access.
   casos (comentário). Ctrl/⌘+Enter faz o mesmo. Com texto ou anexo no campo, "Aprovar e concluir"/"Concluir" fica
   desligado com o aviso de que não envia o texto, e "Enviar" passa a ser o botão principal (decisão de 2026-12-19:
   todos aprovavam com o texto escrito, e o agente nunca lia).
+- **FR-003a**: Na revisão sem política de execução, "Aprovar" devolve a tarefa ao agente com um comentário de aprovação
+  (status `todo`, atribuída ao agente), e ele termina o que faltar e a encerra: quem fecha a tarefa é o agente
+  (decisão de 2026-12-19; os agentes da Controled têm a regra nas instruções). Com política de execução pendente,
+  "Aprovar e concluir" segue concluindo, que o Paperclip registra como a aprovação da etapa. Numa tarefa da própria
+  pessoa, "Concluir" fecha direto.
 - **FR-004**: Listas numeradas mostram os números (inclusive a partir do número do texto) e endereços http(s) soltos
   viram link.
 - **FR-005**: No modo equipe, "precisam de você" conta as pendências da pessoa e abre a lista; o título da aba leva o

@@ -4168,7 +4168,6 @@ export const EN: Readonly<Record<string, string>> = {
   "O que {0} deve fazer?": "What should {0} do?",
   "{0} recebe a tarefa de volta com a sua mensagem.": "{0} gets the task back with your message.",
   "Enviar para {0}": "Send to {0}",
-  "Para o agente agir, escreva no campo e clique em Enviar: numa revisão, a tarefa volta para ele com a sua mensagem. Aprovar (ou concluir a tarefa) fecha sem mandar texto e pede um segundo clique para confirmar. O que você faz aqui vai direto para o Paperclip.": "For the agent to act, write in the field and click Send: on a review, the task goes back to it with your message. Approve (or complete the task) closes it without sending any text and asks for a second click to confirm. What you do here goes straight to Paperclip.",
   "Escreva o que {0} deve mudar.": "Write what {0} should change.",
   "Semana anterior": "Previous week",
   "Mês anterior": "Previous month",
@@ -4181,4 +4180,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Várias vezes": "Many times",
   "{0}: ver a semana": "{0}: see the week",
   "+{0} mais": "+{0} more",
+  "Aprovar": "Approve",
+  "{0} recebe a tarefa de volta, com a sua mensagem (Enviar) ou com o seu ok (Aprovar), e a encerra quando terminar.": "{0} gets the task back, with your message (Send) or with your approval (Approve), and closes it when done.",
+  "Aprovado. Siga com o que foi proposto, se faltar algo, e encerre a tarefa.": "Approved. Go ahead with what was proposed, if anything is left, and close the task.",
+  "Para o agente agir, escreva no campo e clique em Enviar: numa revisão, a tarefa volta para ele com a sua mensagem. Aprovar também devolve a tarefa, com o seu ok: o agente termina o que faltar e a encerra. Com política de revisão no Paperclip, o botão é Aprovar e concluir e fecha a tarefa; numa tarefa sua, Concluir fecha direto. Esses botões não mandam o texto do campo e pedem um segundo clique. O que você faz aqui vai direto para o Paperclip.": "For the agent to act, write in the field and click Send: on a review, the task goes back to it with your message. Approve also sends the task back, with your approval: the agent finishes whatever is left and closes it. With a review policy in Paperclip, the button is Approve and close and it closes the task; on a task of your own, Complete closes it directly. These buttons do not send the text in the field and ask for a second click. What you do here goes straight to Paperclip.",
 };

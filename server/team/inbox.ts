@@ -605,7 +605,12 @@ export class TeamInbox {
         detail.approve = true;
         const name = returnTo ? this.deps.source.agentName(returnTo) : undefined;
         // Pedir mudanças devolve a tarefa a esse agente: ele também precisa ser da pessoa.
-        if (name && this.roleOn(email, mine.me, entry, issue, returnTo) !== 'viewer') detail.changes = name;
+        if (name && this.roleOn(email, mine.me, entry, issue, returnTo) !== 'viewer') {
+          detail.changes = name;
+          // Sem política, quem fecha é o agente (decisão de 2026-12-19): aprovar devolve a tarefa a ele com o ok. Com
+          // política, aprovar segue sendo concluir, que o Paperclip registra como a aprovação da etapa.
+          if (!policy) detail.approveTo = name;
+        }
       }
       // Há pergunta que um comentário cancela (supersedeOnUserComment): então também não há caixa de comentário.
       const cancels = interactions.some((i) => i.status === 'pending' && rec(i.payload).supersedeOnUserComment === true);
@@ -705,7 +710,9 @@ export class TeamInbox {
       if (body.rev !== loaded.detail.rev) return fail(409, tr('o item mudou; confira antes de agir'));
       // Mesma regra do detalhe: o papel vale para os agentes que a ação mexe (o responsável acorda; em "pedir
       // mudanças", quem recebe de volta assume).
-      log.role = this.roleOn(email, mine.me, found, loaded.issue, verb === 'changes' ? loaded.returnTo : undefined);
+      // Devolver ao agente (pedir mudanças, ou aprovar que devolve): o papel conta também sobre esse agente.
+      const back = verb === 'changes' || (verb === 'approve' && loaded.detail.approveTo);
+      log.role = this.roleOn(email, mine.me, found, loaded.issue, back ? loaded.returnTo : undefined);
       if (log.role === 'viewer') return fail(403, tr('seu papel não permite esta ação'));
       const uploads = verb === 'comment' || verb === 'changes' ? uploadsFrom(body.files) : [];
       if (!uploads) return fail(400, tr('arquivos demais ou grandes demais (até 5, 10 MB cada, 20 MB no total)'));
@@ -781,7 +788,18 @@ export class TeamInbox {
     const notAllowed = fail(409, tr('essa ação não vale para este item'));
     const mark = (id: string) => `\n\n— ${tr('via escritório (ação {0})', [id.slice(0, 8)])}`;
 
-    if (verb === 'approve') return detail.approve ? { method: 'PATCH', path, body: { status: 'done' } } : notAllowed;
+    if (verb === 'approve') {
+      if (!detail.approve) return notAllowed;
+      if (!detail.approveTo || !returnTo) return { method: 'PATCH', path, body: { status: 'done' } };
+      // A tarefa volta ao agente com o ok: ele termina o que faltar e a encerra.
+      const comment = `${tr('Aprovado. Siga com o que foi proposto, se faltar algo, e encerre a tarefa.')}${mark(actionId)}`;
+      return {
+        method: 'PATCH',
+        path,
+        body: { status: 'todo', assigneeAgentId: returnTo, assigneeUserId: null, comment },
+        code: actionId.slice(0, 8),
+      };
+    }
 
     if (verb === 'answer') {
       if (!detail.questions) return notAllowed;

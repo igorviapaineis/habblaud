@@ -430,7 +430,7 @@ export class Inbox implements UiComponent {
     // comentário ficaria parado esperando a pessoa, e o agente nunca leria. Nos outros casos, comenta.
     const verb = d.changes ? 'changes' : d.comment ? 'comment' : null;
     const typed = () => field?.value.trim() ?? '';
-    const approveText = d.kind === 'task' ? tr('Concluir') : tr('Aprovar e concluir');
+    const approveText = d.kind === 'task' ? tr('Concluir') : d.approveTo ? tr('Aprovar') : tr('Aprovar e concluir');
     const approveNote = h('p', {
       class: 'ui-inbox__note',
       hidden: true,
@@ -466,7 +466,11 @@ export class Inbox implements UiComponent {
         },
       });
       compose.push(field, this.picker(status, sync));
-      compose.push(h('p', { class: 'ui-inbox__note', text: d.changes ? tr('{0} recebe a tarefa de volta com a sua mensagem.', [d.changes]) : commentHint(d.comment) }));
+      compose.push(h('p', { class: 'ui-inbox__note', text: d.approveTo
+            ? tr('{0} recebe a tarefa de volta, com a sua mensagem (Enviar) ou com o seu ok (Aprovar), e a encerra quando terminar.', [d.approveTo])
+            : d.changes
+              ? tr('{0} recebe a tarefa de volta com a sua mensagem.', [d.changes])
+              : commentHint(d.comment) }));
       sender = h('button', {
         class: 'ui-btn',
         type: 'button',
