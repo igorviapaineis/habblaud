@@ -347,6 +347,16 @@ describe('pendências de cada pessoa', () => {
     expect(JSON.stringify(t.audit)).not.toContain('refaça');
   });
 
+  it('aprovar que devolveu a tarefa não grava de novo no reenvio', async () => {
+    const t = setup();
+    const d = await t.open('ana@example.com');
+    expect((await t.act('ana@example.com', d.ref, 'approve', { rev: d.rev })).status).toBe(200);
+    // O Paperclip devolveu a tarefa ao agente: deixou de ser uma revisão da pessoa.
+    t.state.issue = { ...t.state.issue, status: 'todo', assigneeAgentId: 'a1', assigneeUserId: null, updatedAt: 't3' };
+    expect((await t.act('ana@example.com', d.ref, 'approve', { rev: d.rev })).status).not.toBe(200);
+    expect(t.writes).toHaveLength(1);
+  });
+
   it('recusa origem de fora, estado velho e revisão por política com comentário', async () => {
     const t = setup();
     const d = await t.open('ana@example.com');
@@ -381,7 +391,11 @@ describe('pendências de cada pessoa', () => {
     // Da própria pessoa, feita por agente fora da lista: também é dela.
     const mine = setup();
     mine.state.issue.assigneeUserId = 'u-rui';
-    expect((await mine.open('rui@example.com')).approve).toBe(true);
+    const m = await mine.open('rui@example.com');
+    expect([m.approve, m.changes, m.approveTo]).toEqual([true, undefined, undefined]);
+    // Sem poder devolver ao agente, aprovar conclui (não devolve a um agente que não é da pessoa).
+    expect((await mine.act('rui@example.com', m.ref, 'approve', { rev: m.rev })).status).toBe(200);
+    expect(mine.writes.map((w) => w.body)).toEqual([{ status: 'done' }]);
     expect((await t.open('lia@example.com')).approve).toBe(true);
     expect((await t.open('rui@example.com')).approve).toBeUndefined();
     // Responsável fora da lista (o comentário o acordaria): só vê, e a ação é recusada.

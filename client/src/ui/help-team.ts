@@ -16,7 +16,7 @@ export function teamHelpSection(): HTMLElement {
     list([
       tr('"Precisam de você", na barra do topo, conta o que espera por você no Paperclip: tarefas para revisar, aprovações e perguntas dos agentes. Clique para abrir a lista; o título da aba mostra o mesmo número.'),
       tr('Abra um item para ler a conversa da tarefa. Responda no campo de baixo (Ctrl+Enter, ou ⌘+Enter no Mac, envia) e anexe arquivos se precisar.'),
-      tr('Para o agente agir, escreva no campo e clique em Enviar: numa revisão, a tarefa volta para ele com a sua mensagem. Aprovar também devolve a tarefa, com o seu ok: o agente termina o que faltar e a encerra. Numa tarefa sua, Concluir fecha direto. Aprovar e Concluir não mandam o texto do campo e pedem um segundo clique. O que você faz aqui vai direto para o Paperclip.'),
+      tr('Para o agente agir, escreva no campo e clique em Enviar: numa revisão, a tarefa volta para ele com a sua mensagem. Aprovar também devolve a tarefa, com o seu ok: o agente termina o que faltar e a encerra. Com política de revisão no Paperclip, o botão é Aprovar e concluir e fecha a tarefa; numa tarefa sua, Concluir fecha direto. Esses botões não mandam o texto do campo e pedem um segundo clique. O que você faz aqui vai direto para o Paperclip.'),
       tr('Com as notificações do navegador ligadas (Configurações), uma pendência nova avisa mesmo com a aba em segundo plano.'),
     ]),
     h('h3', { text: tr('Recentes, Agenda e Equipe') }),

@@ -710,7 +710,9 @@ export class TeamInbox {
       if (body.rev !== loaded.detail.rev) return fail(409, tr('o item mudou; confira antes de agir'));
       // Mesma regra do detalhe: o papel vale para os agentes que a ação mexe (o responsável acorda; em "pedir
       // mudanças", quem recebe de volta assume).
-      log.role = this.roleOn(email, mine.me, found, loaded.issue, verb === 'changes' ? loaded.returnTo : undefined);
+      // Devolver ao agente (pedir mudanças, ou aprovar que devolve): o papel conta também sobre esse agente.
+      const back = verb === 'changes' || (verb === 'approve' && loaded.detail.approveTo);
+      log.role = this.roleOn(email, mine.me, found, loaded.issue, back ? loaded.returnTo : undefined);
       if (log.role === 'viewer') return fail(403, tr('seu papel não permite esta ação'));
       const uploads = verb === 'comment' || verb === 'changes' ? uploadsFrom(body.files) : [];
       if (!uploads) return fail(400, tr('arquivos demais ou grandes demais (até 5, 10 MB cada, 20 MB no total)'));
