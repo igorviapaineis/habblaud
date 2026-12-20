@@ -467,7 +467,7 @@ export class Inbox implements UiComponent {
       });
       compose.push(field, this.picker(status, sync));
       compose.push(h('p', { class: 'ui-inbox__note', text: d.approveTo
-            ? tr('Enviar: {0} recebe o que mudar. Aprovar: {0} recebe o seu ok para seguir. Nos dois casos, {0} encerra a tarefa.', [d.approveTo])
+            ? tr('Enviar: {0} refaz com o que você escreveu e fecha quando terminar. Aprovar: {0} conclui o que propôs e fecha; se já estava pronto, só fecha.', [d.approveTo])
             : d.changes
               ? tr('{0} recebe a tarefa de volta com a sua mensagem.', [d.changes])
               : commentHint(d.comment) }));
