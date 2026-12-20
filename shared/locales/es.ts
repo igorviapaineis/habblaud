@@ -4182,7 +4182,7 @@ export const ES: Readonly<Record<string, string>> = {
   "{0}: ver a semana": "{0}: ver la semana",
   "+{0} mais": "+{0} más",
   "Aprovar": "Aprobar",
-  "{0} recebe a tarefa de volta, com a sua mensagem (Enviar) ou com o seu ok (Aprovar), e a encerra quando terminar.": "{0} recibe la tarea de vuelta, con tu mensaje (Enviar) o con tu visto bueno (Aprobar), y la cierra cuando termine.",
   "Aprovado. Siga com o que foi proposto, se faltar algo, e encerre a tarefa.": "Aprobado. Sigue con lo propuesto, si falta algo, y cierra la tarea.",
   "Para o agente agir, escreva no campo e clique em Enviar: numa revisão, a tarefa volta para ele com a sua mensagem. Aprovar também devolve a tarefa, com o seu ok: o agente termina o que faltar e a encerra. Com política de revisão no Paperclip, o botão é Aprovar e concluir e fecha a tarefa; numa tarefa sua, Concluir fecha direto. Esses botões não mandam o texto do campo e pedem um segundo clique. O que você faz aqui vai direto para o Paperclip.": "Para que el agente actúe, escribe en el campo y haz clic en Enviar: en una revisión, la tarea vuelve a él con tu mensaje. Aprobar también devuelve la tarea, con tu visto bueno: el agente termina lo que falte y la cierra. Con política de revisión en Paperclip, el botón es Aprobar y cerrar y cierra la tarea; en una tarea tuya, Completar la cierra directamente. Estos botones no envían el texto del campo y piden un segundo clic. Lo que haces aquí va directo a Paperclip.",
+  "Enviar: {0} recebe o que mudar. Aprovar: {0} recebe o seu ok para seguir. Nos dois casos, {0} encerra a tarefa.": "Enviar: {0} recibe qué cambiar. Aprobar: {0} recibe tu visto bueno para seguir. En los dos casos, {0} cierra la tarea.",
 };
