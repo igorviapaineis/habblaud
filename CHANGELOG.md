@@ -12,6 +12,8 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Protótipo de uma sala em 3D:** com `?3d=1` no endereço, a sala aparece em 3D, com câmera que gira e aproxima. É um
+  teste do visual, uma sala por vez; sem o parâmetro, o escritório é o de sempre e nada a mais é baixado.
 - **Fila de decisão nas Pendências (modo equipe):** primeiro as perguntas e o que está travado, depois as revisões, as
   suas tarefas e o que você pediu a outras pessoas, sempre da mais antiga para a mais nova. Cada revisão diz qual agente
   entregou, e dá para filtrar por agente. Depois de decidir uma, a seguinte abre sozinha; "Próxima" passa adiante sem
