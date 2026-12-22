@@ -2,6 +2,7 @@
 // As lacunas {0}, {1}... (e as nomeadas, como {sala}) precisam aparecer na tradução, em qualquer ordem.
 // Chave ausente = o texto fica em PT. `npm run i18n:check` lista os textos sem tradução e as chaves que sobraram.
 export const EN: Readonly<Record<string, string>> = {
+  "Pressione Q neste terminal para sair.": "Press Q in this terminal to quit.",
   // client/src/main.ts
   "Escritório virtual em pixel art que mostra, em tempo real, o que seus agentes do Claude Code estão fazendo.": "Pixel-art virtual office that shows, in real time, what your Claude Code agents are doing.",
 
@@ -643,6 +644,10 @@ export const EN: Readonly<Record<string, string>> = {
   "Sempre noite": "Always night",
   "Automático: céu, luzes e sol nas janelas seguem a hora local.": "Automatic: the sky, lights and sun in the windows follow local time.",
   "Tema do escritório": "Office theme",
+  "Modo de visualização": "Display mode",
+  "Escuro": "Dark",
+  "Claro": "Light",
+  "Altera as cores dos painéis e do terminal; o cenário do escritório continua igual.": "Changes the colors of panels and the terminal; the office scene stays the same.",
   "Natal": "Christmas",
   "Halloween": "Halloween",
   "Automático: Halloween em outubro e Natal de 1º de novembro a 26 de dezembro; no resto do ano, o visual original. Nenhum: sempre o original.": "Automatic: Halloween in October and Christmas from November 1 to December 26; the rest of the year, the original look. None: always the original.",
@@ -1941,6 +1946,7 @@ export const EN: Readonly<Record<string, string>> = {
 
   // server/codex/http.ts
   "Eventos do Codex: falha ao aplicar um evento ({0}).": "Codex events: failed to apply an event ({0}).",
+  "Uso do Codex: falha ao aplicar a leitura ({0}).": "Codex usage: failed to apply the reading ({0}).",
 
   // server/config.ts
   "HABBLAUD_BIND não chegou ao container, então a porta pode estar exposta na rede": "HABBLAUD_BIND didn't reach the container, so the port may be exposed on the network",
@@ -3652,6 +3658,11 @@ export const EN: Readonly<Record<string, string>> = {
   "sem git": "no git",
   "{0}º: {1}, {2} em {3}, {4}": "#{0}: {1}, {2} in {3}, {4}",
   "Compactações": "Compactions",
+  "Contexto": "Context",
+  "{0} de {1} ({2}%)": "{0} of {1} ({2}%)",
+  "Contexto: {0}": "Context: {0}",
+  "Contexto usado": "Context used",
+  "Quanto da janela de contexto cada agente do Claude Code já ocupou: uma barrinha no cartão da lista e a linha \"Contexto\" nos detalhes. Sem a janela informada pelo Claude Code (tap de statusline), só os tokens.": "How much of the context window each Claude Code agent has filled: a small bar on its card in the list and the \"Context\" line in the details. Without the window reported by Claude Code (statusline tap), tokens only.",
   "filtrado": "filtered",
   "{0} em {1}": "{0} in {1}",
   "{0} d {1} h": "{0} d {1} h",

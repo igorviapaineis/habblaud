@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { codexDirsRefused, isDefaultDir } from './accounts/detect';
+import { ContextWindowReader } from './accounts/context-window';
 import { AccountsService } from './accounts/service';
 import { codexAppServerOffReason, isTruthy, loadConfig, messagesOffReason, terminalOffReason, worldSocketUrl } from './config';
 import { createApiHandler, sendJson } from './http/app';
@@ -158,6 +159,8 @@ const office = new Office({
   identity: openbotIdentity ? (cwd) => openbotIdentity.resolve(cwd) : undefined,
   // Modo equipe: título de sessão vira nome de sala e vazaria entre contas na mesma pasta.
   roomTitles: team ? false : config.roomTitles,
+  // Idem: o Codex lançado por uma sessão de outra conta levaria a sala dela a quem só vê a dele.
+  launcherRooms: !team,
   version: config.version,
   // No modo dev o Vite serve o cliente direto do código-fonte: não há build para comparar.
   build: config.dev ? undefined : createBuildReader(config.rootDir),
@@ -179,7 +182,14 @@ const office = new Office({
 // Modo equipe: as pastas do Claude Code vêm de outra VM (Syncthing) e os PIDs delas não existem aqui; sem conferir o
 // PID, como no Docker (o registro some quando a sessão fecha). Registro parado há 12 h sai (origem caiu sem apagar).
 // ponytail: idade do arquivo; sessão ociosa por mais de 12 h some também. Batimento da origem se isso incomodar.
-const claude = new ClaudeWatcher({ accounts, office, inDocker: config.inDocker || !!team, registryMaxAgeMs: team ? 12 * 3_600_000 : undefined });
+// A janela de contexto de cada sessão vem do tap de statusline (<usageDir>/context/); sem ela, só os tokens.
+const claude = new ClaudeWatcher({
+  accounts,
+  office,
+  inDocker: config.inDocker || !!team,
+  registryMaxAgeMs: team ? 12 * 3_600_000 : undefined,
+  contextWindows: new ContextWindowReader(config.usageDir),
+});
 const agents = new SourceSet([claude]);
 const codexDirs = config.codex ? discoverCodexDirs(process.env, config.home) : [];
 // O turno de cada thread vai ao canal paralelo (criado mais abaixo, só com ele ligado), que solta a thread de um TUI
@@ -760,7 +770,10 @@ if (config.remote) {
 
 server.listen(config.port, config.host, () => {
   const host = config.host === '0.0.0.0' || config.host === '::' ? 'localhost' : config.host;
-  log.info(tr('🏢 Habblaud {0}{1}{2} em http://{3}:{4}', [config.version, config.dev ? ' (dev)' : '', config.inDocker ? ' (docker)' : '', host, config.port]));
+  const url = `http://${host}:${config.port}`;
+  const displayUrl = process.stdout.isTTY ? `\u001b]8;;${url}\u001b\\${url}\u001b]8;;\u001b\\` : url;
+  const startup = tr('🏢 Habblaud {0}{1}{2} em http://{3}:{4}', [config.version, config.dev ? ' (dev)' : '', config.inDocker ? ' (docker)' : '', host, config.port]);
+  log.info(process.stdout.isTTY ? `\u001b[1;33m${startup.replace(url, displayUrl)}\u001b[0m` : startup);
   const list = accounts.entries();
   if (!list.length) log.warn(tr('Nenhuma pasta do Claude Code encontrada (defina HABBLAUD_CLAUDE_DIRS).'));
   for (const dir of codexDirsRefused(process.env, config.home)) {
@@ -840,12 +853,22 @@ server.listen(config.port, config.host, () => {
       ? tr('   Versão nova: verificando as releases de github.com/{0} a cada 6 h.', [config.repo])
       : tr('   Versão nova: verificação desligada ({0}).', [config.repo ? 'HABBLAUD_UPDATE_CHECK' : tr('package.json sem repositório no GitHub')]),
   );
+  if (process.env.HABBLAUD_QUIT_KEY === '1' && process.stdin.isTTY && process.stdout.isTTY && process.stdin.setRawMode) {
+    log.info(process.stdout.isTTY ? `\u001b[1;33m${tr('Pressione Q neste terminal para sair.')}\u001b[0m` : tr('Pressione Q neste terminal para sair.'));
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (key: string) => {
+      if (key.toLowerCase() === 'q' || key === '\u0003') shutdown(key === '\u0003' ? 'SIGINT' : 'Q');
+    });
+  }
 });
 
 let shuttingDown = false;
 function shutdown(signal: string): void {
   if (shuttingDown) return;
   shuttingDown = true;
+  if (process.stdin.isTTY && process.stdin.setRawMode) process.stdin.setRawMode(false);
   log.info(tr('Encerrando ({0})…', [signal]));
   clearInterval(ticker);
   stats.stop();

@@ -4,6 +4,7 @@
 import type {
   AccountInfo,
   Activity,
+  AgentContext,
   AgentDetail,
   AgentInfo,
   AgentStats,
@@ -61,6 +62,8 @@ export interface OfficeDeps {
   roomAlias?: (path: string) => string | undefined;
   /** Nomeia a sala com o título da sessão do agente principal quando não há apelido (HABBLAUD_ROOM_TITLES). */
   roomTitles?: boolean;
+  /** false = quem foi lançado por outra sessão fica na sala da própria pasta (modo equipe: as contas não se misturam). */
+  launcherRooms?: boolean;
   /** Nome e cargo reais pela pasta do agente principal (modo equipe); undefined = o sorteio de sempre. */
   identity?: (cwd: string) => AgentIdentity | undefined;
   version: string;
@@ -94,10 +97,13 @@ export interface OfficeDeps {
 export interface TranscriptSummary {
   title?: string;
   subagentRole?: string;
+  codexProfileName?: string;
   tasks: TaskItem[];
   /** Pergunta de fim de turno esperando resposta (AgentInfo.reply). */
   reply?: PendingReply;
   stats: AgentStats;
+  /** Contexto ocupado agora (AgentInfo.context); só a fonte do Claude Code informa, e só para o principal. */
+  context?: AgentContext;
   model?: string;
   gitBranch?: string;
   permissionMode?: string;
@@ -119,6 +125,8 @@ export interface MainInput {
   startedAt: number;
   status: AgentStatus;
   waitingFor?: string;
+  /** Sessão (sessionId) do agente que lançou este: estando no escritório, este entra na sala dela, não na do cwd. */
+  launchedBy?: string;
 }
 
 /** Nome e cargo reais de um agente principal (modo equipe, server/team/identity.ts). */
@@ -359,7 +367,7 @@ export class Office {
       this.setStatus(p.id, p.status, p.waitingFor);
       return;
     }
-    const roomId = normalizeCwd(p.cwd);
+    const roomId = this.launcherRoom(p.launchedBy) ?? normalizeCwd(p.cwd);
     this.ensureRoom(roomId, now);
     const ident: AgentIdentity | undefined = p.name ? { name: p.name } : this.deps.identity?.(p.cwd);
     const chosen = ident ? undefined : this.roomCharacter(roomId, p.id, p.sessionId);
@@ -411,9 +419,27 @@ export class Office {
    * cwd novo, e a sala antiga some se ficou vazia.
    */
   moveMain(id: string, cwd: string): void {
+    this.moveToRoom(id, normalizeCwd(cwd));
+  }
+
+  /** O principal já no escritório soube quem o lançou: vai para a sala dessa sessão, se ela estiver aqui. */
+  joinLauncher(id: string, launchedBy: string): void {
+    const roomId = this.launcherRoom(launchedBy);
+    if (roomId) this.moveToRoom(id, roomId);
+  }
+
+  /** Sala da sessão `sessionId` (um principal presente), se houver. */
+  private launcherRoom(sessionId: string | undefined): string | undefined {
+    if (!sessionId || this.deps.launcherRooms === false) return undefined;
+    for (const r of this.agents.values()) {
+      if (r.info.kind === 'main' && r.info.sessionId === sessionId && r.removeAt === undefined) return r.info.roomId;
+    }
+    return undefined;
+  }
+
+  private moveToRoom(id: string, roomId: string): void {
     const rec = this.agents.get(id);
     if (!rec || rec.info.kind !== 'main') return;
-    const roomId = normalizeCwd(cwd);
     const from = rec.info.roomId;
     if (roomId === from) return;
     const now = this.now();
@@ -453,6 +479,7 @@ export class Office {
     info.sessionId = sessionId;
     info.tasks = [];
     info.stats = zeroStats();
+    delete info.context;
     delete info.title;
     this.addActivity(id, { id: `${id}#clear:${++this.seq}`, at: this.now(), ...SPECIAL.cleared() }, true);
     this.markDirty();
@@ -758,9 +785,11 @@ export class Office {
     } else if (t.subagentRole !== undefined) {
       set('role', t.subagentRole);
     }
+    if (info.provider === 'codex') set('codexProfileName', t.codexProfileName);
     set('tasks', t.tasks.map((x) => ({ ...x })));
     set('reply', t.reply ? { ...t.reply, options: t.reply.options.map((o) => ({ ...o })) } : undefined);
     set('stats', { ...t.stats });
+    set('context', t.context ? { ...t.context } : undefined);
     set('model', t.model);
     set('gitBranch', t.gitBranch);
     set('permissionMode', t.permissionMode);

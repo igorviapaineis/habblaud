@@ -2,6 +2,7 @@
 // As lacunas {0}, {1}... (e as nomeadas, como {sala}) precisam aparecer na tradução, em qualquer ordem.
 // Chave ausente = o texto fica em PT. `npm run i18n:check` lista os textos sem tradução e as chaves que sobraram.
 export const ES: Readonly<Record<string, string>> = {
+  "Pressione Q neste terminal para sair.": "Pulsa Q en esta terminal para salir.",
   // client/src/main.ts
   "Escritório virtual em pixel art que mostra, em tempo real, o que seus agentes do Claude Code estão fazendo.": "Oficina virtual en pixel art que muestra, en tiempo real, lo que están haciendo tus agentes de Claude Code.",
 
@@ -643,6 +644,10 @@ export const ES: Readonly<Record<string, string>> = {
   "Sempre noite": "Siempre de noche",
   "Automático: céu, luzes e sol nas janelas seguem a hora local.": "Automático: el cielo, las luces y el sol en las ventanas siguen la hora local.",
   "Tema do escritório": "Tema de la oficina",
+  "Modo de visualização": "Modo de visualización",
+  "Escuro": "Oscuro",
+  "Claro": "Claro",
+  "Altera as cores dos painéis e do terminal; o cenário do escritório continua igual.": "Cambia los colores de los paneles y del terminal; la escena de la oficina sigue igual.",
   "Natal": "Navidad",
   "Halloween": "Halloween",
   "Automático: Halloween em outubro e Natal de 1º de novembro a 26 de dezembro; no resto do ano, o visual original. Nenhum: sempre o original.": "Automático: Halloween en octubre y Navidad del 1 de noviembre al 26 de diciembre; el resto del año, el aspecto original. Ninguno: siempre el original.",
@@ -1941,6 +1946,7 @@ export const ES: Readonly<Record<string, string>> = {
 
   // server/codex/http.ts
   "Eventos do Codex: falha ao aplicar um evento ({0}).": "Eventos de Codex: error al aplicar un evento ({0}).",
+  "Uso do Codex: falha ao aplicar a leitura ({0}).": "Uso de Codex: error al aplicar la lectura ({0}).",
 
   // server/config.ts
   "HABBLAUD_BIND não chegou ao container, então a porta pode estar exposta na rede": "HABBLAUD_BIND no llegó al contenedor, así que el puerto puede estar expuesto en la red",
@@ -3653,6 +3659,11 @@ export const ES: Readonly<Record<string, string>> = {
   "sem git": "sin git",
   "{0}º: {1}, {2} em {3}, {4}": "N.º {0}: {1}, {2} en {3}, {4}",
   "Compactações": "Compactaciones",
+  "Contexto": "Contexto",
+  "{0} de {1} ({2}%)": "{0} de {1} ({2}%)",
+  "Contexto: {0}": "Contexto: {0}",
+  "Contexto usado": "Contexto usado",
+  "Quanto da janela de contexto cada agente do Claude Code já ocupou: uma barrinha no cartão da lista e a linha \"Contexto\" nos detalhes. Sem a janela informada pelo Claude Code (tap de statusline), só os tokens.": "Cuánto de la ventana de contexto ya ocupó cada agente de Claude Code: una barrita en su tarjeta de la lista y la línea \"Contexto\" en los detalles. Sin la ventana informada por Claude Code (tap de statusline), solo los tokens.",
   "filtrado": "filtrado",
   "{0} em {1}": "{0} en {1}",
   "{0} d {1} h": "{0} d {1} h",

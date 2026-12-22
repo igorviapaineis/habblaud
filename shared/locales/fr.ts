@@ -2,6 +2,7 @@
 // As lacunas {0}, {1}... (e as nomeadas, como {sala}) precisam aparecer na tradução, em qualquer ordem.
 // Chave ausente = o texto fica em PT. `npm run i18n:check` lista os textos sem tradução e as chaves que sobraram.
 export const FR: Readonly<Record<string, string>> = {
+  "Pressione Q neste terminal para sair.": "Appuyez sur Q dans ce terminal pour quitter.",
   // client/src/main.ts
   "Escritório virtual em pixel art que mostra, em tempo real, o que seus agentes do Claude Code estão fazendo.": "Bureau virtuel en pixel art qui montre, en temps réel, ce que font vos agents Claude Code.",
 
@@ -1497,6 +1498,7 @@ export const FR: Readonly<Record<string, string>> = {
 
   // server/codex/http.ts
   "Eventos do Codex: falha ao aplicar um evento ({0}).": "Événements Codex : échec de l'application d'un événement ({0}).",
+  "Uso do Codex: falha ao aplicar a leitura ({0}).": "Utilisation de Codex : échec de l'application de la lecture ({0}).",
 
   // server/config.ts
   "HABBLAUD_BIND não chegou ao container, então a porta pode estar exposta na rede": "HABBLAUD_BIND n'est pas arrivé jusqu'au conteneur, le port peut donc être exposé sur le réseau",
@@ -2508,6 +2510,10 @@ export const FR: Readonly<Record<string, string>> = {
 
   // client/src/ui/settings.ts
   "Tema do escritório": "Thème du bureau",
+  "Modo de visualização": "Mode d’affichage",
+  "Escuro": "Sombre",
+  "Claro": "Clair",
+  "Altera as cores dos painéis e do terminal; o cenário do escritório continua igual.": "Change les couleurs des panneaux et du terminal ; la scène du bureau reste identique.",
   "Natal": "Noël",
   "Halloween": "Halloween",
   "Automático: Halloween em outubro e Natal de 1º de novembro a 26 de dezembro; no resto do ano, o visual original. Nenhum: sempre o original.": "Automatique : Halloween en octobre et Noël du 1er novembre au 26 décembre ; le reste de l'année, l'apparence d'origine. Aucun : toujours l'original.",
@@ -3677,6 +3683,11 @@ export const FR: Readonly<Record<string, string>> = {
   "sem git": "sans git",
   "{0}º: {1}, {2} em {3}, {4}": "N° {0} : {1}, {2} dans {3}, {4}",
   "Compactações": "Compactions",
+  "Contexto": "Contexte",
+  "{0} de {1} ({2}%)": "{0} sur {1} ({2} %)",
+  "Contexto: {0}": "Contexte : {0}",
+  "Contexto usado": "Contexte utilisé",
+  "Quanto da janela de contexto cada agente do Claude Code já ocupou: uma barrinha no cartão da lista e a linha \"Contexto\" nos detalhes. Sem a janela informada pelo Claude Code (tap de statusline), só os tokens.": "La part de la fenêtre de contexte déjà occupée par chaque agent Claude Code : une petite barre sur sa carte dans la liste et la ligne « Contexte » dans les détails. Sans la fenêtre indiquée par Claude Code (tap de statusline), seulement les tokens.",
   "filtrado": "filtré",
   "{0} em {1}": "{0} dans {1}",
   "{0} d {1} h": "{0} j {1} h",
