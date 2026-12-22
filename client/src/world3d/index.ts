@@ -61,7 +61,7 @@ import { direction, fitDistance, standOf, type Vec } from './view';
 const art: ArtModule = artModule;
 const FOV = 30;
 /** Ângulo inicial do prédio (quase de frente: ele é comprido) e de uma sala. */
-const HOME = { azimuth: 0.3, elevation: 0.82 };
+const HOME = { azimuth: 0.22, elevation: 0.82 };
 const ROOM = { azimuth: 0.62, elevation: 0.68 };
 const LOOK_Y = 0.75;
 const SUN = 2.5;
@@ -412,7 +412,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
       const k = a.lit * (0.25 + ambient.night * 0.6);
       for (const l of a.model.lamps) {
         glow.bulb(l.x, 1.56, l.z, 1.5, '#ffcf7a', k);
-        glow.pool(l.x, l.z, 5, 5, '#ffb95e', k * 0.7);
+        glow.pool(l.x, l.z, 3.8, 3.8, '#ffb95e', k * 0.7);
       }
     }
     cars.palette.tint(outside);
