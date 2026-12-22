@@ -12,6 +12,29 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Fila de decisão nas Pendências (modo equipe):** primeiro as perguntas e o que está travado, depois as revisões, as
+  suas tarefas e o que você pediu a outras pessoas, sempre da mais antiga para a mais nova. Cada revisão diz qual agente
+  entregou, e dá para filtrar por agente. Depois de decidir uma, a seguinte abre sozinha; "Próxima" passa adiante sem
+  enviar nada e pede confirmação se houver texto escrito.
+- **Mão levantada (modo equipe):** o agente parado que tem pendência com você levanta a mão, e a placa da sala mostra
+  quantas há ali. Clicar nele abre a pendência, ou a fila só dele quando há mais de uma. Quem está trabalhando continua
+  trabalhando, com o número junto do nome. Cada pessoa vê só as próprias.
+- **O que cada agente entregou e tem aberto (modo equipe):** quando uma execução termina com a tarefa concluída ou em
+  revisão, o balão e o histórico dizem "Entregou: <tarefa>" no lugar de "Concluiu em 2min". O cartão do agente mostra as
+  tarefas abertas e a última entrega no lugar de moedinhas, placar e extrato.
+- **Pendência legível sem sair do escritório (modo equipe):** tabelas, títulos, citações e código aparecem formatados;
+  link para outra tarefa abre a pendência dela ou fica só o código; os motivos do Paperclip aparecem no idioma do
+  escritório. "Abrir no Paperclip" só aparece para quem administra a conta.
+- **Mural da empresa (modo equipe):** para quem administra a conta, um botão no topo mostra as metas ativas, quantas
+  tarefas há em cada situação e o que está travado, do mais antigo para o mais novo. Clicar numa travada leva ao agente.
+  A sala da Diretoria também abre o mural. O que não deu para ler aparece como não lido, nunca como zero.
+- **Criar e editar rotinas pela Agenda (modo equipe):** quem opera um agente cria rotinas em "Nova rotina" e muda as que
+  existem em "Editar": título, agente, instruções, quando repete e se está ativa, com a próxima execução na tela antes de
+  salvar. Rotina com mais de um horário, ou com uma repetição especial, muda o resto e mantém os horários. Se alguém
+  mudou a rotina no meio da edição, nada é gravado por cima, e o que foi escrito continua na tela.
+- **Piso, luz e sombra do escritório:** cada sala de trabalho tem madeira ou carpete, com o tapete na cor dela. A sala com
+  gente parada fica à meia-luz, com o abajur aceso, no lugar do cinza; a vazia continua escura. Paredes e móveis fazem
+  sombra no chão.
 - **Agenda em calendário (modo equipe):** além da lista, a Agenda abre numa janela larga com a semana (os próximos sete
   dias, com as horas) e o mês, com anterior, próximo e "Hoje". As execuções seguintes de cada rotina são calculadas a
   partir da repetição e do fuso dela, só do agora para a frente; se o cálculo não bater com o próximo horário que o
@@ -54,7 +77,8 @@ do meio (0.**3**.0).
 ### Alterado
 
 - **Modo claro no modo equipe:** o cabeçalho e o campo de resposta das pendências, os dias passados e o dia de hoje do
-  calendário acompanham o modo claro que chegou na 1.0.13.
+  calendário acompanham o modo claro que chegou na 1.0.13. Os seletores (como Lista, Semana e Mês) e os botões verdes
+  dessas janelas também.
 - **Salas no modo equipe:** uma sessão do Codex lançada por outra conta fica na sala da própria pasta, para a sala de
   uma conta não aparecer a quem só vê a outra.
 - **Aprovar devolve a tarefa ao agente (modo equipe):** na revisão, "Aprovar" não fecha mais a tarefa por você: ela
@@ -90,6 +114,8 @@ do meio (0.**3**.0).
 
 ### Corrigido
 
+- **Clicar de novo no botão fecha a janela (modo equipe):** em Pendências, Recentes e Agenda, o segundo clique no botão
+  fechava e abria de novo na mesma hora.
 - **Recentes e Agenda respeitam a lista `"agents"` da ACL (modo equipe):** quem tem a lista só vê as tarefas
   concluídas e as rotinas dos agentes dela (e as tarefas concluídas atribuídas a si ou criadas por si), como já
   acontecia nas Pendências. Antes as duas mostravam tudo da conta.

@@ -89,6 +89,34 @@ describe('PaperclipSource', () => {
     expect(t.office.get('paperclip:a2')?.status).toBe('offline');
   });
 
+  it('fim da execução: diz o que entregou só com a tarefa concluída ou em revisão', async () => {
+    const end = async (issue: unknown) => {
+      const t = setup({ ...BASE });
+      await t.source.start();
+      t.source.stop();
+      await tick();
+      t.api['/issues/i9'] = issue;
+      t.api['/companies/c1/live-runs'] = [];
+      t.advance(120_000);
+      await t.source.poll();
+      const reads = t.calls.filter((c) => c === '/issues/i9').length;
+      await t.source.poll();
+      // Uma leitura por fim de execução, não por rodada.
+      expect(t.calls.filter((c) => c === '/issues/i9')).toHaveLength(reads);
+      const a = t.office.get('paperclip:a2')!;
+      expect(a.status).toBe('idle');
+      return { text: a.activity!.text, done: a.recent.filter((x) => x.kind === 'done').length };
+    };
+    const issue = BASE['/issues/i9'];
+    expect(await end({ ...issue, status: 'in_review' })).toEqual({ text: 'Entregou: Planejar campanha de dezembro', done: 1 });
+    expect((await end({ ...issue, status: 'done' })).text).toBe('Entregou: Planejar campanha de dezembro');
+    for (const other of [{ ...issue, status: 'in_progress' }, null, { status: 'done' }]) {
+      const r = await end(other);
+      expect(r.text).toMatch(/^Concluiu em/);
+      expect(r.done).toBe(1);
+    }
+  });
+
   it('só faz GET nos caminhos esperados; issue em cache', async () => {
     const t = setup({ ...BASE });
     await t.source.start();

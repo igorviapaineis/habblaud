@@ -476,6 +476,17 @@ export class Lighting {
           // quem trabalha à noite fica com o rosto iluminado pela tela
           ctx.globalAlpha = (mode === 'idle' ? 0.2 : 0.35) * k;
           ctx.drawImage(cool, Math.round(f.ax - 24), Math.round(f.ay - 34));
+        } else if (f.kind === 'floor_lamp' && room?.lightOn && dark > 0.1 && n <= 0.2) {
+          // meia-luz de dia: o abajur acende e ilumina o canto
+          const g = this.lampHead(f);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(p.x + 8, p.y + 4, p.w - 16, p.h - 20);
+          ctx.clip();
+          ctx.globalAlpha = Math.min(0.85, dark * 1.3);
+          ctx.drawImage(warm, Math.round(g.x - 60), Math.round(g.y - 44), 120, 120);
+          ctx.drawImage(warm, Math.round(g.x - 14), Math.round(g.y - 14), 28, 28);
+          ctx.restore();
         } else if (f.kind === 'floor_lamp' && n > 0.2 && (!room || room.lightOn)) {
           // bulbo aceso (o halo no chão está no mapa de luz)
           const g = this.lampHead(f);

@@ -98,6 +98,14 @@ export interface WorldApi {
    * que esta página desenha: a sessão continua aberta e o servidor continua contando com ela.
    */
   setDismissed?(agentIds: readonly string[]): void;
+  /**
+   * (Opcional, aditivo) Quantas pendências de quem olha cada agente tem (modo equipe, ui/inbox.ts). Quem está parado e
+   * tem alguma levanta a mão; a placa da sala mostra a soma. Só muda o que esta página desenha: o status do agente e o
+   * snapshot continuam os mesmos.
+   */
+  setCalls?(calls: ReadonlyMap<string, number>): void;
+  /** (Opcional, aditivo) Clique num personagem no cenário (não dispara com select(), da lista lateral). */
+  onPick?(cb: (agentId: string) => void): () => void;
   /** (Opcional, aditivo) Botão direito numa sala do escritório: id da sala e o ponto do clique (px da janela). */
   onRoomContextMenu?(cb: (roomId: string, at: { x: number; y: number }) => void): () => void;
   /** (Opcional, aditivo) Acontecimentos sociais (partidas e apostas) para o feed. */

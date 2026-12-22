@@ -4,6 +4,7 @@ import type { AgentSocial } from '../world/api';
 import type { UiContext } from './context';
 import { h, setHidden, setText, setTitle } from './dom';
 import { plural, relativeTime } from './format';
+import { isPaperclip } from './team-mode';
 import { tr } from '../../../shared/i18n';
 
 /** "+🪙10" / "−🪙10" (sinal tipográfico de menos). */
@@ -95,13 +96,16 @@ export class SocialSection {
     const bk = s.bonds.map((b) => `${b.id}:${b.kind}:${b.name}:${b.record?.join('-') ?? ''}`).join('|');
     if (bk !== this.keys.bonds) {
       this.keys.bonds = bk;
-      const link = (b: AgentSocial['bonds'][number]) => {
-        const label = b.record ? `${b.name} (${b.record[0]}×${b.record[1]})` : b.name;
+      // Modo equipe: o cartão fala de trabalho; o placar das partidas fica fora (carteira e extrato saem no CSS).
+      const plain = isPaperclip({ id });
+      const link = ({ record, ...b }: AgentSocial['bonds'][number]) => {
+        if (plain) record = null;
+        const label = record ? `${b.name} (${record[0]}×${record[1]})` : b.name;
         return h('button', {
           class: 'ui-social__name',
           type: 'button',
           text: label,
-          title: b.record ? tr('Retrospecto contra {0}: {1}', [b.name, recordText(b.record[0], b.record[1])]) : tr('Ver {0}', [b.name]),
+          title: record ? tr('Retrospecto contra {0}: {1}', [b.name, recordText(record[0], record[1])]) : tr('Ver {0}', [b.name]),
           on: { click: () => this.ctx.select({ type: 'agent', id: b.id }, { focus: true }) },
         });
       };

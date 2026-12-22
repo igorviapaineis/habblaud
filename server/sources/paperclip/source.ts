@@ -222,7 +222,9 @@ export class PaperclipSource implements AgentSource {
           const sector = sectorOf(sectors, name);
           const roomPath = sector ? `${companyPath}/${sectorSlug(sector)}` : companyPath;
           if (sector) this.opts.nameRoom(roomPath, companies.length > 1 ? `${truncate(companyName, 40 - sector.length - 3)} · ${sector}` : sector);
-          this.sync(key, companyId, roomPath, name, str(a.title) ?? str(a.role), liveByAgent.get(agentId), paused, pending.has(key));
+          const run = liveByAgent.get(agentId);
+          const delivered = run ? undefined : await this.delivery(key);
+          this.sync(key, companyId, roomPath, name, str(a.title) ?? str(a.role), run, paused, pending.has(key), delivered);
         }
         // Pessoas da equipe: uma vez só, na primeira empresa delas que o escritório lê.
         for (const p of people) {
@@ -375,7 +377,7 @@ export class PaperclipSource implements AgentSource {
     this.accountOf = new Map(wanted.map((w, i) => [w.companyId, entries[i]?.id ?? w.accountId]));
   }
 
-  private sync(key: string, companyId: string, roomPath: string, name: string, role: string | undefined, run: Rec | undefined, paused: boolean, asking: boolean): void {
+  private sync(key: string, companyId: string, roomPath: string, name: string, role: string | undefined, run: Rec | undefined, paused: boolean, asking: boolean, delivered?: string): void {
     const office = this.opts.office;
     let s = this.agents.get(key);
     const status: AgentStatus = asking ? 'waiting' : run ? 'working' : 'idle';
@@ -409,9 +411,25 @@ export class PaperclipSource implements AgentSource {
     s.paused = paused;
     if (s.liveRun && s.liveRun !== s.runId) this.describeRun(s, companyId, s.liveRun, str(run?.issueId));
     if (s.status !== status) {
+      // Antes do status: com uma conclusão já registrada, o Office não sintetiza o "Concluiu em X".
+      if (delivered && status === 'idle')
+        office.addActivity(key, { id: `${key}#delivery#${this.now()}`, at: this.now(), kind: 'done', icon: '📦', text: truncate(tr('Entregou: {0}', [delivered]), 80) }, true);
       s.status = status;
       office.setStatus(key, status, asking ? tr('aprovação no Paperclip') : undefined);
     }
+  }
+
+  /**
+   * A execução deste agente acabou de sair da lista: o título da tarefa dela, se ficou concluída ou em revisão. Sem
+   * tarefa, com ela ainda aberta ou sem resposta, vale o "Concluiu" de sempre.
+   * ponytail: lida em série na rodada, uma vez por fim de execução; separar se muitas terminarem juntas.
+   */
+  private async delivery(key: string): Promise<string | undefined> {
+    const s = this.agents.get(key);
+    if (!s?.liveRun || !s.issueId) return undefined;
+    const issue = (await this.opts.get(`/issues/${encodeURIComponent(s.issueId)}`).catch(() => null)) as Rec | null;
+    const status = str(issue?.status);
+    return status === 'done' || status === 'in_review' ? str(issue?.title) : undefined;
   }
 
   /**

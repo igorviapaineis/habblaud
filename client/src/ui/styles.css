@@ -7335,7 +7335,8 @@ html.is-replay #world {
   opacity: 0.75;
 }
 
-.ui-day__select option {
+.ui-day__select option,
+.ui-inbox__filter option {
   background: #141821;
   color: var(--ui-text);
 }
@@ -11894,6 +11895,8 @@ html.is-replay #world {
   flex-direction: column;
   overflow: hidden;
   width: 440px;
+  /* Opaca: a janela abre por cima do cartão do agente, e o texto dele não aparece através. */
+  background: rgb(20, 24, 33);
   max-height: min(720px, calc(100vh - var(--top-h) - 24px));
 }
 
@@ -11925,11 +11928,12 @@ html.is-replay #world {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  /* Opaco (o --ui-bg-solid sem a transparência): o texto que rola por baixo não aparece através. */
+  /* Opaco: o texto que rola por baixo não aparece através. */
   background: rgb(20, 24, 33);
 }
 
 /* No modo claro o texto fica escuro: as mesmas áreas opacas, em branco. */
+.ui-root[data-visual-mode='light'] .ui-inbox,
 .ui-root[data-visual-mode='light'] .ui-inbox__top,
 .ui-root[data-visual-mode='light'] .ui-inbox__compose {
   background: #fff;
@@ -11992,6 +11996,11 @@ html.is-replay #world {
   color: var(--ui-muted);
 }
 
+/* Tabela, citação e código também com respiro (o terminal os encosta). */
+.ui-inbox__text > * + * {
+  margin-top: 8px;
+}
+
 .ui-inbox__text {
   font-size: 13px;
   line-height: 1.5;
@@ -11999,8 +12008,31 @@ html.is-replay #world {
   overflow-wrap: anywhere;
 }
 
-.ui-inbox__back {
+.ui-inbox__nav {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+}
+
+.ui-inbox__nav > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.ui-inbox__sent {
+  color: var(--ui-text-success);
+}
+
+.ui-inbox__filter {
   align-self: flex-start;
+  max-width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ui-line-strong);
+  background: var(--ui-bg-soft);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 12.5px;
 }
 
 .ui-inbox__comment {
@@ -12343,38 +12375,362 @@ html.is-replay #world {
   flex-basis: 100%;
 }
 
-.ui-inbox__text > p,
-.ui-inbox__text > ul,
-.ui-inbox__text > ol {
-  margin: 0 0 6px;
+/* ---------------------------------------------------------------- mural da empresa (modo equipe, ui/board.ts) */
+.ui-board {
+  width: min(960px, calc(100vw - 16px));
 }
 
-.ui-inbox__text ul,
-.ui-inbox__text ol {
-  padding-left: 20px;
+.ui-board__read {
+  margin: 0 8px 0 auto;
 }
 
-.ui-inbox__text ul {
-  list-style: disc;
+/* O quadro de cortiça e os papéis têm as mesmas cores no escuro e no claro. */
+.ui-board__cork {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 20px 18px 18px;
+  list-style: none;
+  border-radius: var(--radius-sm);
+  border: 3px solid #5b3c26;
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 220, 170, 0.12);
+  background-color: #a9784c;
+  background-image: radial-gradient(#8f6139 1px, transparent 1.2px), radial-gradient(#c3945f 1px, transparent 1.2px), radial-gradient(#7d5230 1px, transparent 1.2px);
+  background-size: 14px 14px, 18px 18px, 26px 26px;
+  background-position: 2px 3px, 9px 7px, 5px 16px;
 }
 
-.ui-inbox__text ol {
-  list-style: decimal;
+.ui-board__note {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 92px;
+  padding: 16px 12px 10px;
+  color: #33291c;
+  background: #f8edc9;
+  box-shadow: 3px 3px 0 rgba(52, 30, 12, 0.38);
 }
 
-.ui-inbox__text code {
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--ui-bg-soft);
+.ui-board__note:nth-child(3n + 2) {
+  background: #d9ecd9;
+}
+
+.ui-board__note:nth-child(3n + 3) {
+  background: #dbe6f6;
+}
+
+.ui-board__note::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: #d64545;
+  box-shadow: inset -3px -3px 0 #a32f2f, inset 2px 2px 0 #f08a80, 2px 4px 0 rgba(52, 30, 12, 0.35);
+}
+
+.ui-board__goal {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ui-board__level {
+  margin-top: auto;
   font-size: 11.5px;
+  color: #6a5a43;
 }
 
-.ui-inbox__text a {
+.ui-board__cols {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 22px;
+  padding: 8px 0 6px;
+}
+
+.ui-board__col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ui-board__row {
+  display: grid;
+  grid-template-columns: 128px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  font-size: 12.5px;
+}
+
+.ui-board__row b {
+  min-width: 28px;
+  font-size: 15px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-board__track {
+  height: 12px;
+  background: repeating-linear-gradient(90deg, var(--ui-line) 0 7px, transparent 7px 9px);
+}
+
+/* Blocos inteiros: a barra para sempre no fim de um. */
+.ui-board__bar {
+  height: 12px;
+  width: round(var(--w), 9px);
+  min-width: 7px;
+  background: repeating-linear-gradient(90deg, var(--c) 0 7px, transparent 7px 9px);
+}
+
+.ui-board__done {
+  padding-top: 9px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.ui-board__stuck {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-bg-soft);
+  text-align: left;
+}
+
+.ui-board__stuck.is-plain {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+button.ui-board__stuck:hover {
+  background: var(--ui-bg-hover);
+}
+
+.ui-board__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ui-board__t {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ui-board__when {
+  color: var(--ui-text-warning);
+}
+
+/* ---------------------------------------------------------------- editor de rotina (Agenda, ui/routine-editor.ts) */
+.ui-inbox.is-editing {
+  width: min(660px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--top-h) - 24px);
+}
+
+.ui-agenda__acts {
+  display: flex;
+  gap: 14px;
+}
+
+.ui-routine__page {
+  display: grid;
+  gap: 8px;
+}
+
+.ui-routine__head {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ui-routine {
+  display: grid;
+  gap: 14px;
+  padding: 4px 2px 12px;
+}
+
+.ui-routine__f {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ui-routine__f > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-text-body);
+}
+
+.ui-routine .ui-inbox__filter {
+  width: 100%;
+  height: 34px;
+  font-size: 13px;
+}
+
+.ui-routine .ui-inbox__input {
+  font-size: 13px;
+}
+
+.ui-routine .ui-inbox__input:read-only {
+  color: var(--ui-muted);
+}
+
+.ui-routine__two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ui-routine__when {
+  display: flex;
+  gap: 14px;
+  align-items: end;
+}
+
+.ui-routine__at {
+  display: flex;
+  flex: none;
+  gap: 14px;
+}
+
+.ui-routine__at > label {
+  width: 150px;
+}
+
+.ui-routine__at > label:first-child {
+  width: 72px;
+}
+
+.ui-routine__when > .ui-routine__next {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 5px 12px;
+}
+
+.ui-routine .ui-seg__opt {
+  height: 30px;
+  font-size: 12.5px;
+}
+
+.ui-routine__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ui-routine__day {
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-line-strong);
+  font-size: 12px;
+  text-align: center;
+  color: var(--ui-muted);
+  background: var(--ui-bg-soft);
+}
+
+.ui-routine__day[aria-pressed='true'] {
+  color: var(--ui-accent);
+  border-color: color-mix(in srgb, var(--ui-accent) 55%, transparent);
+  background: var(--ui-accent-soft);
+  font-weight: 600;
+}
+
+.ui-routine__next {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-accent-soft);
+  color: var(--ui-text-info);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ui-routine__next svg {
+  flex: none;
   color: var(--ui-accent);
 }
 
-.ui-inbox__text .ui-inbox__heading {
-  font-weight: 600;
+.ui-routine__next.is-locked {
+  background: rgba(255, 181, 71, 0.1);
+  color: var(--ui-text-warning);
+}
+
+.ui-routine__next.is-locked svg {
+  color: var(--st-waiting);
+}
+
+.ui-routine__on {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.ui-routine__on small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+
+.ui-routine__foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.ui-routine__foot .ui-btn {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+.ui-routine__foot .ui-inbox__note {
+  flex: 1;
+  min-width: 180px;
+}
+
+@media (max-width: 600px) {
+  .ui-board__cork,
+  .ui-board__cols,
+  .ui-routine__two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ui-routine__when {
+    flex-wrap: wrap;
+  }
+
+  .ui-routine__when > .ui-routine__next {
+    flex-basis: 100%;
+  }
+
+  .ui-routine__every {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ui-board,
+  .ui-inbox.is-editing {
+    width: auto;
+  }
 }
 
 /* ---------------------------------------------------------------- execução (modo equipe, ui/runlog.ts) */
@@ -12482,8 +12838,55 @@ html.is-replay #world {
 .ui-agent-view.is-paperclip .ui-btn--dismiss,
 .ui-agent-view.is-person .ui-term-cta,
 .ui-agent-view.is-person .ui-term-cta__why,
+.ui-agent-view.is-paperclip .ui-social__balance,
+.ui-agent-view.is-paperclip .ui-social__wallet,
+.ui-agent-view.is-paperclip .ui-social__extract,
 .is-team .ui-agent .ui-role--main {
   display: none;
+}
+
+/* "Tarefas abertas" no cartão do agente do Paperclip (ui/work.ts). */
+.ui-tasks__calls {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.ui-tasks__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-tasks__item {
+  display: grid;
+  gap: 2px;
+  padding-left: 9px;
+  border-left: 3px solid var(--ui-line-strong);
+}
+
+.ui-tasks__item.is-in_progress {
+  border-left-color: #5ee08a;
+}
+
+.ui-tasks__item.is-blocked {
+  border-left-color: #ff8a8a;
+}
+
+.ui-tasks__item.is-in_review {
+  border-left-color: #ffd34d;
+}
+
+.ui-tasks__title,
+.ui-tasks__last {
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+
+.ui-tasks__last {
+  margin: 10px 0 0;
+  color: var(--ui-muted);
 }
 
 /* O caminho da sala é virtual no modo equipe (/paperclip/<id da empresa>/...): não aparece. */
@@ -12785,6 +13188,14 @@ html.is-replay #world {
 }
 
 .ui-root[data-visual-mode='light'] .ui-term__alert,
+.ui-root[data-visual-mode='light'] .ui-inbox .ui-seg {
+  background: rgba(28, 39, 56, 0.07);
+}
+
+.ui-root[data-visual-mode='light'] .ui-inbox .ui-btn--accent {
+  color: var(--st-working);
+}
+
 .ui-root[data-visual-mode='light'] .ui-btn--danger,
 .ui-root[data-visual-mode='light'] .ui-termact__msg.is-error,
 .ui-root[data-visual-mode='light'] .ui-msg__status.is-error,
@@ -12816,6 +13227,7 @@ html.is-replay #world {
 .ui-root[data-visual-mode='light'] .ui-term-cta,
 .ui-root[data-visual-mode='light'] .ui-msg__menu,
 .ui-root[data-visual-mode='light'] .ui-day__select option,
+.ui-root[data-visual-mode='light'] .ui-inbox__filter option,
 .ui-root[data-visual-mode='light'] .ui-day__tip {
   background: #fff;
   color: var(--ui-text);

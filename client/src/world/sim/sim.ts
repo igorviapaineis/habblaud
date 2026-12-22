@@ -136,6 +136,8 @@ export class Sim {
   private dismissed: ReadonlySet<string> = new Set();
   /** Salas em que todo mundo foi dispensado: somem junto (do contrário fica uma sala acesa e vazia). */
   private dismissedRooms = new Set<string>();
+  /** Pendências de quem olha, por agente (setCalls). */
+  private calls: ReadonlyMap<string, number> = new Map();
   /** Contas do snapshot (id -> cor/letra/ferramenta) para etiquetas: a do Codex ganha chip vazado e o selo. */
   accounts = new Map<string, { short: string; color: string; name: string; provider?: Provider }>();
   /** Depuração: salas/agentes extras mesclados a cada snapshot (sessões simuladas). */
@@ -195,6 +197,16 @@ export class Sim {
     this.dismissed = next;
     // O snapshot atual, reaplicado: quem foi dispensado vai embora, quem voltou entra e as salas acompanham.
     if (this.lastSnapshot) this.applySnapshot(this.lastSnapshot, this.now);
+  }
+
+  /** Pendências de quem olha: quem está parado e tem alguma levanta a mão (modeOf). O mapa é trocado, nunca mudado. */
+  setCalls(calls: ReadonlyMap<string, number>): void {
+    if (calls === this.calls) return;
+    this.calls = calls;
+    for (const ch of this.chars.values()) {
+      ch.calls = calls.get(ch.id) ?? 0;
+      this.refreshMode(ch);
+    }
   }
 
   /** Salas cujos agentes estão todos dispensados (ninguém mais à vista nelas). */
@@ -285,6 +297,7 @@ export class Sim {
     }
     // modos (depois de todos existirem, para subagentes acharem o pai)
     for (const ch of fresh) {
+      ch.calls = this.calls.get(ch.id) ?? 0;
       ch.mode = this.modeOf(ch);
       this.refreshShell(ch, now);
     }
@@ -402,7 +415,7 @@ export class Sim {
     if (a.kind === 'sub' && a.status === 'done' && !ch.delivered && !offline && !parentGone) return 'deliver';
     const m = modeFor(offline ? 'offline' : a.status, { kind: a.kind, missing, parentGone, shells: a.shells, now: this.now });
     if (m === 'deliver' && ch.delivered) return 'leave';
-    return m;
+    return m === 'idle' && ch.calls && a.kind === 'main' ? 'wait' : m;
   }
 
   // =================================================================== espera de shell
@@ -691,8 +704,11 @@ export class Sim {
   private updateRooms(now: number): void {
     let dirty = false;
     const statuses = new Map<string, AgentStatus[]>();
+    for (const room of this.rooms.values()) room.calls = 0;
     for (const ch of this.chars.values()) {
       if (ch.leaving || ch.gone) continue;
+      const home = ch.calls ? this.rooms.get(ch.roomId) : undefined;
+      if (home) home.calls += ch.calls;
       const list = statuses.get(ch.roomId);
       if (list) list.push(ch.info.status);
       else statuses.set(ch.roomId, [ch.info.status]);

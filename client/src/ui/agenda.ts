@@ -1,5 +1,6 @@
 // "Agenda" (modo equipe, specs/004-recentes-agenda-execucao/ e specs/009-agenda-calendario/): as próximas execuções das
-// rotinas do Paperclip em lista por dia ou num calendário de semana ou mês, com "Rodar agora". A lista também dá ao card
+// rotinas do Paperclip em lista por dia ou num calendário de semana ou mês, com "Rodar agora", e a criação e edição delas
+// (specs/010-escritorio-decisao/, ui/routine-editor.ts). A lista também dá ao card
 // do agente a próxima rotina dele. Dados só da própria pessoa, por pedido próprio; texto do Paperclip sempre como texto.
 import { cronText } from '../../../shared/cron-text';
 import { tr } from '../../../shared/i18n';
@@ -10,6 +11,8 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setStyleVar } from './dom';
 import { formatClock, formatDateTime } from './format';
 import { ICONS } from './icons';
+import { operated, RoutineEditor } from './routine-editor';
+import { ownPopover, placeUnder } from './team-mode';
 
 /** A lista que o card do agente usa é relida de tempos em tempos (a janela relê ao abrir). */
 const POLL_MS = 5 * 60_000;
@@ -74,6 +77,9 @@ export class Agenda implements UiComponent {
   private readonly first = firstDay(navigator.language);
   /** Execuções previstas do último período desenhado (clicar redesenha sem recalcular). */
   private memo: { key: string; plans: DayEntry[] } | null = null;
+  /** Rotina sendo criada ou editada: ocupa a janela até salvar ou ser descartada, mesmo fechando e abrindo. */
+  private editor: RoutineEditor | null = null;
+  private readonly foot = h('div', { hidden: true });
 
   constructor(private readonly ctx: UiContext) {
     this.button = iconButton(ICON, tr('Agenda: próximas rotinas (M)'), () => this.toggle(), 'ui-btn-inbox');
@@ -86,17 +92,26 @@ export class Agenda implements UiComponent {
       { class: 'ui-popover ui-inbox', role: 'dialog', tabIndex: -1, attrs: { 'aria-label': tr('Agenda'), popover: 'auto' } },
       h('div', { class: 'ui-popover__head' }, h('h2', { text: tr('Agenda') }), this.tools, close),
       this.body,
+      this.foot,
     );
+    ownPopover(this.button, this.el);
   }
 
   render(): void {
     const on = !!access().inbox;
     this.button.hidden = !on;
+    // Perdeu o acesso: fecha e esquece a lista e a rotina que estava sendo editada.
+    if (!on && (this.list || this.editor || this.isOpen)) {
+      this.list = this.editor = null;
+      this.hide();
+      this.body.replaceChildren();
+      this.foot.replaceChildren();
+    }
     if (!on || this.started) return;
     this.started = true;
     void this.load();
     setInterval(() => {
-      if (document.visibilityState === 'visible') void this.load();
+      if (access().inbox && document.visibilityState === 'visible') void this.load();
     }, POLL_MS);
   }
 
@@ -116,11 +131,7 @@ export class Agenda implements UiComponent {
   }
 
   private place(): void {
-    const r = this.button.getBoundingClientRect();
-    this.el.style.top = `${Math.round(r.bottom + 8)}px`;
-    // O calendário (janela larga) não passa da borda esquerda da tela.
-    const right = Math.max(8, Math.round(innerWidth - r.right - 4));
-    this.el.style.right = `${Math.min(right, Math.max(8, innerWidth - this.el.offsetWidth - 8))}px`;
+    placeUnder(this.el, this.button);
   }
 
   toggle(): void {
@@ -175,12 +186,44 @@ export class Agenda implements UiComponent {
     this.focusIn('.ui-agenda__detail');
   }
 
+  /** Abre o editor: rotina nova (sem `item`) ou uma da lista. */
+  private edit(item?: AgendaItem): void {
+    const editor = new RoutineEditor(this.ctx, item);
+    editor.onDone = (notice) => {
+      // Descartado enquanto salvava (perdeu o acesso): a janela não volta.
+      if (this.editor !== editor) return;
+      this.editor = null;
+      this.notice = notice ?? '';
+      if (notice) this.ctx.announce(notice);
+      this.draw();
+      this.el.focus();
+      if (notice) void this.load();
+    };
+    this.editor = editor;
+    this.draw();
+    editor.focus();
+  }
+
   /** Depois de redesenhar, o foco fica dentro da janela, para quem anda pelo teclado. */
   private focusIn(selector: string): void {
     this.body.querySelector<HTMLElement>(selector)?.focus();
   }
 
   private draw(): void {
+    const e = this.editor;
+    this.el.classList.toggle('is-editing', !!e);
+    this.foot.hidden = !e;
+    if (e) {
+      // Já na tela: a releitura da lista não mexe no que a pessoa está escrevendo.
+      if (e.el.parentElement !== this.body) {
+        this.el.classList.remove('is-calendar');
+        this.tools.replaceChildren();
+        this.body.replaceChildren(e.el);
+        this.foot.replaceChildren(e.foot);
+      }
+      if (this.isOpen) this.place();
+      return;
+    }
     // No celular, sempre a lista: a grade da semana não cabe.
     const narrow = matchMedia('(max-width: 600px)').matches;
     const view: View = narrow ? 'list' : this.view;
@@ -211,6 +254,9 @@ export class Agenda implements UiComponent {
     // Redesenhar troca os botões: o foco volta ao mesmo, para quem anda pelo teclado.
     const act = (document.activeElement as HTMLElement | null)?.dataset.act;
     const kids: Node[] = [];
+    // Só para quem opera algum agente (o servidor confere de novo).
+    if (this.list?.linked && operated(this.ctx.store.snapshot?.agents ?? []).length)
+      kids.push(h('button', { class: 'ui-btn ui-btn--accent ui-agenda__new', type: 'button', text: tr('Nova rotina'), attrs: { 'data-act': 'new' }, on: { click: () => this.edit() } }));
     if (p) {
       const week = view === 'week';
       const nav = (act: string, icon: string, label: string, off: boolean, n: number) => {
@@ -451,7 +497,7 @@ export class Agenda implements UiComponent {
               : item.title,
       }),
       meta ? h('span', { class: 'ui-inbox__meta', text: meta }) : null,
-      button,
+      button ? h('span', { class: 'ui-agenda__acts' }, button, h('button', { class: 'ui-link-btn', type: 'button', text: tr('Editar'), attrs: { 'aria-label': tr('Editar {0}', [item.title]) }, on: { click: () => this.edit(item) } })) : null,
     );
   }
 }

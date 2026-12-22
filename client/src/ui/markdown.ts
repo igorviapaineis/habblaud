@@ -381,7 +381,10 @@ export function tokenizeInline(src: string): MdInline[] {
 /** Marcadores de lista por nível, como no Claude Code. */
 const BULLETS = ['•', '◦', '▪', '▫'];
 
-function appendInline(parent: HTMLElement, nodes: readonly MdInline[]): void {
+/** Quem monta o elemento de um link; undefined = o link de sempre. */
+export type MdLink = (link: { text: string; href: string }) => Node | undefined;
+
+function appendInline(parent: HTMLElement, nodes: readonly MdInline[], link?: MdLink): void {
   for (const n of nodes) {
     switch (n.type) {
       case 'text':
@@ -397,11 +400,16 @@ function appendInline(parent: HTMLElement, nodes: readonly MdInline[]): void {
       case 'strong':
       case 'em': {
         const el = document.createElement(n.type);
-        appendInline(el, n.children);
+        appendInline(el, n.children, link);
         parent.append(el);
         break;
       }
       case 'link': {
+        const own = link?.(n);
+        if (own) {
+          parent.append(own);
+          break;
+        }
         // Só http(s) e mailto viram link (aba nova, sem acesso de volta a esta página); javascript:, data: e
         // caminhos relativos ficam como texto, com o endereço na dica.
         const safe = /^(https?:\/\/|mailto:)/i.test(n.href);
@@ -428,19 +436,19 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLEle
 }
 
 /** Monta o markdown como nós de DOM (só textContent: seguro para texto vindo do transcript). */
-export function renderMarkdown(src: string): DocumentFragment {
+export function renderMarkdown(src: string, link?: MdLink): DocumentFragment {
   const frag = document.createDocumentFragment();
   for (const b of tokenizeBlocks(src)) {
     switch (b.type) {
       case 'paragraph': {
         const p = el('p', 'ui-md__p');
-        appendInline(p, tokenizeInline(b.text));
+        appendInline(p, tokenizeInline(b.text), link);
         frag.append(p);
         break;
       }
       case 'heading': {
         const p = el('p', `ui-md__h ui-md__h${Math.min(b.level, 3)}`);
-        appendInline(p, tokenizeInline(b.text));
+        appendInline(p, tokenizeInline(b.text), link);
         frag.append(p);
         break;
       }
@@ -463,10 +471,12 @@ export function renderMarkdown(src: string): DocumentFragment {
           const li = el('li', 'ui-md__li');
           li.style.setProperty('--d', String(it.depth));
           const mark = el('span', 'ui-md__mark');
-          mark.textContent = it.ordered ? it.marker : BULLETS[it.depth % BULLETS.length];
-          mark.setAttribute('aria-hidden', 'true');
+          // Item de tarefa ("- [x] texto"): a caixa entra no lugar do marcador, e vale para o leitor de tela.
+          const task = /^\[([ xX])\]\s+/.exec(it.text);
+          mark.textContent = task ? (task[1] === ' ' ? '☐' : '☑') : it.ordered ? it.marker : BULLETS[it.depth % BULLETS.length];
+          if (!task) mark.setAttribute('aria-hidden', 'true');
           const body = el('span', 'ui-md__item');
-          appendInline(body, tokenizeInline(it.text));
+          appendInline(body, tokenizeInline(task ? it.text.slice(task[0].length) : it.text), link);
           li.append(mark, body);
           list.append(li);
         }
@@ -475,7 +485,7 @@ export function renderMarkdown(src: string): DocumentFragment {
       }
       case 'quote': {
         const q = el('blockquote', 'ui-md__quote');
-        appendInline(q, tokenizeInline(b.text));
+        appendInline(q, tokenizeInline(b.text), link);
         frag.append(q);
         break;
       }
@@ -488,7 +498,7 @@ export function renderMarkdown(src: string): DocumentFragment {
           cells.forEach((cell, k) => {
             const c = document.createElement(tag);
             if (b.align[k]) c.style.textAlign = b.align[k];
-            appendInline(c, tokenizeInline(cell));
+            appendInline(c, tokenizeInline(cell), link);
             tr.append(c);
           });
           return tr;

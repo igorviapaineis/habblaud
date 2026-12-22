@@ -1067,7 +1067,7 @@ export class Renderer {
     if (ch.pose === 'walk' || ch.pose === 'run') this.motion = true;
     ctx.globalAlpha = ch.alpha;
     // anéis no chão (seleção, hover, alerta)
-    if (ch.mode === 'wait') this.drawAlertRing(x, y, now);
+    if (ch.urgent) this.drawAlertRing(x, y, now);
     if (sel.agent === ch.id) this.drawRing(x, y, '#7fe3ff', now, true);
     else if (sel.hover === ch.id) this.drawRing(x, y, '#ffffff', now, false);
     if (!ch.seated) {
@@ -1120,7 +1120,7 @@ export class Renderer {
     head.visible = true;
     head.depth = ch.depth();
     // ícone sobre a cabeça (desenhado depois da luz)
-    let name: IconName | null = ch.mode === 'wait' ? 'alert' : ch.icon;
+    let name: IconName | null = ch.urgent ? 'alert' : ch.icon;
     const shell = ch.mode === 'shell' && ch.shellSince > 0 && !ch.leaving;
     let badge = 0;
     if (shell && (!name || name === 'zzz')) {
@@ -1456,7 +1456,8 @@ export class Renderer {
       const dark = (1 - light) * strength * cover;
       if (dark <= 0.01) continue;
       const s = vis.layout.shade;
-      ctx.fillStyle = `rgba(8,12,36,${dark})`;
+      // com gente parada, meia-luz quente (só o abajur aceso); vazia, escura como antes
+      ctx.fillStyle = room.lightOn && room.phase === 'ready' ? `rgba(46,26,54,${dark * 0.85})` : `rgba(8,12,36,${dark})`;
       ctx.fillRect(s.x, s.y, s.w, s.h);
     }
     this.lighting.drawGlows(ctx, this, view, now);

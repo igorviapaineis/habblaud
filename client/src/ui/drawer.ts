@@ -55,6 +55,8 @@ import { favorites } from './favorites';
 import { createFavStar, favoriteSessionOf, updateFavStar } from './favstar';
 import { createAgentRow, updateAgentRow } from './rows';
 import { SocialSection } from './social';
+import { isBoardRoom } from './board';
+import { WorkSection } from './work';
 import { TERMINAL_UNAVAILABLE_HINT, type TerminalControl } from './terminal';
 import { Movable } from './movable';
 import type { PtyControl } from './pty';
@@ -265,6 +267,8 @@ class AgentView {
   private timelineShown = TIMELINE_STEP;
   private stats: KvList<StatKey>;
   private social: SocialSection;
+  /** Modo equipe: tarefas abertas e última entrega do agente do Paperclip. */
+  private work: WorkSection;
   readonly character: CharacterEditor;
   private sessionValue: HTMLElement;
   private linesPlus: HTMLElement;
@@ -379,6 +383,7 @@ class AgentView {
     // No celular a caixa fica presa no rodapé da gaveta enquanto a conversa rola (styles.css, .ui-sec--msg).
     this.msgSec.el.classList.add('ui-sec--msg');
     this.social = new SocialSection(ctx);
+    this.work = new WorkSection(ctx);
     this.perm = new PermissionCard(ctx);
     this.controls = new TeamControls();
     this.workSec = section(tr('Nova tarefa'), this.controls.el);
@@ -452,6 +457,7 @@ class AgentView {
       this.shellsSec.el,
       nowSec.el,
       this.msgSec.el,
+      this.work.el,
       this.workSec.el,
       this.social.el,
       this.tasksSec.el,
@@ -679,6 +685,7 @@ class AgentView {
     setHidden(this.workSec.el, !this.controls.render(live ? a : undefined));
     if (a) setText(this.workSec.title, tr('Nova tarefa para {0}', [a.name]));
 
+    this.work.render(a, !!live);
     // Vida social (personalidade, carteira, rodas): só de quem está no escritório.
     if (live) this.social.render(a.id, now);
     else setHidden(this.social.el, true);
@@ -903,6 +910,7 @@ class RoomView {
   private feed: KeyedList<FeedItem>;
   private feedSec: ReturnType<typeof section>;
   private newBtn: HTMLButtonElement;
+  private boardBtn: HTMLButtonElement;
   private newMsg: HTMLElement;
 
   constructor(
@@ -928,6 +936,8 @@ class RoomView {
     const centerBtn = h('button', { class: 'ui-btn', type: 'button', title: tr('Levar a câmera até a sala'), on: { click: () => ctx.focusSelection() } });
     centerBtn.innerHTML = ICONS.center;
     centerBtn.append(h('span', { text: tr('Centralizar') }));
+    // Modo equipe: a sala da Diretoria também abre o mural da empresa (ui/board.ts).
+    this.boardBtn = h('button', { class: 'ui-btn', type: 'button', text: tr('Abrir o mural da empresa'), hidden: true, on: { click: () => ctx.openBoard?.() } });
     this.gone = h('p', { class: 'ui-gone', text: tr('Esta sala foi fechada: todos os agentes saíram.'), hidden: true });
 
     const accsEl = h('div', { class: 'ui-acc-list' });
@@ -975,7 +985,7 @@ class RoomView {
         h('div', { class: 'ui-hero__text' }, h('div', { class: 'ui-room-hero__title' }, this.name, this.renameBtn), h('span', { class: 'ui-copy-row' }, this.path, copyButton(() => this.last?.path ?? '', tr('Copiar caminho')))),
       ),
       this.gone,
-      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, centerBtn)),
+      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, this.boardBtn, centerBtn)),
       this.newMsg,
       this.agentsSec.el,
       this.tasksSec.el,
@@ -1025,6 +1035,7 @@ class RoomView {
     setHidden(this.gone, !!live);
     setHidden(this.renameBtn, !live || !canRenameRoom(this.ctx, r.id));
     setHidden(this.newBtn, !this.pty.enabled);
+    setHidden(this.boardBtn, !access().teamView || !isBoardRoom(r.name));
 
     const snap = this.ctx.store.snapshot;
     const agents = (snap?.agents ?? []).filter((a) => a.roomId === r.id);

@@ -240,6 +240,34 @@ describe('simulação do escritório', () => {
     expect(sim.chars.has('bia')).toBe(true);
   });
 
+  it('pendência de quem olha: o parado levanta a mão, o ocupado segue, a sala soma, e tudo volta quando acaba', () => {
+    const sim = newSim();
+    const clock = { now: T0 };
+    const rooms = [room('/a', 0), room('/b', 1)];
+    const agents = [agent('ana', '/a', 'idle'), agent('bia', '/a', 'working'), agent('caio', '/b', 'idle')];
+    sim.applySnapshot(snap(rooms, agents), clock.now);
+    run(sim, clock, 1);
+    sim.setCalls(new Map([['ana', 2], ['bia', 1], ['fora', 4]]));
+    run(sim, clock, 30, () => sim.chars.get('ana')!.pose === 'raise_hand');
+    const [ana, bia, caio] = ['ana', 'bia', 'caio'].map((id) => sim.chars.get(id)!);
+    expect([ana.mode, ana.pose, ana.urgent]).toEqual(['wait', 'raise_hand', false]);
+    expect([bia.mode, bia.calls]).toEqual(['work', 1]);
+    expect(caio.mode).toBe('idle');
+    expect([sim.rooms.get('/a')!.calls, sim.rooms.get('/b')!.calls]).toEqual([3, 0]);
+    // O status que o servidor mandou não muda, então a sala continua como estava para as contagens.
+    expect(ana.info.status).toBe('idle');
+    // Quem terminou de trabalhar com pendência aberta levanta a mão; quem chega depois também.
+    sim.applySnapshot(snap(rooms, [agents[0], { ...agents[1], status: 'idle' }, agents[2], agent('fora', '/b', 'idle')], 2), clock.now);
+    expect([sim.chars.get('bia')!.mode, sim.chars.get('fora')!.mode]).toEqual(['wait', 'wait']);
+    // Esperando de verdade continua sendo alarme.
+    sim.applySnapshot(snap(rooms, [{ ...agents[0], status: 'waiting' }, agents[1], agents[2]], 3), clock.now);
+    expect(ana.urgent).toBe(true);
+    sim.applySnapshot(snap(rooms, agents, 4), clock.now);
+    sim.setCalls(new Map());
+    run(sim, clock, 1);
+    expect([ana.mode, sim.rooms.get('/a')!.calls]).toEqual(['idle', 0]);
+  });
+
   it('subagente entrega o resultado ao pai e vai embora', () => {
     const sim = newSim();
     const clock = { now: T0 };

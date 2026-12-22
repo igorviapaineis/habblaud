@@ -210,7 +210,7 @@ export class TeamHttp {
     const action = req.method === 'POST' && this.deps.actions ? actionRoute(path) : undefined;
     const inbox = this.deps.inbox ? inboxRoute(path) : undefined;
     const team = this.deps.inbox ? teamRoute(path) : undefined;
-    if (req.method !== 'GET' && !action && !(req.method === 'POST' && (inbox?.verb || team?.ref))) {
+    if (req.method !== 'GET' && !action && !(req.method === 'POST' && (inbox?.verb || team?.agenda))) {
       req.resume();
       return send(res, 405, { error: tr('método não permitido') }, { Allow: 'GET' });
     }
@@ -255,13 +255,16 @@ export class TeamHttp {
     if (team) {
       // Como as pendências: só da própria pessoa, com a chave dela.
       const t = this.deps.inbox!;
-      const reply = team.run
-        ? await t.runLog(email, team.run, url.searchParams.get('run'), Number(url.searchParams.get('offset') ?? 0))
-        : team.ref
-          ? req.method === 'POST'
-            ? await t.runRoutine(req, team.ref, email)
-            : { status: 405, body: { error: tr('método não permitido') } }
-          : await t.agenda(email);
+      const post = req.method === 'POST';
+      const answer = () => {
+        if (team.board) return t.board(email);
+        if (team.work) return t.work(email, team.work);
+        if (team.run) return t.runLog(email, team.run, url.searchParams.get('run'), Number(url.searchParams.get('offset') ?? 0));
+        if (team.ref) return post ? t.runRoutine(req, team.ref, email) : { status: 405, body: { error: tr('método não permitido') } };
+        if (post) return t.saveRoutine(req, email, team.routine);
+        return team.routine ? t.routine(email, team.routine) : t.agenda(email);
+      };
+      const reply = await answer();
       return send(res, reply.status, reply.body);
     }
 

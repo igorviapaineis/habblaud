@@ -29,54 +29,34 @@ export function answerOf(q: InboxQuestion, checked: readonly string[], other: st
   return { questionId: q.id, optionIds: [...checked], ...(otherText ? { otherText } : {}) };
 }
 
-/** Pedaço de texto em linha: o que o markdown das tarefas usa no dia a dia. */
-export type Span = { kind: 'text' | 'bold' | 'italic' | 'code'; text: string } | { kind: 'link'; text: string; href: string };
-export type Block = { kind: 'p' | 'h'; spans: Span[] } | { kind: 'ul' | 'ol'; items: Span[][]; start?: number };
+/** Filtro das pendências: o agente (pelo nome) ou `''` = as que não têm agente; null = todas. */
+export type AgentFilter = string | null;
 
-// Endereço solto: termina antes da pontuação final da frase.
-const INLINE = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)|(?<![*\w])\*([^*\n]+)\*(?![*\w])|(?<![\w/])(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]'"])/g;
-
-export function inlineSpans(line: string): Span[] {
-  const out: Span[] = [];
-  let at = 0;
-  for (const m of line.matchAll(INLINE)) {
-    if (m.index > at) out.push({ kind: 'text', text: line.slice(at, m.index) });
-    if (m[1] !== undefined) out.push({ kind: 'bold', text: m[1] });
-    else if (m[2] !== undefined) out.push({ kind: 'code', text: m[2] });
-    else if (m[3] !== undefined) out.push({ kind: 'link', text: m[3], href: m[4] });
-    else if (m[5] !== undefined) out.push({ kind: 'italic', text: m[5] });
-    else out.push({ kind: 'link', text: m[6], href: m[6] });
-    at = m.index + m[0].length;
-  }
-  if (at < line.length) out.push({ kind: 'text', text: line.slice(at) });
-  return out;
+/** Os agentes da lista com quantas pendências cada um tem, em ordem alfabética; as sem agente (`''`) por último. */
+export function agentsOf(items: readonly InboxItem[]): { agent: string; count: number }[] {
+  const by = new Map<string, number>();
+  for (const i of items) by.set(i.agent ?? '', (by.get(i.agent ?? '') ?? 0) + 1);
+  return [...by].map(([agent, count]) => ({ agent, count })).sort((a, b) => Number(!a.agent) - Number(!b.agent) || a.agent.localeCompare(b.agent));
 }
 
-/** Texto em markdown simples como blocos; nada vira HTML, a página monta elementos com textContent. */
-export function markdownBlocks(source: string): Block[] {
-  const blocks: Block[] = [];
-  let para: string[] = [];
-  const flush = () => {
-    if (para.length) blocks.push({ kind: 'p', spans: inlineSpans(para.join('\n')) });
-    para = [];
-  };
-  for (const line of source.split('\n')) {
-    const item = /^\s*(?:([-*])|(\d+)[.)])\s+(.*)$/.exec(line);
-    const head = /^#{1,6}\s+(.*)$/.exec(line);
-    if (!line.trim()) flush();
-    else if (head) (flush(), blocks.push({ kind: 'h', spans: inlineSpans(head[1]) }));
-    else if (item) {
-      flush();
-      const kind = item[1] ? 'ul' : 'ol';
-      const last = blocks.at(-1);
-      if (last && last.kind === kind) last.items.push(inlineSpans(item[3]));
-      else {
-        // Lista numerada que recomeça depois de um parágrafo segue o número do texto.
-        const start = kind === 'ol' ? Number(item[2]) : 1;
-        blocks.push({ kind, items: [inlineSpans(item[3])], ...(start !== 1 ? { start } : {}) });
-      }
-    } else para.push(line);
-  }
-  flush();
-  return blocks;
+export function ofAgent(items: readonly InboxItem[], agent: AgentFilter): InboxItem[] {
+  return items.filter((i) => agent === null || (i.agent ?? '') === agent);
+}
+
+/** Quem espera por esta pessoa: as pendências de cada agente do escritório (o que ela pediu a outras não conta). */
+export function callsOf(items: readonly InboxItem[]): Map<string, number> {
+  const by = new Map<string, number>();
+  for (const i of items) if (i.agentId && i.kind !== 'sent') by.set(i.agentId, (by.get(i.agentId) ?? 0) + 1);
+  return by;
+}
+
+/** O que vem depois deste item na fila; o que a pessoa pediu a outras não espera por ela e fica fora. */
+export function following(queue: readonly InboxItem[], ref: string): InboxItem[] {
+  const at = queue.findIndex((i) => i.ref === ref);
+  return at < 0 ? [] : queue.slice(at + 1).filter((i) => i.kind !== 'sent');
+}
+
+/** O código da tarefa num link interno do Paperclip (`/ABC/issues/ABC-1`); undefined = não é um. */
+export function issueCode(href: string): string | undefined {
+  return /^\/[A-Za-z][A-Za-z0-9]*\/issues\/([A-Za-z][A-Za-z0-9]*-\d+)(?:[/?#].*)?$/.exec(href)?.[1].toUpperCase();
 }

@@ -879,8 +879,10 @@ export interface InboxItem {
   person?: string;
   identifier?: string;
   since?: number;
-  /** Agente ligado ao item, pelo nome. */
+  /** Agente ligado ao item, pelo nome; na revisão, quem entregou. */
   agent?: string;
+  /** Id desse agente no escritório, se a pessoa o vê. */
+  agentId?: string;
   /** Por que precisa de alguém (itens sem conversa). */
   why?: string;
   account: string;
@@ -934,6 +936,48 @@ export interface RunView {
   next: number;
   /** O Paperclip não tem mais o registro desta execução (só o estado dela). */
   gone?: true;
+}
+
+/** O trabalho de um agente do Paperclip no cartão dele: tarefas abertas e a última concluída. */
+export interface WorkView {
+  linked: boolean;
+  /** As primeiras abertas: em andamento, travadas, em revisão e a fazer, nesta ordem. */
+  open: { code?: string; title: string; status: 'in_progress' | 'blocked' | 'in_review' | 'todo' }[];
+  /** Quantas abertas foram lidas; `more` = há outras além delas. */
+  total: number;
+  more?: true;
+  last?: { code?: string; title: string; at?: number };
+}
+
+/** Uma rotina aberta no editor da Agenda (specs/010-escritorio-decisao/). */
+export interface RoutineForm {
+  /** A versão lida (referência opaca): salvar sobre outra é recusado. */
+  base: string;
+  title: string;
+  /** O título tem um trecho escondido por segurança: não pode ser editado aqui. */
+  titleLocked?: true;
+  text: string;
+  /** As instruções não podem ser editadas aqui (texto escondido ou grande demais). */
+  textLocked?: true;
+  /** Id do agente no escritório e o nome dele. */
+  agentId?: string;
+  agent?: string;
+  active: boolean;
+  /** Os horários ligados, em cron: com mais de um, só o Paperclip os muda. */
+  schedules: { cron: string; timezone?: string }[];
+}
+
+/** O mural da empresa, só para quem administra a conta (specs/010-escritorio-decisao/). Parte ausente = não deu para ler. */
+export interface BoardView {
+  linked: boolean;
+  at: number;
+  goals?: { active: { title: string; level: 'company' | 'team' | 'agent' | 'task' }[]; total: number; planned: number };
+  /** `more` = há mais tarefas do que o escritório lê. */
+  open?: { in_progress: number; in_review: number; todo: number; more?: true };
+  /** Concluídas nos últimos 7 dias. */
+  done?: { total: number; more?: true };
+  /** Travadas, da parada há mais tempo à mais nova; `at` = última mudança na tarefa. */
+  blocked?: { list: { code?: string; title: string; who?: string; agentId?: string; at?: number }[]; total: number; more?: true };
 }
 
 /** `mine` = pendências; `recent` = tarefas concluídas mais recentes. */

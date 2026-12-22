@@ -76,6 +76,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
   const hoverCbs = new Set<(id: string | null) => void>();
   const socialCbs = new Set<(e: SocialEvent) => void>();
   const soundCbs = new Set<(c: SoundCue) => void>();
+  const pickCbs = new Set<(agentId: string) => void>();
   const roomMenuCbs = new Set<(roomId: string, at: { x: number; y: number }) => void>();
   let cues = new SoundCues(sim, camera);
   let selection: Selection = null;
@@ -252,7 +253,11 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
 
   const detachInput = attachInput(canvas, camera, {
     pick,
-    click: (hit, at) => (visitMode ? visitClick(hit, at) : setSelection(hit)),
+    click: (hit, at) => {
+      if (visitMode) return visitClick(hit, at);
+      setSelection(hit);
+      if (hit?.type === 'agent') pickCbs.forEach((cb) => cb(hit.id));
+    },
     doubleClick: (hit) => {
       if (hit?.type === 'agent') {
         setSelection(hit);
@@ -520,6 +525,11 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
     },
     social: (id) => sim.social.info(id),
     setDismissed: (ids) => sim.setDismissed(ids),
+    setCalls: (calls) => sim.setCalls(calls),
+    onPick: (cb) => {
+      pickCbs.add(cb);
+      return () => void pickCbs.delete(cb);
+    },
     onRoomContextMenu: (cb) => {
       roomMenuCbs.add(cb);
       return () => void roomMenuCbs.delete(cb);
@@ -582,6 +592,7 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
       canvas.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('visibilitychange', onVisibility);
       selectCbs.clear();
+      pickCbs.clear();
       hoverCbs.clear();
       socialCbs.clear();
       soundCbs.clear();
