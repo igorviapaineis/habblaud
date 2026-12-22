@@ -73,8 +73,6 @@ export class RunPanel implements UiComponent {
     setText(this.title, tr('Execução de {0}', [this.ctx.agent(agentId)?.name ?? tr('agente')]));
     setText(this.status, tr('Carregando...'));
     this.list.replaceChildren();
-    this.el.style.top = '64px';
-    this.el.style.right = '12px';
     if (!this.isOpen) this.el.showPopover();
     this.el.focus();
     void this.poll();

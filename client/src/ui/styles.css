@@ -12734,6 +12734,18 @@ button.ui-board__stuck:hover {
 }
 
 /* ---------------------------------------------------------------- execução (modo equipe, ui/runlog.ts) */
+.ui-run {
+  top: 64px;
+  right: 12px;
+}
+
+/* Ao lado da ficha que a abriu, não por cima: o botão que a fecha está lá. Na tela estreita não há lugar. */
+@media (min-width: 901px) {
+  .has-drawer .ui-run {
+    right: calc(var(--drawer-w) + var(--gap) * 2);
+  }
+}
+
 .ui-run__list {
   display: flex;
   flex-direction: column;
