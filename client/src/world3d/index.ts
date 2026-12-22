@@ -23,13 +23,15 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { projectRoot, sameRoot } from '../../../shared/projects';
 import * as artModule from '../art';
-import type { ArtModule, ScreenMode } from '../art/api';
+import { TILE, type ArtModule, type ScreenMode } from '../art/api';
 import type { OfficeStore } from '../net/store';
 import { DEFAULT_WORLD_OPTIONS, type Selection, type SocialEvent, type ViewInsets, type WorldApi, type WorldOptions } from '../world/api';
 import { Camera } from '../world/camera';
 import { createDebug, type WorldDebug } from '../world/debug';
 import { modalOpen, type Hit } from '../world/input';
+import { inRect } from '../world/layout/geometry';
 import type { Renderer } from '../world/render/renderer';
 import { screenModeFor } from '../world/sim/behavior';
 import type { RoomState } from '../world/sim/room-state';
@@ -47,6 +49,8 @@ const HOME = { azimuth: 0.62, elevation: 0.68 };
 const LOOK_Y = 0.75;
 const SUN = 2.5;
 const FILL = 0.8;
+/** Até onde a câmera afasta; numa tela estreita, a sala inteira pede mais (home). */
+const MAX_DISTANCE = 46;
 const BOX: Vec = { x: FLOOR.x1 - FLOOR.x0 + 0.6, y: 2.3, z: FLOOR.z1 - FLOOR.z0 + 0.6 };
 
 interface Actor {
@@ -64,7 +68,9 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   if (!document.createElement('canvas').getContext('webgl2')) return null;
 
   let options: WorldOptions = { ...DEFAULT_WORLD_OPTIONS };
-  const sim = new Sim(art, () => options, undefined, { cars: false });
+  // null: as carteiras ficam só na memória. O protótipo não separa o timelapse do ao vivo, e um replay não pode mexer nas
+  // moedinhas guardadas no navegador.
+  const sim = new Sim(art, () => options, null, { cars: false });
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = NeutralToneMapping;
@@ -75,7 +81,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 
   const scene = new Scene();
   scene.background = new Color('#b9dcea');
-  scene.fog = new Fog('#b9dcea', 45, 85);
+  const fog = (scene.fog = new Fog('#b9dcea', MAX_DISTANCE, MAX_DISTANCE * 1.85));
   const pmrem = new PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.22;
@@ -100,7 +106,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   controls.minPolarAngle = 0.18;
   controls.maxPolarAngle = 1.32;
   controls.minDistance = 4;
-  controls.maxDistance = 46;
+  controls.maxDistance = MAX_DISTANCE;
   controls.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
   controls.target.set(0, LOOK_Y, 0);
 
@@ -133,6 +139,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   let model: RoomModel | null = null;
   let modelKey = '';
   let shown: string | null = null;
+  let project: string | null = null;
   let selection: Selection = null;
   let hover: string | null = null;
   let follow: string | null = null;
@@ -177,7 +184,10 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     const f = free();
     const dir = direction(HOME.azimuth, HOME.elevation);
     const tan = Math.tan((FOV * Math.PI) / 360) * (f.h / viewH);
-    goal = { target: new Vector3(0, LOOK_Y, 0), distance: Math.min(controls.maxDistance, fitDistance(BOX, dir, tan, f.w / f.h)), azimuth: HOME.azimuth, elevation: HOME.elevation };
+    const fit = fitDistance(BOX, dir, tan, f.w / f.h);
+    controls.maxDistance = fog.near = Math.max(MAX_DISTANCE, fit * 1.1);
+    fog.far = fog.near * 1.85;
+    goal = { target: new Vector3(0, LOOK_Y, 0), distance: fit, azimuth: HOME.azimuth, elevation: HOME.elevation };
     if (instant) glide(1);
   };
 
@@ -221,7 +231,11 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 
   // ------------------------------------------------------------------ sala à mostra
 
-  const rooms = () => [...sim.rooms.values()].filter((r) => r.present && !r.ghost);
+  const rooms = () => [...sim.rooms.values()].filter((r) => r.present && !r.ghost && (!project || sameRoot(projectRoot(r.info.path), project)));
+
+  /** A sala onde o agente está agora (ele pode sentar numa vizinha); fora de todas, a dele. */
+  const roomOf = (ch: { x: number; y: number; roomId: string }) =>
+    rooms().find((r) => inRect(r.layout.rect, Math.floor(ch.x / TILE), Math.floor(ch.y / TILE)))?.id ?? ch.roomId;
 
   /** A sala com mais agentes, enquanto ninguém escolhe outra. */
   const busiest = (): RoomState | undefined => {
@@ -266,6 +280,8 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   const v = new Vector3();
   const toScreen = (x: number, y: number, z: number, out: Vector2): Vector2 => {
     v.set(x, y, z).project(camera);
+    // atrás da câmera, a projeção espelha: manda para longe da tela
+    if (v.z > 1) return out.set(-1e4, -1e4);
     return out.set(((v.x + 1) / 2) * viewW, ((1 - v.y) / 2) * viewH);
   };
 
@@ -341,7 +357,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   const focusAgent = (id: string, o: { follow?: boolean } = {}) => {
     const ch = sim.person(id);
     if (!ch) return;
-    show(ch.roomId);
+    show(roomOf(ch));
     syncPeople(sim.rooms.get(shown ?? ''), Date.now(), 0);
     const a = actors.get(id);
     userMoved = true;
@@ -361,7 +377,20 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 
   const caster = new Raycaster();
   const floorPlane = new Plane(new Vector3(0, 1, 0), 0);
-  const pick = (x: number, y: number): Hit => {
+  /**
+   * A cabeça está atrás de um móvel ou de uma parede? (Monitor na frente do corpo não conta: ele ainda está à vista.)
+   * ponytail: testa todos os triângulos da sala (uns 9 ms), então só no clique; para valer no cursor, pede uma BVH.
+   */
+  const covered = (a: Actor): boolean => {
+    if (!model) return false;
+    const to = a.body.root.position.clone().setY(a.body.top - 0.12).sub(camera.position);
+    caster.set(camera.position, to.clone().normalize());
+    caster.far = to.length() - 0.35;
+    const hit = caster.intersectObject(model.root, true).some((h) => h.object.visible && h.object.parent?.visible);
+    caster.far = Infinity;
+    return hit;
+  };
+  const pick = (x: number, y: number, click = false): Hit => {
     let best: string | null = null;
     let depth = Infinity;
     for (const [id, a] of actors) {
@@ -369,7 +398,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
       const len = a.feet.distanceTo(a.head) || 1;
       const t = Math.min(1, Math.max(0, ((x - a.feet.x) * (a.head.x - a.feet.x) + (y - a.feet.y) * (a.head.y - a.feet.y)) / (len * len)));
       const off = Math.hypot(x - a.feet.x - (a.head.x - a.feet.x) * t, y - a.feet.y - (a.head.y - a.feet.y) * t);
-      if (off < Math.max(12, len * 0.24) && a.depth < depth) {
+      if (off < Math.max(12, len * 0.24) && a.depth < depth && !(click && covered(a))) {
         depth = a.depth;
         best = id;
       }
@@ -393,14 +422,14 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   };
   let down: { x: number; y: number } | null = null;
   canvas.addEventListener('pointerdown', (e) => void (down = e.isPrimary && e.button === 0 ? local(e) : null), { signal });
+  canvas.addEventListener('pointercancel', () => void (down = null), { signal });
   canvas.addEventListener(
     'pointerup',
     (e) => {
-      const at = local(e);
-      const click = down && Math.hypot(at.x - down.x, at.y - down.y) < 5;
+      if (!down) return;
       down = null;
-      if (!click) return;
-      const hit = pick(at.x, at.y);
+      const at = local(e);
+      const hit = pick(at.x, at.y, true);
       setSelection(hit);
       if (hit?.type === 'agent') pickCbs.forEach((cb) => cb(hit.id));
     },
@@ -409,8 +438,10 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (e.buttons || e.pointerType === 'touch') return;
       const at = local(e);
+      // passou do limite uma vez, é arrasto: voltar ao ponto de partida não vira clique
+      if (down && Math.hypot(at.x - down.x, at.y - down.y) >= 5) down = null;
+      if (e.buttons || e.pointerType === 'touch') return;
       const hit = pick(at.x, at.y);
       setHover(hit?.type === 'agent' ? hit.id : null);
     },
@@ -421,7 +452,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     'dblclick',
     (e) => {
       const at = local(e);
-      const hit = pick(at.x, at.y);
+      const hit = pick(at.x, at.y, true);
       if (hit?.type === 'agent') focusAgent(hit.id, { follow: true });
       else if (hit) focusRoom(hit.id);
     },
@@ -463,7 +494,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     try {
       sim.applySnapshot(store.snapshot, Date.now());
     } catch (err) {
-      console.error('[mundo 3D] snapshot inválido ignorado', err);
+      console.error('[world3d]', err);
     }
   };
   const offSnapshot = store.on('snapshot', onSnapshot);
@@ -508,7 +539,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     try {
       frame(Date.now(), dt);
     } catch (err) {
-      console.error('[mundo 3D] erro no quadro', err);
+      console.error('[world3d]', err);
     }
   };
 
@@ -565,6 +596,12 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     social: (id) => sim.social.info(id),
     setDismissed: (ids) => sim.setDismissed(ids),
     setCalls: (calls) => sim.setCalls(calls),
+    getProject: () => project,
+    setProject: (root) => {
+      project = root;
+      shown = null;
+      overview();
+    },
     setSuspended: (off) => {
       if (off === suspended) return;
       suspended = off;

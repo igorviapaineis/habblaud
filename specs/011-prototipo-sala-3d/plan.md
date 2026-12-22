@@ -62,8 +62,8 @@ Aparelho: Apple M2, Chrome, janela de 1568×723, monitor de 60 Hz, uma sala com 
 | Quadros por segundo | 60 (teto do monitor) | 60 (teto do monitor) |
 | Trabalho de JavaScript por quadro | 0,9 ms | 1,7 ms |
 | Quadro inteiro, com a placa de vídeo | não medido | 4,6 ms; 6,6 ms com densidade de tela 2 |
-| Baixado só com a opção | nada | 624 KB, 159 KB com gzip |
-| Pacote principal | 965.015 bytes | 965.260 bytes na primeira medida |
+| Baixado só com a opção | nada | 625 KB, 159 KB com gzip |
+| Pacote principal | 965.015 bytes | 965.254 bytes |
 
 O 3D desenha cerca de 245 chamadas e 450 mil triângulos por quadro, com as sombras.
 
@@ -71,3 +71,6 @@ Cobertura para o escritório inteiro: 24 dos 46 tipos de móvel e parede, as 20 
 divisória de vidro, bebedouro, quadro, TV, elevador, batente, espelho, prateleira, bancada, pia da copa, cafeteira,
 micro-ondas, geladeira, máquina de lanches, cadeira de café, sofá, pingue-pongue, fliperama, cabine e pia do banheiro,
 balcão da recepção e banco; e caixa, raquete, pipoca, controle, pedra, papel, tesoura, batom e pente.
+
+O protótipo não lê nem grava as moedinhas guardadas no navegador: ele ainda não separa o timelapse do ao vivo, então as
+carteiras ficam só na memória.
