@@ -100,6 +100,13 @@ export class Agenda implements UiComponent {
   render(): void {
     const on = !!access().inbox;
     this.button.hidden = !on;
+    // Perdeu o acesso: fecha e esquece a lista e a rotina que estava sendo editada.
+    if (!on && (this.list || this.editor || this.isOpen)) {
+      this.list = this.editor = null;
+      this.hide();
+      this.body.replaceChildren();
+      this.foot.replaceChildren();
+    }
     if (!on || this.started) return;
     this.started = true;
     void this.load();

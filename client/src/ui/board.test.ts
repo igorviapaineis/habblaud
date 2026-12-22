@@ -18,6 +18,6 @@ describe('mural', () => {
   });
 
   it('reconhece a sala da Diretoria pelo nome', () => {
-    expect([' Diretoria ', 'DIRETORIA', 'Marketing', undefined].map(isBoardRoom)).toEqual([true, true, false, false]);
+    expect([' Diretoria ', 'DIRETORIA', 'Empresa · Diretoria', 'Diretoria · Marketing', 'Marketing', undefined].map(isBoardRoom)).toEqual([true, true, true, false, false, false]);
   });
 });

@@ -78,7 +78,7 @@ do meio (0.**3**.0).
 
 - **Modo claro no modo equipe:** o cabeçalho e o campo de resposta das pendências, os dias passados e o dia de hoje do
   calendário acompanham o modo claro que chegou na 1.0.13. Os seletores (como Lista, Semana e Mês) e os botões verdes
-  também.
+  dessas janelas também.
 - **Salas no modo equipe:** uma sessão do Codex lançada por outra conta fica na sala da própria pasta, para a sala de
   uma conta não aparecer a quem só vê a outra.
 - **Aprovar devolve a tarefa ao agente (modo equipe):** na revisão, "Aprovar" não fecha mais a tarefa por você: ela

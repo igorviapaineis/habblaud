@@ -19,6 +19,7 @@ function setup() {
         'dona@example.com': { accounts: { c1: 'admin' }, paperclipKey: '/keys/dona' },
         'ana@example.com': { accounts: { c1: 'operator' }, paperclipKey: '/keys/ana' },
         'vera@example.com': { accounts: { c1: 'viewer' }, paperclipKey: '/keys/vera' },
+        'rui@example.com': { accounts: { c1: 'admin' }, paperclipKey: '/keys/rui', agents: ['Ada'] },
         'lia@example.com': { accounts: { c1: 'operator' }, paperclipKey: '/keys/lia', agents: ['Ada'] },
         'sem@example.com': { accounts: { c1: 'operator' } },
       },
@@ -300,6 +301,21 @@ describe('mural', () => {
     expect(v.blocked?.list.map((b) => [b.title, b.who, b.agentId])).toEqual([['parada', 'Ada', 'paperclip:a1'], ['com pessoa', 'Carla', undefined]]);
     expect(new Set(t.s.calls.map((c) => c.key))).toEqual(new Set(['dona']));
     expect(t.s.calls.some((c) => /dashboard|cost|budget/.test(c.path))).toBe(false);
+  });
+
+  it('quem tem a lista de agentes não vê nem conta as tarefas dos outros', async () => {
+    const t = setup();
+    t.s.issues = [
+      { status: 'todo', title: 'da Ada', assigneeAgentId: 'a1' },
+      { status: 'todo', title: 'do Bob', assigneeAgentId: 'a2' },
+      { status: 'blocked', title: 'do Bob', assigneeAgentId: 'a2', updatedAt: '2026-01-01T00:00:00.000Z' },
+      { status: 'blocked', title: 'pedida por mim ao Bob', assigneeAgentId: 'a2', createdByUserId: 'u-rui', updatedAt: '2026-01-02T00:00:00.000Z' },
+      { status: 'blocked', title: 'da Carla', assigneeUserId: 'u-carla', updatedAt: '2026-01-03T00:00:00.000Z' },
+    ];
+    const v = (await t.inbox.board('rui@example.com')).body as BoardView;
+    expect(v.open?.todo).toBe(1);
+    expect(v.blocked?.list.map((b) => b.title)).toEqual(['pedida por mim ao Bob', 'da Carla']);
+    expect(((await t.inbox.board('dona@example.com')).body as BoardView).open?.todo).toBe(2);
   });
 
   it('cada parte falha sozinha', async () => {

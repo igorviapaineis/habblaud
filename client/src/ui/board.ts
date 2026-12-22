@@ -18,8 +18,8 @@ const ICON =
   '<svg class="ui-px-icon" width="20" height="20" viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true" focusable="false">' +
   '<path fill="currentColor" d="M0 1h10v8H0zM1 2v6h8V2zM2 3h2v3H2zM5 3h3v2H5zM5 6h2v1H5z"/></svg>';
 
-/** A sala que também abre o mural: a que tem este nome nos setores. */
-export const isBoardRoom = (name: string | undefined): boolean => name?.trim().toLowerCase() === 'diretoria';
+/** A sala que também abre o mural: a que tem este nome nos setores. Com mais de uma empresa, a sala é "Empresa · Setor". */
+export const isBoardRoom = (name: string | undefined): boolean => name?.split(' · ').pop()!.trim().toLowerCase() === 'diretoria';
 
 /** Há quanto tempo a tarefa travada não muda. */
 export function stuckFor(at: number, now: number): string {

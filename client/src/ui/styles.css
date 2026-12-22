@@ -13188,11 +13188,11 @@ button.ui-board__stuck:hover {
 }
 
 .ui-root[data-visual-mode='light'] .ui-term__alert,
-.ui-root[data-visual-mode='light'] .ui-seg {
+.ui-root[data-visual-mode='light'] .ui-inbox .ui-seg {
   background: rgba(28, 39, 56, 0.07);
 }
 
-.ui-root[data-visual-mode='light'] .ui-btn--accent {
+.ui-root[data-visual-mode='light'] .ui-inbox .ui-btn--accent {
   color: var(--st-working);
 }
 

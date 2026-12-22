@@ -1132,7 +1132,11 @@ export class TeamInbox {
           try {
             const lists = await Promise.all(companies.map(async (c) => recs(await this.get(mine.call, boardPaths(c.companyId, now)[part]))));
             if (part !== 'goals' && lists.some((l) => l.length >= BOARD_READ)) read.more.add(part);
-            read[part] = lists.flat();
+            // Quem tem a lista "agents" na ACL não vê aqui o que Recentes e Agenda escondem; o que não é de agente aparece.
+            read[part] = part === 'goals' ? lists.flat() : lists.flat().filter((raw) => {
+              const agentId = str(raw.assigneeAgentId);
+              return !agentId || raw.createdByUserId === mine.me || this.sees(email, this.deps.source.agentName(agentId));
+            });
           } catch {
             // Só esta parte fica sem dado; a página diz isso no lugar dela.
           }
