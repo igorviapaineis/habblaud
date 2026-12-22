@@ -9,6 +9,7 @@
 // a semente da sala escolhe: o lado da ilha (layout espelhado), o tipo de canto de reunião
 // (mesa retangular, mesinhas redondas ou recanto com poltronas), os "cantos" da parte de baixo
 // (descanso, impressão, verde, mesa de pé) e a coluna de apoio junto à parede.
+import { mix } from '../../art/core/color';
 import { FURNITURE, type Dir, type FurnitureKind, type RoomTheme, type WallStyle } from '../../art/api';
 import { mulberry32 } from '../../../../shared/hash';
 import { DOOR_W, DOOR_X, getCoreLayout, TILE } from '../constants';
@@ -94,17 +95,20 @@ export function layoutProjectRoom(room: RoomInput, theme: RoomTheme): AreaLayout
   const wallItem = (kind: FurnitureKind, cx: number, variant?: string, o: { ly?: number; on?: 'face' | 'south'; order?: number } = {}) => b.wall(kind, mir ? 16 - cx : cx, variant, o);
   const rug = (lx: number, ly: number, w: number, h: number, color: string, seed: number) => b.rug(fx(lx, w), ly, w, h, color, seed);
 
-  // ---- piso: porcelanato claro (o banheiro é que usa azulejo); leve tom do tema dá identidade
-  b.floor('marble', 0, 0, 16, 12, room.seed);
-  area.floorTint = theme.carpet;
+  // ---- piso: cada setor com o seu, pelo mobiliário do tema (carpete com mesa branca, madeira com as outras)
+  const carpet = theme.deskVariant === 'white';
+  const dark = theme.deskVariant === 'dark';
+  b.floor(carpet ? 'carpet' : 'wood', 0, 0, 16, 12, room.seed, theme.carpet, theme.carpet2);
+  area.floorTint = dark ? '#8a6a52' : theme.carpet;
+  area.floorTintK = dark ? 0.55 : carpet ? 0.45 : 0.1;
   // Tapete: uma peça em cada cubículo.
   if (individual) {
     rug(1.2, 3.25, 3.6, 5.5, theme.carpet, room.seed);
     rug(6.2, 3.25, 3.6, 5.5, theme.carpet, room.seed + 1);
     rug(11.2, 3.25, 3.6, 5.5, theme.carpet, room.seed + 2);
-  } else rug(1.5, 3.25, 7, 5.5, theme.carpet, room.seed);
+  } else rug(1.5, 3.25, 7, 5.5, mix(theme.carpet, theme.accent, 0.5), room.seed);
   // tapetinho na entrada
-  rug(DOOR_X - 0.25, north ? 9.5 : 2, DOOR_W + 0.5, 1.25, shade(theme.carpet2, -0.1), room.seed + 1);
+  rug(DOOR_X - 0.25, north ? 9.5 : 2, DOOR_W + 0.5, 1.25, mix(theme.carpet2, theme.accent, 0.6), room.seed + 1);
 
   // ---- paredes
   if (north) {

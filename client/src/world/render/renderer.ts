@@ -1456,7 +1456,8 @@ export class Renderer {
       const dark = (1 - light) * strength * cover;
       if (dark <= 0.01) continue;
       const s = vis.layout.shade;
-      ctx.fillStyle = `rgba(8,12,36,${dark})`;
+      // com gente parada, meia-luz quente (só o abajur aceso); vazia, escura como antes
+      ctx.fillStyle = room.lightOn && room.phase === 'ready' ? `rgba(46,26,54,${dark * 0.85})` : `rgba(8,12,36,${dark})`;
       ctx.fillRect(s.x, s.y, s.w, s.h);
     }
     this.lighting.drawGlows(ctx, this, view, now);

@@ -195,18 +195,37 @@ function drawRawPainting(ctx: CanvasRenderingContext2D, s: Sprite, ox: number, o
 }
 
 /** Tom leve da sala sobre o piso (multiplicação: mantém veios e rejunte). */
-function tintFloor(ctx: CanvasRenderingContext2D, px: { x: number; y: number; w: number; h: number }, color: string): void {
+function tintFloor(ctx: CanvasRenderingContext2D, px: { x: number; y: number; w: number; h: number }, color: string, k = 0.1): void {
   const m = /^#?([0-9a-f]{6})$/i.exec(color.trim());
   if (!m) return;
   const n = parseInt(m[1], 16);
-  // mistura 10% da cor com branco: só um sopro de cor
-  const k = 0.1;
+  // mistura k da cor com branco (10% = só um sopro de cor)
   const ch = (v: number) => Math.round(255 + (v - 255) * k);
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
   ctx.fillStyle = `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
   ctx.fillRect(px.x, px.y, px.w, px.h);
   ctx.restore();
+}
+
+/** Sombras fixas do piso: a que as paredes jogam na sala e a de contato dos móveis que ocupam o chão. */
+function paintDepth(ctx: CanvasRenderingContext2D, layout: AreaLayout, px: { x: number; y: number; w: number; h: number }): void {
+  const top = px.y + 2 * TILE;
+  for (let i = 0; i < 7; i++) {
+    ctx.fillStyle = `rgba(34,28,58,${0.2 * (1 - i / 7)})`;
+    ctx.fillRect(px.x, top + i, px.w, 1);
+    if (i < 5) ctx.fillRect(px.x + TILE / 2 + i, top, 1, px.h - 2 * TILE);
+  }
+  ctx.fillStyle = 'rgba(34,28,58,0.2)';
+  for (const f of layout.furniture) {
+    const def = FURNITURE[f.kind];
+    if (def.mount !== 'floor') continue;
+    const x = Math.round(f.tx * TILE + (f.dx ?? 0));
+    const y = Math.round((f.ty + def.footprint.h) * TILE + (f.dy ?? 0));
+    const w = def.footprint.w * TILE;
+    ctx.fillRect(x + 1, y - 3, w + 1, 4);
+    ctx.fillRect(x + 3, y + 1, w - 2, 1);
+  }
 }
 
 export function buildAreaVis(art: ArtModule, layout: AreaLayout, room: RoomState | undefined, assets: WorldAssets | null, theme: SeasonalTheme = 'none'): AreaVis {
@@ -224,7 +243,7 @@ export function buildAreaVis(art: ArtModule, layout: AreaLayout, room: RoomState
       fctx.fillRect(f.x, f.y, f.w, f.h);
     }
   }
-  if (layout.floorTint) tintFloor(fctx, px, layout.floorTint);
+  if (layout.floorTint) tintFloor(fctx, px, layout.floorTint, layout.floorTintK);
   for (const rug of layout.rugs) {
     const color = seasonalRugColor(theme, rug.color);
     try {
@@ -235,6 +254,8 @@ export function buildAreaVis(art: ArtModule, layout: AreaLayout, room: RoomState
     }
     decorateSeasonalRug(fctx, theme, rug);
   }
+
+  if (layout.kind === 'room') paintDepth(fctx, layout, px);
 
   // ---- paredes + itens de parede fixos
   const [walls, wctx] = makeCanvas(px.w, px.h + WALL_MARGIN);
