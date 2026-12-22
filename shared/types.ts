@@ -938,6 +938,17 @@ export interface RunView {
   gone?: true;
 }
 
+/** O trabalho de um agente do Paperclip no cartão dele: tarefas abertas e a última concluída. */
+export interface WorkView {
+  linked: boolean;
+  /** As primeiras abertas: em andamento, travadas, em revisão e a fazer, nesta ordem. */
+  open: { code?: string; title: string; status: 'in_progress' | 'blocked' | 'in_review' | 'todo' }[];
+  /** Quantas abertas foram lidas; `more` = há outras além delas. */
+  total: number;
+  more?: true;
+  last?: { code?: string; title: string; at?: number };
+}
+
 /** `mine` = pendências; `recent` = tarefas concluídas mais recentes. */
 export type InboxView = 'mine' | 'recent' | 'team';
 

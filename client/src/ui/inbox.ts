@@ -11,7 +11,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setText } from './dom';
 import { formatDateTime } from './format';
 import { ICONS } from './icons';
-import { agentsOf, answerOf, commentHint, following, issueCode, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
+import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
 import { renderMarkdown } from './markdown';
 
 const POLL_MS = 60_000;
@@ -76,6 +76,8 @@ export class Inbox implements UiComponent {
   private loads = 0;
   /** Itens já vistos (Pendências): só o que entra depois da primeira leitura avisa. */
   private seen: Set<string> | null = null;
+  /** Pendências por agente do escritório (a mão levantada); trocado a cada leitura, nunca mudado. */
+  calls: ReadonlyMap<string, number> = new Map();
   /** Pendência nova (ui/index.ts toca o sino e mostra o aviso). */
   onNew?: (item: InboxItem) => void;
   /** Leitura de Pendências terminada (ui/index.ts: o título da aba acompanha mesmo com a aba oculta). */
@@ -112,6 +114,7 @@ export class Inbox implements UiComponent {
     if (!on && (this.list || this.detail || this.isOpen)) {
       this.opening++;
       this.list = null;
+      this.calls = new Map();
       this.detail = null;
       this.loading = false;
       this.hide();
@@ -158,6 +161,22 @@ export class Inbox implements UiComponent {
     this.el.style.right = `${Math.min(right, Math.max(8, innerWidth - this.el.offsetWidth - 8))}px`;
   }
 
+  /** O que espera pela pessoa com este agente: a única abre direto; várias, a fila só dele. */
+  showFor(agentId: string): void {
+    const items = (this.list?.items ?? []).filter((i) => i.agentId === agentId && i.kind !== 'sent');
+    if (!items.length) return;
+    // Texto por enviar na conversa aberta: ela aparece como estava, para a pessoa decidir.
+    if (this.detail && this.dirty) return this.isOpen ? undefined : this.toggle();
+    this.opening++;
+    this.loading = false;
+    this.detail = null;
+    this.notice = '';
+    this.agent = items.length > 1 ? (items[0].agent ?? null) : null;
+    if (!this.isOpen) this.toggle();
+    else this.draw();
+    if (items.length === 1) void this.open(items[0].ref);
+  }
+
   toggle(): void {
     if (this.isOpen) return this.hide();
     this.el.showPopover();
@@ -202,6 +221,7 @@ export class Inbox implements UiComponent {
       // Perdeu o acesso: a conversa aberta sai da tela.
       if (e instanceof Refused && (e.status === 401 || e.status === 403)) {
         this.list = null;
+        this.calls = new Map();
         if (this.detail) this.back(this.error);
       }
     }
@@ -210,6 +230,8 @@ export class Inbox implements UiComponent {
       return;
     }
     const n = this.list?.items.length ?? 0;
+    this.calls = callsOf(this.list?.items ?? []);
+    this.ctx.invalidate();
     if (this.list?.linked) {
       // Até 5 avisos por leitura: uma leva grande vira barulho. O conjunto só cresce: uma leitura que falhou em parte
       // (o servidor engole a falha das tarefas) não faz o item voltar como novo.
@@ -289,12 +311,16 @@ export class Inbox implements UiComponent {
     return box;
   }
 
+  /** Há texto, resposta ou anexo por enviar na conversa aberta. */
+  private get dirty(): boolean {
+    return this.picked.length > 0 || [...this.typed().values()].some((v) => (typeof v === 'string' ? v.trim() : v));
+  }
+
   /** Sai da conversa aberta; com texto, resposta ou anexo por enviar, só no segundo clique. */
   private leave(button: HTMLElement, go: () => void): void {
-    const dirty = this.picked.length > 0 || [...this.typed().values()].some((v) => (typeof v === 'string' ? v.trim() : v));
     // Vale para o que está escrito agora: escrever mais pede a confirmação de novo.
     const what = JSON.stringify([[...this.typed()], this.picked.length]);
-    if (!dirty || button.dataset.armed === what) return go();
+    if (!this.dirty || button.dataset.armed === what) return go();
     button.dataset.armed = what;
     button.textContent = tr('Descartar o que escreveu e ir');
     this.ctx.announce(tr('Há algo escrito e não enviado; aperte de novo para descartar.'));

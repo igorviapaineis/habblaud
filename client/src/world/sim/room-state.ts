@@ -40,6 +40,8 @@ export class RoomState {
   restAt = -1e9;
   /** Contas presentes (para as bolinhas da placa), atualizadas pelo mundo. */
   accounts: string[] = [];
+  /** Pendências de quem olha com os agentes da sala (placa), atualizadas pelo mundo. */
+  calls = 0;
   /** Itens do quadro kanban. */
   board: { status: 'pending' | 'in_progress' | 'completed' }[] = [];
   /** Incrementa quando algo do cache estático muda (nome, tema). */

@@ -92,4 +92,7 @@ export interface UiContext {
   isRunOpen?(agentId: string): boolean;
   /** Modo equipe: a próxima rotina do agente, da Agenda (ui/agenda.ts). */
   nextRoutine?(agentId: string): AgendaItem | undefined;
+  /** Modo equipe: quantas pendências da própria pessoa estão com o agente, e abrir a fila nele (ui/inbox.ts). */
+  calls?(agentId: string): number;
+  openCalls?(agentId: string): void;
 }

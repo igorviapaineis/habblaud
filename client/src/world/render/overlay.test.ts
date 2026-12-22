@@ -1,7 +1,7 @@
 // Regras puras da camada de texto do mundo (balões e enquadramento).
 import { describe, expect, it } from 'vitest';
 import { overviewFrame } from '../camera';
-import { rationBubbles, waitBubbleText } from './overlay';
+import { callsText, rationBubbles, waitBubbleText } from './overlay';
 
 describe('balões', () => {
   it('espera: só o motivo, sem o prefixo redundante', () => {
@@ -9,6 +9,11 @@ describe('balões', () => {
     expect(waitBubbleText('Precisa de você: escolher uma opção')).toBe('Escolher uma opção');
     expect(waitBubbleText(undefined)).toBe('Responder no terminal');
     expect(waitBubbleText('   ')).toBe('Responder no terminal');
+  });
+
+  it('mão levantada: quantas pendências estão com quem olha', () => {
+    expect(callsText(1)).toBe('1 pendência com você');
+    expect(callsText(3)).toBe('3 pendências com você');
   });
 
   it('visão geral: no máximo 1 balão com texto por área e 4 na tela (mais recentes primeiro)', () => {

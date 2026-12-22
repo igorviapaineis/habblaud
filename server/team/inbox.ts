@@ -7,12 +7,13 @@ import { maskSecrets } from '../../shared/activity';
 import { tr } from '../../shared/i18n';
 import { MESSAGE_MAX } from '../../shared/messages';
 import { mergeRunEvents, readRunLog } from '../../shared/runlog';
-import type { AgendaItem, AgendaList, InboxDetail, InboxItem, InboxList, InboxQuestion, InboxView, RunView } from '../../shared/types';
+import type { AgendaItem, AgendaList, InboxDetail, InboxItem, InboxList, InboxQuestion, InboxView, RunView, WorkView } from '../../shared/types';
 import type { PaperclipCall, PaperclipFiles } from '../sources/paperclip/actions';
 import { allows, type AccountSet, type Role } from './acl';
 import { forged, hash, opaque, readJson, stableUuid, text, type ActionReply } from './actions';
 import type { Audit } from './audit';
 import { byQueue, issueLinks, reasonText, returnAgent, ReviewAgents } from './queue';
+import { WORK_ORDER, WORK_READ, workView } from './work';
 import { ATTACHMENT_ID, cleanName, linkedFiles, opensInBrowser, uploadsFrom, type Upload } from './inbox-files';
 
 const CACHE_MS = 15_000;
@@ -40,7 +41,7 @@ export interface InboxSource {
   companies(): { companyId: string; account: string }[];
   agentName(agentId: string): string | undefined;
   /** O agente do Paperclip por trás do agente do escritório (`paperclip:<id>`). */
-  target(officeId: string): { companyId: string; agentId: string; account: string } | undefined;
+  target(officeId: string): { companyId: string; agentId: string; account: string; name: string } | undefined;
 }
 
 export interface InboxDeps {
@@ -67,12 +68,12 @@ export interface InboxDeps {
 
 export type InboxVerb = 'approve' | 'changes' | 'comment' | 'answer';
 
-/** Agenda (`/api/team/agenda[/:ref/run]`) e execução de um agente (`/api/team/run/:officeId`). */
-export function teamRoute(path: string): { agenda?: true; ref?: string; run?: string } | undefined {
+/** Agenda (`/api/team/agenda[/:ref/run]`), execução (`/api/team/run/:officeId`) e tarefas (`/api/team/work/:officeId`) de um agente. */
+export function teamRoute(path: string): { agenda?: true; ref?: string; run?: string; work?: string } | undefined {
   const a = /^\/api\/team\/agenda(?:\/([0-9a-f]{16})\/run)?$/.exec(path);
   if (a) return { agenda: true, ...(a[1] ? { ref: a[1] } : {}) };
-  const r = /^\/api\/team\/run\/(paperclip:[0-9a-zA-Z-]{1,64})$/.exec(path);
-  return r ? { run: r[1] } : undefined;
+  const r = /^\/api\/team\/(run|work)\/(paperclip:[0-9a-zA-Z-]{1,64})$/.exec(path);
+  return r ? (r[1] === 'run' ? { run: r[2] } : { work: r[2] }) : undefined;
 }
 
 export function inboxRoute(path: string): { ref?: string; verb?: InboxVerb; file?: string } | undefined {
@@ -961,6 +962,26 @@ export class TeamInbox {
       }
     } catch (e) {
       return done(e instanceof Upstream ? refused(e.status) : unreachable());
+    }
+  }
+
+  /** As tarefas abertas de um agente e a última concluída, com a chave da pessoa e só de agente que ela vê. */
+  async work(email: string, officeId: string): Promise<ActionReply> {
+    if (this.limited(`r|${email}`, READS_PER_MIN)) return fail(429, tr('muitas ações em pouco tempo; espere um minuto'));
+    const target = this.deps.source.target(officeId);
+    const visible = () => !!target?.agentId && this.allowedNow(email, target.account) && this.sees(email, target.name);
+    if (!target || !visible()) return fail(404, tr('agente não encontrado'));
+    try {
+      const mine = await this.mine(email);
+      if (!mine) return { status: 200, body: { linked: false, open: [], total: 0 } satisfies WorkView };
+      if (!mine.companies.has(target.companyId)) return fail(404, tr('agente não encontrado'));
+      const base = `/companies/${enc(target.companyId)}/issues?assigneeAgentId=${enc(target.agentId)}&sortField=updated&sortDir=desc`;
+      const [open, done] = await Promise.all([this.get(mine.call, `${base}&status=${WORK_ORDER.join(',')}&limit=${WORK_READ}`), this.get(mine.call, `${base}&status=done&limit=1`)]);
+      // A permissão pode ter mudado durante as leituras.
+      if (!visible()) return fail(404, tr('agente não encontrado'));
+      return { status: 200, body: workView(recs(open), recs(done)) };
+    } catch (e) {
+      return e instanceof Upstream ? refused(e.status) : unreachable();
     }
   }
 

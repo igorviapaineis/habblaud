@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxItem } from '../../../shared/types';
-import { agentsOf, answerOf, commentHint, following, issueCode, kindLabel, ofAgent } from './inbox-model';
+import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, kindLabel, ofAgent } from './inbox-model';
 
 const item = (ref: string, agent?: string, kind: InboxItem['kind'] = 'review'): InboxItem => ({ ref, kind, title: ref, account: 'c1', ...(agent ? { agent } : {}) });
 
@@ -24,6 +24,11 @@ describe('pendências na página', () => {
     expect(ofAgent(items, 'Zé').map((i) => i.ref)).toEqual(['1', '4']);
     expect(ofAgent(items, '').map((i) => i.ref)).toEqual(['2', '5']);
     expect(ofAgent(items, null)).toHaveLength(5);
+  });
+
+  it('conta quem espera pela pessoa por agente do escritório, sem o que ela pediu a outras', () => {
+    const at = (ref: string, agentId?: string, kind: InboxItem['kind'] = 'review') => ({ ...item(ref, 'Ada', kind), ...(agentId ? { agentId } : {}) });
+    expect([...callsOf([at('1', 'paperclip:a1'), at('2', 'paperclip:a1', 'question'), at('3'), at('4', 'paperclip:a2', 'sent')])]).toEqual([['paperclip:a1', 2]]);
   });
 
   it('a próxima segue a fila do filtro, sem o que a pessoa pediu a outras; na última não há próxima', () => {

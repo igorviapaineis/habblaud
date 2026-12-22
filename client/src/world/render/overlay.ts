@@ -53,6 +53,11 @@ export const TINY_ZOOM = 0.6;
 const OVERVIEW_PER_ROOM = 1;
 const OVERVIEW_TOTAL = 4;
 
+/** Pendências de quem olha (mão levantada, placa e etiqueta): amarelo mais calmo que o do alerta. */
+const CALL_BG = '#ffe08a';
+const CALL_BORDER = '#c58f10';
+const CALL_FG = '#3b2a00';
+
 const CORE_NAMES: Record<string, string> = {
   'core:recepcao': tr('Recepção'),
   'core:banheiros': tr('Banheiros'),
@@ -60,8 +65,11 @@ const CORE_NAMES: Record<string, string> = {
   'core:lounge': tr('Lounge'),
 };
 
-/** 'shell' = espera de shell: balão escuro de terminal com texto verde. 'say' = fala das rodas (papo, torcida, apostas). */
-type Tone = 'info' | 'alert' | 'deliver' | 'shell' | 'say';
+/**
+ * 'shell' = espera de shell: balão escuro de terminal com texto verde. 'say' = fala das rodas (papo, torcida, apostas).
+ * 'call' = mão levantada por pendência de quem olha: a cor do alerta, sem pulsar.
+ */
+type Tone = 'info' | 'alert' | 'call' | 'deliver' | 'shell' | 'say';
 /** Largura máxima da fala das rodas (menor que a do balão de atividade). */
 export const SAY_MAX_W = 170;
 const SAY_H = 17;
@@ -183,6 +191,11 @@ export function headIconLift(ch: Pick<Character, 'mode' | 'icon'>): number {
 export function waitBubbleText(waitingFor: string | undefined): string {
   const why = (waitingFor ?? '').trim().replace(/^precisa de você:?\s*/i, '');
   return why ? why.charAt(0).toUpperCase() + why.slice(1) : tr('Responder no terminal');
+}
+
+/** Quantas pendências de quem olha estão com o agente. */
+export function callsText(n: number): string {
+  return n === 1 ? tr('1 pendência com você') : tr('{0} pendências com você', [n]);
 }
 
 /**
@@ -459,6 +472,7 @@ export class Overlay {
         if (ax + w > 0 && ax < vw && ay + h > 0 && ay < vh) {
           this.drawSignText(text, ax, ay, w, h, this.renderer.signIsDark(vis), room?.accounts ?? []);
           this.place(ax, ay, w, h);
+          if (room?.calls) this.drawCalls(room.calls, ax + w, ay, true);
         }
       }
       if (room ? readable : zoom >= 1.4) continue;
@@ -539,6 +553,33 @@ export class Overlay {
     }
   }
 
+  private callsWidth(n: number): number {
+    return Math.max(14, Math.round(this.measure(LABEL_FONT, String(n)) + 8));
+  }
+
+  /** Selo amarelo com as pendências de quem olha; `corner`: por cima do canto da placa. */
+  private drawCalls(n: number, x: number, y: number, corner = false): void {
+    const { ctx } = this;
+    const text = String(n);
+    const w = this.callsWidth(n);
+    const h = 14;
+    const bx = corner ? Math.round(x - w / 2) : Math.round(x);
+    const by = corner ? Math.round(y - h / 2) : Math.round(y);
+    ctx.fillStyle = CALL_BG;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, w, h, 5);
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = CALL_BORDER;
+    ctx.stroke();
+    ctx.font = LABEL_FONT;
+    ctx.fillStyle = CALL_FG;
+    ctx.textAlign = 'center';
+    ctx.fillText(text, bx + w / 2, by + h / 2 + 0.5);
+    ctx.textAlign = 'left';
+    if (corner) this.place(bx, by, w, h);
+  }
+
   private drawRoomPill(room: RoomState, cx: number, cy: number, maxW: number, now: number): void {
     const { ctx } = this;
     const name = room.info.name;
@@ -546,11 +587,13 @@ export class Overlay {
     let dots = room.accounts.filter((a) => this.sim.accounts.has(a));
     let countText = count > 0 ? String(count) : '';
     let cw = countText ? this.measure(LABEL_FONT, countText) + 14 : 0;
+    // as pendências de quem olha ficam mesmo sem espaço para a contagem e as bolinhas
+    const pw = room.calls ? this.callsWidth(room.calls) + 4 : 0;
     // nome cortado para caber na largura da coluna; com pouco espaço, o nome vale mais que a
     // contagem e as bolinhas; sem espaço nem para 3 letras, pílula compacta (só contagem)
-    let text = this.fit(ROOM_FONT, name, Math.min(180, maxW - (18 + dots.length * 10 + cw)));
+    let text = this.fit(ROOM_FONT, name, Math.min(180, maxW - (18 + dots.length * 10 + cw + pw)));
     if (text.length < Math.min(7, name.length)) {
-      const alone = this.fit(ROOM_FONT, name, maxW - 18);
+      const alone = this.fit(ROOM_FONT, name, maxW - 18 - pw);
       if (alone.length >= 4) {
         text = alone;
         dots = [];
@@ -558,11 +601,11 @@ export class Overlay {
         cw = 0;
       }
     }
-    const extras = 18 + dots.length * 10 + cw;
+    const extras = 18 + dots.length * 10 + cw + pw;
     // Só vira pílula compacta quando o nome precisou ser cortado (nomes curtos como "app" cabem inteiros).
     const compact = text !== name && text.length < 4;
     const tw = compact ? 0 : this.measure(ROOM_FONT, text);
-    const w = Math.round(compact ? Math.max(12, 10 + cw + dots.length * 10) : tw + extras);
+    const w = Math.round(compact ? Math.max(12, 10 + cw + pw + dots.length * 10) : tw + extras);
     const h = 22;
     const x = Math.round(cx - w / 2);
     const y = Math.round(cy - h - 4);
@@ -596,7 +639,9 @@ export class Overlay {
       ctx.font = LABEL_FONT;
       ctx.fillStyle = '#dfe5f2';
       ctx.fillText(countText, dx + 7, y + h / 2 + 0.5);
+      dx += cw;
     }
+    if (pw) this.drawCalls(room.calls, dx + 2, y + 4);
     ctx.restore();
     this.place(x, y, w, h);
   }
@@ -662,7 +707,7 @@ export class Overlay {
 
   private bubbleFor(ch: Character, head: HeadInfo, now: number, opts: WorldOptions, selected: boolean, hovered: boolean): Bubble | null {
     if (opts.bubbles === 'none') return null;
-    if (ch.mode === 'wait') return this.takeBubble(ch, head, '✋', this.sim.visit ? tr('Esperando o dono') : waitBubbleText(ch.info.waitingFor), 'alert', 100, 1, now);
+    if (ch.urgent) return this.takeBubble(ch, head, '✋', this.sim.visit ? tr('Esperando o dono') : waitBubbleText(ch.info.waitingFor), 'alert', 100, 1, now);
     if (ch.bubbleText && now < ch.bubbleUntil) {
       const a = Math.min(1, (now - ch.bubbleAt) / 150, (ch.bubbleUntil - now) / 400);
       return this.takeBubble(ch, head, ch.bubbleIcon, ch.bubbleText, 'deliver', 90, a, ch.bubbleAt);
@@ -677,8 +722,12 @@ export class Overlay {
       const sb = this.shellBubble(ch, head, now, opts, selected, hovered);
       if (sb) return sb;
     }
-    if (!act || ch.leaving) return null;
     const age = now - ch.activityChangedAt;
+    // Mão levantada para quem olha: só o número, e a frase com o mouse ou a seleção; o que acabou de acontecer (a
+    // entrega) aparece antes.
+    if (ch.mode === 'wait' && !ch.leaving && !(act && ch.activityChangedAt > 0 && age < RECENT_MS))
+      return this.takeBubble(ch, head, '✋', selected || hovered ? callsText(ch.calls) : String(ch.calls), 'call', selected ? 80 : hovered ? 75 : 70, 1, 0);
+    if (!act || ch.leaving) return null;
     if (selected) return this.takeBubble(ch, head, act.icon, act.text, 'info', 80, 1, ch.activityChangedAt);
     if (hovered) return this.takeBubble(ch, head, act.icon, act.text, 'info', 75, 1, ch.activityChangedAt);
     if (opts.bubbles === 'all' && ch.mode === 'work') return this.takeBubble(ch, head, act.icon, act.text, 'info', age < RECENT_MS ? 50 : 30, 1, ch.activityChangedAt);
@@ -778,9 +827,9 @@ export class Overlay {
     const { x, y, w, h } = b;
     const headX = this.sx(b.head.x);
     const tone = b.tone;
-    const bg = tone === 'alert' ? '#ffcf4a' : tone === 'deliver' ? '#e2f0ff' : tone === 'shell' ? '#1d2433' : tone === 'say' ? '#ffffff' : '#fffdf8';
-    const border = tone === 'alert' ? '#c58f10' : tone === 'deliver' ? '#7aa7d9' : tone === 'shell' ? '#4b5d7e' : tone === 'say' ? 'rgba(40,48,66,0.38)' : 'rgba(40,48,66,0.22)';
-    const fg = tone === 'alert' ? '#3b2a00' : tone === 'deliver' ? '#17324f' : tone === 'shell' ? '#b9f6b4' : tone === 'say' ? '#1d2330' : '#232a36';
+    const bg = tone === 'alert' ? '#ffcf4a' : tone === 'call' ? CALL_BG : tone === 'deliver' ? '#e2f0ff' : tone === 'shell' ? '#1d2433' : tone === 'say' ? '#ffffff' : '#fffdf8';
+    const border = tone === 'alert' ? '#c58f10' : tone === 'call' ? CALL_BORDER : tone === 'deliver' ? '#7aa7d9' : tone === 'shell' ? '#4b5d7e' : tone === 'say' ? 'rgba(40,48,66,0.38)' : 'rgba(40,48,66,0.22)';
+    const fg = tone === 'alert' ? '#3b2a00' : tone === 'call' ? CALL_FG : tone === 'deliver' ? '#17324f' : tone === 'shell' ? '#b9f6b4' : tone === 'say' ? '#1d2330' : '#232a36';
     const pulse = tone === 'alert' ? 1 + Math.sin(now / 160) * 0.035 : 1;
     ctx.save();
     ctx.globalAlpha = b.alpha;
@@ -920,7 +969,7 @@ export class Overlay {
     return !l.compact && this.roles && l.ch.id.startsWith('paperclip:') && l.ch.info.role ? this.fit(ROLE_FONT, l.ch.info.role, ROLE_MAX_W) : '';
   }
 
-  private labelWidth(l: Label): { nameW: number; chipW: number; badgeW: number; codexW: number } {
+  private labelWidth(l: Label): { nameW: number; chipW: number; badgeW: number; codexW: number; callW: number } {
     const ch = l.ch;
     const acc = this.sim.accounts.get(ch.info.account);
     const nameW = this.measure(LABEL_FONT, ch.info.codexProfileName ?? ch.info.name);
@@ -929,14 +978,16 @@ export class Overlay {
     const badgeW = visitor ? this.measure(BADGE_FONT, visitorBadge()) + 7 : ch.info.kind === 'sub' && !l.compact ? this.measure(BADGE_FONT, 'SUB') + 7 : 0;
     const tool = l.compact ? undefined : toolBadge(ch.info.provider, acc?.name);
     const codexW = tool ? this.measure(BADGE_FONT, tool) + 7 : 0;
-    return { nameW, chipW, badgeW, codexW };
+    // trabalhando, a mão não levanta: as pendências de quem olha vão junto do nome
+    const callW = ch.calls && ch.mode !== 'wait' ? this.callsWidth(ch.calls) : 0;
+    return { nameW, chipW, badgeW, codexW, callW };
   }
 
   /** Posiciona a etiqueta: nos pés (ou acima da cabeça); se colidir, tenta o outro lado. */
   private placeLabel(l: Label): boolean {
-    const { nameW, chipW, badgeW, codexW } = this.labelWidth(l);
+    const { nameW, chipW, badgeW, codexW, callW } = this.labelWidth(l);
     const role = this.roleText(l);
-    const w = Math.round(Math.max(nameW + 10 + chipW + (badgeW ? badgeW + 3 : 0) + (codexW ? codexW + 3 : 0), role ? this.measure(ROLE_FONT, role) + 10 : 0));
+    const w = Math.round(Math.max(nameW + 10 + chipW + (badgeW ? badgeW + 3 : 0) + (codexW ? codexW + 3 : 0) + (callW ? callW + 3 : 0), role ? this.measure(ROLE_FONT, role) + 10 : 0));
     const h = LABEL_H + (role ? ROLE_H : 0);
     const x = Math.round(this.sx(l.head.x) - w / 2);
     const below = Math.round(this.sy(l.head.feetY) + 3);
@@ -961,7 +1012,7 @@ export class Overlay {
     const acc = this.sim.accounts.get(ch.info.account);
     const sub = ch.info.kind === 'sub';
     const codex = ch.info.provider === 'codex' || acc?.provider === 'codex';
-    const { nameW, chipW, badgeW, codexW } = this.labelWidth(l);
+    const { nameW, chipW, badgeW, codexW, callW } = this.labelWidth(l);
     const { x, y, w } = l;
     // A linha do nome; o cargo, quando há, vem embaixo.
     const h = LABEL_H;
@@ -1032,7 +1083,9 @@ export class Overlay {
       ctx.font = BADGE_FONT;
       ctx.fillStyle = '#e8ecf5';
       ctx.fillText(toolBadge(ch.info.provider, acc?.name) ?? '', cx + 3.5, y + h / 2 + 0.5);
+      cx += codexW + 3;
     }
+    if (callW) this.drawCalls(ch.calls, cx, y + 0.5);
   }
 }
 

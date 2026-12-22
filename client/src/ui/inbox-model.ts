@@ -43,6 +43,13 @@ export function ofAgent(items: readonly InboxItem[], agent: AgentFilter): InboxI
   return items.filter((i) => agent === null || (i.agent ?? '') === agent);
 }
 
+/** Quem espera por esta pessoa: as pendências de cada agente do escritório (o que ela pediu a outras não conta). */
+export function callsOf(items: readonly InboxItem[]): Map<string, number> {
+  const by = new Map<string, number>();
+  for (const i of items) if (i.agentId && i.kind !== 'sent') by.set(i.agentId, (by.get(i.agentId) ?? 0) + 1);
+  return by;
+}
+
 /** O que vem depois deste item na fila; o que a pessoa pediu a outras não espera por ela e fica fora. */
 export function following(queue: readonly InboxItem[], ref: string): InboxItem[] {
   const at = queue.findIndex((i) => i.ref === ref);

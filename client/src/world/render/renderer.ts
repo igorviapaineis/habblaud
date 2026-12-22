@@ -1067,7 +1067,7 @@ export class Renderer {
     if (ch.pose === 'walk' || ch.pose === 'run') this.motion = true;
     ctx.globalAlpha = ch.alpha;
     // anéis no chão (seleção, hover, alerta)
-    if (ch.mode === 'wait') this.drawAlertRing(x, y, now);
+    if (ch.urgent) this.drawAlertRing(x, y, now);
     if (sel.agent === ch.id) this.drawRing(x, y, '#7fe3ff', now, true);
     else if (sel.hover === ch.id) this.drawRing(x, y, '#ffffff', now, false);
     if (!ch.seated) {
@@ -1120,7 +1120,7 @@ export class Renderer {
     head.visible = true;
     head.depth = ch.depth();
     // ícone sobre a cabeça (desenhado depois da luz)
-    let name: IconName | null = ch.mode === 'wait' ? 'alert' : ch.icon;
+    let name: IconName | null = ch.urgent ? 'alert' : ch.icon;
     const shell = ch.mode === 'shell' && ch.shellSince > 0 && !ch.leaving;
     let badge = 0;
     if (shell && (!name || name === 'zzz')) {

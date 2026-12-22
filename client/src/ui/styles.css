@@ -12472,8 +12472,55 @@ html.is-replay #world {
 .ui-agent-view.is-paperclip .ui-btn--dismiss,
 .ui-agent-view.is-person .ui-term-cta,
 .ui-agent-view.is-person .ui-term-cta__why,
+.ui-agent-view.is-paperclip .ui-social__balance,
+.ui-agent-view.is-paperclip .ui-social__wallet,
+.ui-agent-view.is-paperclip .ui-social__extract,
 .is-team .ui-agent .ui-role--main {
   display: none;
+}
+
+/* "Tarefas abertas" no cartão do agente do Paperclip (ui/work.ts). */
+.ui-work__calls {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.ui-work__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-work__item {
+  display: grid;
+  gap: 2px;
+  padding-left: 9px;
+  border-left: 3px solid var(--ui-line-strong);
+}
+
+.ui-work__item.is-in_progress {
+  border-left-color: #5ee08a;
+}
+
+.ui-work__item.is-blocked {
+  border-left-color: #ff8a8a;
+}
+
+.ui-work__item.is-in_review {
+  border-left-color: #ffd34d;
+}
+
+.ui-work__title,
+.ui-work__last {
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+
+.ui-work__last {
+  margin: 10px 0 0;
+  color: var(--ui-muted);
 }
 
 /* O caminho da sala é virtual no modo equipe (/paperclip/<id da empresa>/...): não aparece. */

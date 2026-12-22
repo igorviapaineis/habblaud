@@ -16,6 +16,12 @@ do meio (0.**3**.0).
   suas tarefas e o que você pediu a outras pessoas, sempre da mais antiga para a mais nova. Cada revisão diz qual agente
   entregou, e dá para filtrar por agente. Depois de decidir uma, a seguinte abre sozinha; "Próxima" passa adiante sem
   enviar nada e pede confirmação se houver texto escrito.
+- **Mão levantada (modo equipe):** o agente parado que tem pendência com você levanta a mão, e a placa da sala mostra
+  quantas há ali. Clicar nele abre a pendência, ou a fila só dele quando há mais de uma. Quem está trabalhando continua
+  trabalhando, com o número junto do nome. Cada pessoa vê só as próprias.
+- **O que cada agente entregou e tem aberto (modo equipe):** quando uma execução termina com a tarefa concluída ou em
+  revisão, o balão e o histórico dizem "Entregou: <tarefa>" no lugar de "Concluiu em 2min". O cartão do agente mostra as
+  tarefas abertas e a última entrega no lugar de moedinhas, placar e extrato.
 - **Pendência legível sem sair do escritório (modo equipe):** tabelas, títulos, citações e código aparecem formatados;
   link para outra tarefa abre a pendência dela ou fica só o código; os motivos do Paperclip aparecem no idioma do
   escritório. "Abrir no Paperclip" só aparece para quem administra a conta.

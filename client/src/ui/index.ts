@@ -315,6 +315,11 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // Modo equipe: o título da aba conta as pendências; pendência nova toca o sino.
   notifier.count = () => (access().team ? (inbox.count ?? 0) : null);
   inbox.onLoad = () => notifier.render();
+  // Mão levantada: quem espera por esta pessoa. O clique no personagem abre a pendência depois do toque terminar (o
+  // navegador fecha as janelas abertas no mesmo clique).
+  ctx.calls = (id) => inbox.calls.get(id) ?? 0;
+  ctx.openCalls = (id) => inbox.showFor(id);
+  world.onPick?.((id) => void setTimeout(() => inbox.showFor(id)));
   inbox.onNew = (item) => {
     const n: Notice = { id: `inbox:${item.ref}`, level: 'alert', text: tr('Nova pendência: {0}', [item.title]), at: Date.now() };
     notifier.onNotice(n);
@@ -396,6 +401,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
     }
     dismissed = expandDismissed(active, agents);
     world.setDismissed?.([...dismissed]);
+    world.setCalls?.(inbox.calls);
   }
 
   function renderAll(): void {

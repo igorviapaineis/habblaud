@@ -60,7 +60,7 @@ function setup() {
     source: {
       companies: () => [{ companyId: 'co', account: 'c1' }, { companyId: 'outra', account: 'c1' }],
       agentName: (id) => (id === 'a1' ? 'Ada' : undefined),
-      target: (office) => (office === 'paperclip:a1' ? { companyId: 'co', agentId: 'a1', account: 'c1' } : office === 'paperclip:a2' ? { companyId: 'co', agentId: 'a2', account: 'c2' } : undefined),
+      target: (office) => (office === 'paperclip:a1' ? { companyId: 'co', agentId: 'a1', account: 'c1', name: 'Ada' } : office === 'paperclip:a2' ? { companyId: 'co', agentId: 'a2', account: 'c2', name: 'Bob' } : undefined),
     },
     paperclip: (file) => {
       const key = file.split('/').pop()!;
@@ -72,6 +72,7 @@ function setup() {
         return { status: state.reply, data: {} };
       }
       if (path === '/cli-auth/me') return ok({ user: { id: `u-${key}` }, companyIds: ['co'] });
+      if (path.includes('/issues?assigneeAgentId=a1&')) return ok(path.includes('&status=done') ? [{ identifier: 'T-8', title: 'Relatório', status: 'done', completedAt: '2026-01-02T00:00:00.000Z' }] : [{ identifier: 'T-1', title: 'Proposta', status: 'in_review' }]);
       if (path.includes('/issues?status=done')) return ok(state.done);
       if (path.includes('/issues?assigneeUserId=')) return path.includes(`assigneeUserId=u-${key}&`) ? ok(state.tasks) : ok([]);
       if (path.includes('/issues?touchedByUserId=')) return path.includes(`touchedByUserId=u-${key}&`) ? ok(state.sent) : ok([]);
@@ -201,6 +202,22 @@ describe('agenda e execução', () => {
     expect((await t.inbox.runLog('sem@example.com', 'paperclip:a1', null, 0)).body).toMatchObject({ linked: false });
   });
 
+  it('o trabalho do agente vai só a quem o vê, com a chave da pessoa', async () => {
+    const t = setup();
+    expect((await t.inbox.work('ana@example.com', 'paperclip:a1')).body).toEqual({
+      linked: true,
+      open: [{ code: 'T-1', title: 'Proposta', status: 'in_review' }],
+      total: 1,
+      last: { code: 'T-8', title: 'Relatório', at: Date.parse('2026-01-02T00:00:00.000Z') },
+    });
+    // Fora da lista "agents", conta não liberada, sem acesso e agente que não existe: a mesma recusa.
+    for (const [email, id] of [['rui@example.com', 'paperclip:a1'], ['ana@example.com', 'paperclip:a2'], ['fora@example.com', 'paperclip:a1'], ['ana@example.com', 'paperclip:zz']]) {
+      expect((await t.inbox.work(email, id)).status).toBe(404);
+    }
+    expect((await t.inbox.work('sem@example.com', 'paperclip:a1')).body).toEqual({ linked: false, open: [], total: 0 });
+    expect(t.writes).toEqual([]);
+  });
+
   it('registro apagado no Paperclip devolve o estado da execução, sem a mensagem das pendências', async () => {
     const t = setup();
     t.state.log = 'x';
@@ -267,6 +284,8 @@ describe('agenda e execução', () => {
     expect(teamRoute('/api/team/agenda')).toEqual({ agenda: true });
     expect(teamRoute('/api/team/agenda/0123456789abcdef/run')).toEqual({ agenda: true, ref: '0123456789abcdef' });
     expect(teamRoute('/api/team/run/paperclip:abc-1')).toEqual({ run: 'paperclip:abc-1' });
+    expect(teamRoute('/api/team/work/paperclip:abc-1')).toEqual({ work: 'paperclip:abc-1' });
+    expect(teamRoute('/api/team/work/person:abc-1')).toBeUndefined();
     for (const bad of ['/api/team/agenda/x/run', '/api/team/run/claude:abc', '/api/team/run/paperclip:../x']) expect(teamRoute(bad)).toBeUndefined();
   });
 });

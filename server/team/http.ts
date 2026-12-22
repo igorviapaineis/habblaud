@@ -255,13 +255,15 @@ export class TeamHttp {
     if (team) {
       // Como as pendências: só da própria pessoa, com a chave dela.
       const t = this.deps.inbox!;
-      const reply = team.run
-        ? await t.runLog(email, team.run, url.searchParams.get('run'), Number(url.searchParams.get('offset') ?? 0))
-        : team.ref
-          ? req.method === 'POST'
-            ? await t.runRoutine(req, team.ref, email)
-            : { status: 405, body: { error: tr('método não permitido') } }
-          : await t.agenda(email);
+      const reply = team.work
+        ? await t.work(email, team.work)
+        : team.run
+          ? await t.runLog(email, team.run, url.searchParams.get('run'), Number(url.searchParams.get('offset') ?? 0))
+          : team.ref
+            ? req.method === 'POST'
+              ? await t.runRoutine(req, team.ref, email)
+              : { status: 405, body: { error: tr('método não permitido') } }
+            : await t.agenda(email);
       return send(res, reply.status, reply.body);
     }
 

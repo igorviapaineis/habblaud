@@ -32,6 +32,8 @@ export class Character {
 
   // comportamento
   mode: Mode = 'idle';
+  /** Pendências de quem olha com este agente (WorldApi.setCalls). */
+  calls = 0;
   queue: Step[] = [];
   step: Step | null = null;
   stepT = 0;
@@ -128,6 +130,11 @@ export class Character {
     const r = mulberry32((info.seed ^ 0x51ed27a3) >>> 0);
     this.speedK = 0.92 + r() * 0.16;
     this.lane = Math.round((r() * 2 - 1) * 3.5);
+  }
+
+  /** Espera de verdade (status do agente), que pede alarme; a de `calls` é só a mão levantada. */
+  get urgent(): boolean {
+    return this.mode === 'wait' && this.info.status === 'waiting';
   }
 
   /** Aproxima o deslocamento visual da faixa (andando) ou do centro (parado). */

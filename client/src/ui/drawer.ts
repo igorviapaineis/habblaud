@@ -55,6 +55,7 @@ import { favorites } from './favorites';
 import { createFavStar, favoriteSessionOf, updateFavStar } from './favstar';
 import { createAgentRow, updateAgentRow } from './rows';
 import { SocialSection } from './social';
+import { WorkSection } from './work';
 import { TERMINAL_UNAVAILABLE_HINT, type TerminalControl } from './terminal';
 import { Movable } from './movable';
 import type { PtyControl } from './pty';
@@ -265,6 +266,8 @@ class AgentView {
   private timelineShown = TIMELINE_STEP;
   private stats: KvList<StatKey>;
   private social: SocialSection;
+  /** Modo equipe: tarefas abertas e última entrega do agente do Paperclip. */
+  private work: WorkSection;
   readonly character: CharacterEditor;
   private sessionValue: HTMLElement;
   private linesPlus: HTMLElement;
@@ -379,6 +382,7 @@ class AgentView {
     // No celular a caixa fica presa no rodapé da gaveta enquanto a conversa rola (styles.css, .ui-sec--msg).
     this.msgSec.el.classList.add('ui-sec--msg');
     this.social = new SocialSection(ctx);
+    this.work = new WorkSection(ctx);
     this.perm = new PermissionCard(ctx);
     this.controls = new TeamControls();
     this.workSec = section(tr('Nova tarefa'), this.controls.el);
@@ -452,6 +456,7 @@ class AgentView {
       this.shellsSec.el,
       nowSec.el,
       this.msgSec.el,
+      this.work.el,
       this.workSec.el,
       this.social.el,
       this.tasksSec.el,
@@ -679,6 +684,7 @@ class AgentView {
     setHidden(this.workSec.el, !this.controls.render(live ? a : undefined));
     if (a) setText(this.workSec.title, tr('Nova tarefa para {0}', [a.name]));
 
+    this.work.render(a, !!live);
     // Vida social (personalidade, carteira, rodas): só de quem está no escritório.
     if (live) this.social.render(a.id, now);
     else setHidden(this.social.el, true);
