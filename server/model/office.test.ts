@@ -30,8 +30,9 @@ function makeOffice() {
 const inPool = (name: string) => NAME_POOL.some((p) => nameKey(p.name) === nameKey(name));
 
 describe('sala de quem lançou (launchedBy)', () => {
-  function launchOffice() {
+  function launchOffice(launcherRooms?: boolean) {
     const office = new Office({
+      ...(launcherRooms === undefined ? {} : { launcherRooms }),
       names: new NameStore(null),
       version: 't',
       startedAt: 1_000_000,
@@ -65,6 +66,15 @@ describe('sala de quem lançou (launchedBy)', () => {
     expect(rooms()).toEqual(['/p/a']);
     office.joinLauncher('acc:2', 'nao-esta-aqui');
     expect(office.get('acc:2')!.roomId).toBe('/p/a');
+  });
+
+  it('launcherRooms: false (modo equipe): cada um fica na sala da própria pasta', () => {
+    const { office, add, rooms } = launchOffice(false);
+    add(1, '/p/a');
+    add(2, '/tmp/copia', 's1');
+    office.joinLauncher('acc:2', 's1');
+    expect(office.get('acc:2')!.roomId).toBe('/tmp/copia');
+    expect(rooms()).toEqual(['/p/a', '/tmp/copia']);
   });
 });
 

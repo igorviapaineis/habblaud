@@ -62,6 +62,8 @@ export interface OfficeDeps {
   roomAlias?: (path: string) => string | undefined;
   /** Nomeia a sala com o título da sessão do agente principal quando não há apelido (HABBLAUD_ROOM_TITLES). */
   roomTitles?: boolean;
+  /** false = quem foi lançado por outra sessão fica na sala da própria pasta (modo equipe: as contas não se misturam). */
+  launcherRooms?: boolean;
   /** Nome e cargo reais pela pasta do agente principal (modo equipe); undefined = o sorteio de sempre. */
   identity?: (cwd: string) => AgentIdentity | undefined;
   version: string;
@@ -428,7 +430,7 @@ export class Office {
 
   /** Sala da sessão `sessionId` (um principal presente), se houver. */
   private launcherRoom(sessionId: string | undefined): string | undefined {
-    if (!sessionId) return undefined;
+    if (!sessionId || this.deps.launcherRooms === false) return undefined;
     for (const r of this.agents.values()) {
       if (r.info.kind === 'main' && r.info.sessionId === sessionId && r.removeAt === undefined) return r.info.roomId;
     }

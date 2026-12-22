@@ -53,8 +53,10 @@ do meio (0.**3**.0).
 
 ### Alterado
 
-- **Modo claro no modo equipe:** o cabeçalho e o campo de resposta das pendências e os dias passados do calendário
-  acompanham o modo claro que chegou na 1.0.13.
+- **Modo claro no modo equipe:** o cabeçalho e o campo de resposta das pendências, os dias passados e o dia de hoje do
+  calendário acompanham o modo claro que chegou na 1.0.13.
+- **Salas no modo equipe:** uma sessão do Codex lançada por outra conta fica na sala da própria pasta, para a sala de
+  uma conta não aparecer a quem só vê a outra.
 - **Aprovar devolve a tarefa ao agente (modo equipe):** na revisão, "Aprovar" não fecha mais a tarefa por você: ela
   volta ao agente com o seu ok, e ele termina o que faltar e a encerra. Antes, quando o agente pedia aprovação para
   seguir com algo, aprovar fechava a tarefa e ele nunca fazia. Com política de revisão no Paperclip, "Aprovar e

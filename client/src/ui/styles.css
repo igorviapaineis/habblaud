@@ -12269,6 +12269,10 @@ html.is-replay #world {
   color: #0b1220;
 }
 
+.ui-root[data-visual-mode='light'] .ui-cal__day.is-today .ui-cal__date {
+  color: #fff;
+}
+
 .ui-cal__more {
   align-self: flex-start;
   padding: 1px 4px;

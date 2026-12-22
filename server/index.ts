@@ -159,6 +159,8 @@ const office = new Office({
   identity: openbotIdentity ? (cwd) => openbotIdentity.resolve(cwd) : undefined,
   // Modo equipe: título de sessão vira nome de sala e vazaria entre contas na mesma pasta.
   roomTitles: team ? false : config.roomTitles,
+  // Idem: o Codex lançado por uma sessão de outra conta levaria a sala dela a quem só vê a dele.
+  launcherRooms: !team,
   version: config.version,
   // No modo dev o Vite serve o cliente direto do código-fonte: não há build para comparar.
   build: config.dev ? undefined : createBuildReader(config.rootDir),
