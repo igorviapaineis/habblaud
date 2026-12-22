@@ -35,6 +35,7 @@ interface Item {
   name: HTMLElement;
   bubble: HTMLElement;
   seen: number;
+  /** O que está desenhado; começa em '?' para o primeiro quadro estilizar até o balão vazio (sem estilo, ele mede a tela toda). */
   nameKey: string;
   bubbleKey: string;
   /** Pé do bloco (nome embaixo, balão em cima) e o tamanho dele, medido só quando o texto muda. */
@@ -64,7 +65,7 @@ export class Labels {
   put(ch: Character, at: { x: number; y: number }, showName: boolean, bubble: Bubble | null, picked: boolean): void {
     let it = this.items.get(ch.id);
     if (!it) {
-      it = { name: document.createElement('div'), bubble: document.createElement('div'), seen: 0, nameKey: '', bubbleKey: '', x: 0, y: 0, w: 0, nameH: 0, h: 0 };
+      it = { name: document.createElement('div'), bubble: document.createElement('div'), seen: 0, nameKey: '?', bubbleKey: '?', x: 0, y: 0, w: 0, nameH: 0, h: 0 };
       this.root.append(it.name, it.bubble);
       this.items.set(ch.id, it);
     }

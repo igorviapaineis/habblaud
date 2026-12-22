@@ -28,7 +28,7 @@ export async function start(): Promise<void> {
   const worldCanvas = document.getElementById('world') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
   // Protótipo (?3d=1): uma sala em 3D no lugar da vista em pixel art; sem WebGL 2, fica a de sempre.
-  const world: WorldApi = (params.has('3d') && (await import('./world3d')).createWorld3d(worldCanvas, store)) || createWorld(worldCanvas, store);
+  const world: WorldApi = (params.has('3d') && (await import('./world3d').catch(() => null))?.createWorld3d(worldCanvas, store)) || createWorld(worldCanvas, store);
   const city = cityHost({ world, worldCanvas, uiRoot, mock: store.mock, params, version: () => store.liveSnapshot?.meta.version ?? '' });
   createUI(uiRoot, store, world, city);
   // O que esta página pode fazer (porta local ou remota com login) chega antes do primeiro snapshot (ou desiste em
