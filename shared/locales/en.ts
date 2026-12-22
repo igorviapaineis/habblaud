@@ -4224,4 +4224,11 @@ export const EN: Readonly<Record<string, string>> = {
   "Não deu para ler as tarefas agora.": "Could not read the tasks right now.",
   "Nenhuma tarefa aberta.": "No open tasks.",
   "Última entrega: {0}": "Last delivery: {0}",
+  "dê um título à rotina (até {0} letras)": "give the routine a title (up to {0} characters)",
+  "escolha o agente da rotina": "choose the agent for the routine",
+  "as instruções passam de {0} letras": "the instructions are longer than {0} characters",
+  "confira os dias e o horário": "check the days and the time",
+  "a rotina mudou enquanto você editava; abra de novo para ver como ficou": "the routine changed while you were editing; open it again to see how it is now",
+  "a rotina ficou criada, mas pausada e sem horário; salve de novo para terminar": "the routine was created, but it is paused and has no schedule; save again to finish",
+  "esta rotina tem mais de um horário; mude os horários no Paperclip": "this routine has more than one schedule; change the schedules in Paperclip",
 };

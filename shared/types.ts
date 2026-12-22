@@ -949,6 +949,35 @@ export interface WorkView {
   last?: { code?: string; title: string; at?: number };
 }
 
+/** Uma rotina aberta no editor da Agenda (specs/010-escritorio-decisao/). */
+export interface RoutineForm {
+  /** A versão lida (referência opaca): salvar sobre outra é recusado. */
+  base: string;
+  title: string;
+  text: string;
+  /** As instruções não podem ser editadas aqui (texto escondido ou grande demais). */
+  textLocked?: true;
+  /** Id do agente no escritório e o nome dele. */
+  agentId?: string;
+  agent?: string;
+  active: boolean;
+  /** Os horários ligados, em cron: com mais de um, só o Paperclip os muda. */
+  schedules: { cron: string; timezone?: string }[];
+}
+
+/** O mural da empresa, só para quem administra a conta (specs/010-escritorio-decisao/). Parte ausente = não deu para ler. */
+export interface BoardView {
+  linked: boolean;
+  at: number;
+  goals?: { active: { title: string; level: 'company' | 'team' | 'agent' | 'task' }[]; total: number; planned: number };
+  /** `more` = há mais tarefas do que o escritório lê. */
+  open?: { in_progress: number; in_review: number; todo: number; more?: true };
+  /** Concluídas nos últimos 7 dias. */
+  done?: { total: number; more?: true };
+  /** Travadas, da parada há mais tempo à mais nova; `at` = última mudança na tarefa. */
+  blocked?: { list: { code?: string; title: string; who?: string; agentId?: string; at?: number }[]; total: number; more?: true };
+}
+
 /** `mine` = pendências; `recent` = tarefas concluídas mais recentes. */
 export type InboxView = 'mine' | 'recent' | 'team';
 

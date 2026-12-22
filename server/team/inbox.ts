@@ -7,12 +7,14 @@ import { maskSecrets } from '../../shared/activity';
 import { tr } from '../../shared/i18n';
 import { MESSAGE_MAX } from '../../shared/messages';
 import { mergeRunEvents, readRunLog } from '../../shared/runlog';
-import type { AgendaItem, AgendaList, InboxDetail, InboxItem, InboxList, InboxQuestion, InboxView, RunView, WorkView } from '../../shared/types';
+import type { AgendaItem, AgendaList, BoardView, InboxDetail, InboxItem, InboxList, InboxQuestion, InboxView, RunView, WorkView } from '../../shared/types';
 import type { PaperclipCall, PaperclipFiles } from '../sources/paperclip/actions';
 import { allows, type AccountSet, type Role } from './acl';
 import { forged, hash, opaque, readJson, stableUuid, text, type ActionReply } from './actions';
 import type { Audit } from './audit';
+import { BOARD_READ, boardPaths, boardView, type BoardRead } from './board';
 import { byQueue, issueLinks, reasonText, returnAgent, ReviewAgents } from './queue';
+import { liveSchedules, revision, routineForm, routineInput, routinePatch, type RoutineInput } from './routines';
 import { WORK_ORDER, WORK_READ, workView } from './work';
 import { ATTACHMENT_ID, cleanName, linkedFiles, opensInBrowser, uploadsFrom, type Upload } from './inbox-files';
 
@@ -34,6 +36,8 @@ const READS_PER_MIN = 120;
 const UPLOAD_BODY_MAX = 28 * 1024 * 1024;
 const TRANSFERS_MAX = 3;
 const UPLOADED_MS = 10 * 60_000;
+/** Por quanto tempo o formulário de uma rotina criada continua valendo para o reenvio. */
+const MADE_MS = 60 * 60_000;
 /** Acima disto o pedido conta como transferência. */
 const LIGHT_BODY = 128 * 1024;
 
@@ -68,10 +72,14 @@ export interface InboxDeps {
 
 export type InboxVerb = 'approve' | 'changes' | 'comment' | 'answer';
 
-/** Agenda (`/api/team/agenda[/:ref/run]`), execução (`/api/team/run/:officeId`) e tarefas (`/api/team/work/:officeId`) de um agente. */
-export function teamRoute(path: string): { agenda?: true; ref?: string; run?: string; work?: string } | undefined {
-  const a = /^\/api\/team\/agenda(?:\/([0-9a-f]{16})\/run)?$/.exec(path);
-  if (a) return { agenda: true, ...(a[1] ? { ref: a[1] } : {}) };
+/**
+ * Agenda (`/api/team/agenda[/:ref/run]`), rotina no editor (`/api/team/agenda/:rotina`), mural (`/api/team/board`),
+ * execução (`/api/team/run/:officeId`) e tarefas (`/api/team/work/:officeId`) de um agente.
+ */
+export function teamRoute(path: string): { agenda?: true; ref?: string; routine?: string; board?: true; run?: string; work?: string } | undefined {
+  if (path === '/api/team/board') return { board: true };
+  const a = /^\/api\/team\/agenda(?:\/([0-9a-f]{16})(\/run)?)?$/.exec(path);
+  if (a) return { agenda: true, ...(a[1] ? (a[2] ? { ref: a[1] } : { routine: a[1] }) : {}) };
   const r = /^\/api\/team\/(run|work)\/(paperclip:[0-9a-zA-Z-]{1,64})$/.exec(path);
   return r ? (r[1] === 'run' ? { run: r[2] } : { work: r[2] }) : undefined;
 }
@@ -162,6 +170,9 @@ const refused = (status: number): ActionReply => {
 };
 const fail = (status: number, error: string): ActionReply => ({ status, body: { error } });
 const unreachable = () => fail(502, tr('o Paperclip não respondeu; confira lá antes de repetir'));
+/** As mesmas recusas, com o que elas querem dizer numa rotina. */
+const routineRefused = (status: number): ActionReply =>
+  status === 404 ? fail(404, tr('esta rotina não está mais na agenda')) : status === 409 ? fail(409, tr('a rotina mudou enquanto você editava; abra de novo para ver como ficou')) : refused(status);
 
 export class TeamInbox {
   /** Por visão e email (`${view}|${email}`). */
@@ -172,6 +183,8 @@ export class TeamInbox {
   /** Anexos já enviados de um rascunho: o reenvio aproveita em vez de duplicar. */
   private readonly uploaded = new Map<string, { id: string; at: number }>();
   private transfers = 0;
+  /** Rotinas criadas por formulário (pessoa e `draft`): reenviar termina a mesma em vez de criar outra. */
+  private readonly made = new Map<string, { companyId: string; before: Set<string>; title?: string; id?: string; at: number }>();
   private readonly hits = new Map<string, number[]>();
   private readonly now: () => number;
   private readonly reviewers: ReviewAgents;
@@ -859,7 +872,8 @@ export class TeamInbox {
         const id = str(r.id);
         const status = str(r.status);
         if (!id || (status !== 'active' && status !== 'paused')) continue;
-        const schedules = recs(r.triggers).filter((t) => t.kind === 'schedule' && t.enabled !== false);
+        // Sem gatilho nenhum (criada pela metade): aparece como sem horário, para ser terminada em "Editar".
+        const schedules = recs(r.triggers).length ? liveSchedules(r) : [{} as Rec];
         const paused = status === 'paused';
         // Uma linha por horário; pausada (ou sem horário), uma só.
         const timed = paused ? [] : schedules.filter((t) => Number.isFinite(Date.parse(str(t.nextRunAt) ?? '')));
@@ -916,13 +930,7 @@ export class TeamInbox {
       req.resume();
       return fail(429, tr('muitas ações em pouco tempo; espere um minuto'));
     }
-    const log = { id: randomUUID(), role: 'viewer' as Role, account: undefined as string | undefined, target: undefined as string | undefined };
-    const entry = (result: 'attempt' | 'ok' | 'denied' | 'failed', status: number) =>
-      this.deps.audit({ id: log.id, email, role: log.role, kind: 'agenda-run', account: log.account, target: log.target, result, status });
-    const done = (r: ActionReply): ActionReply => {
-      entry(r.status < 300 ? 'ok' : r.status < 500 ? 'denied' : 'failed', r.status);
-      return r;
-    };
+    const { log, entry, done } = this.trail(email, 'agenda-run');
     if (forged(req, this.deps.origin)) {
       req.resume();
       return done(fail(403, tr('origem recusada')));
@@ -952,8 +960,7 @@ export class TeamInbox {
         if (!now || now.item.agentId !== found.item.agentId || !now.item.canRun) return done(fail(409, tr('o item mudou; confira antes de agir')));
         if (!entry('attempt', 0)) return done(fail(503, tr('o registro de ações está indisponível; nada foi feito')));
         // Última conferência, sem espera até o envio: a chave validada continua a da pessoa.
-        const file = this.deps.acl.keyFile(email);
-        if (file !== again.file || this.deps.paperclip(file)?.key !== again.key) return done(fail(409, tr('o item mudou; confira antes de agir')));
+        if (!this.sameKey(email, again)) return done(fail(409, tr('o item mudou; confira antes de agir')));
         // A chave vem do clique (`draft`): se a resposta se perder, o reenvio não roda de novo.
         const r = await again.call('POST', `/routines/${enc(found.id)}/run`, { source: 'manual', idempotencyKey: stableUuid(email, found.id, draft) });
         return done(r.status >= 200 && r.status < 300 ? { status: 200, body: { ok: true } } : refused(r.status));
@@ -962,6 +969,180 @@ export class TeamInbox {
       }
     } catch (e) {
       return done(e instanceof Upstream ? refused(e.status) : unreachable());
+    }
+  }
+
+  /** O registro de uma ação da Agenda: a tentativa, o resultado e a resposta. */
+  private trail(email: string, kind: string) {
+    const log = { id: randomUUID(), role: 'viewer' as Role, account: undefined as string | undefined, target: undefined as string | undefined };
+    const entry = (result: 'attempt' | 'ok' | 'denied' | 'failed', status: number) =>
+      this.deps.audit({ id: log.id, email, role: log.role, kind, account: log.account, target: log.target, result, status });
+    const done = (r: ActionReply): ActionReply => {
+      entry(r.status < 300 ? 'ok' : r.status < 500 ? 'denied' : 'failed', r.status);
+      return r;
+    };
+    return { log, entry, done };
+  }
+
+  /** A chave validada continua a da pessoa? Conferido logo antes de cada gravação. */
+  private sameKey(email: string, mine: Mine): boolean {
+    const file = this.deps.acl.keyFile(email);
+    return !!file && file === mine.file && this.deps.paperclip(file)?.key === mine.key;
+  }
+
+  /** O papel sobre o agente de uma rotina; undefined = conta fechada ou agente que a pessoa não vê. */
+  private routineRole(email: string, account: string, agent: string | undefined): Role | undefined {
+    return this.allowedNow(email, account) && this.sees(email, agent) ? this.deps.acl.roleOf(email, account, agent) : undefined;
+  }
+
+  /** Uma rotina aberta no editor, para quem opera o agente dela. */
+  async routine(email: string, ref: string): Promise<ActionReply> {
+    if (this.limited(`r|${email}`, READS_PER_MIN)) return fail(429, tr('muitas ações em pouco tempo; espere um minuto'));
+    try {
+      const mine = await this.mine(email);
+      if (!mine) return fail(403, tr('sua conta do Paperclip ainda não está ligada ao escritório'));
+      const found = (await this.routines(email, mine)).find((r) => r.item.routine === ref);
+      if (!found) return fail(404, tr('esta rotina não está mais na agenda'));
+      const now = rec(await this.get(mine.call, `/routines/${enc(found.id)}`));
+      const agentId = str(now.assigneeAgentId);
+      const agent = agentId ? this.deps.source.agentName(agentId) : undefined;
+      // O agente pode ter mudado entre as leituras: vale o papel sobre o de agora.
+      const role = now.companyId === found.companyId ? this.routineRole(email, found.item.account, agent) : undefined;
+      if (!role) return fail(404, tr('esta rotina não está mais na agenda'));
+      if (role === 'viewer') return fail(403, tr('seu papel não permite esta ação'));
+      return { status: 200, body: routineForm(now, agentId && this.deps.source.target(`paperclip:${agentId}`) ? `paperclip:${agentId}` : undefined, agent) };
+    } catch (e) {
+      return e instanceof Upstream ? routineRefused(e.status) : unreachable();
+    }
+  }
+
+  /** Cria uma rotina (sem `ref`) ou grava as mudanças de uma, em nome da pessoa. */
+  async saveRoutine(req: IncomingMessage, email: string, ref?: string): Promise<ActionReply> {
+    if (this.limited(`w|${email}`, WRITES_PER_MIN)) {
+      req.resume();
+      return fail(429, tr('muitas ações em pouco tempo; espere um minuto'));
+    }
+    const { log, entry, done } = this.trail(email, ref ? 'agenda-edit' : 'agenda-create');
+    if (forged(req, this.deps.origin)) {
+      req.resume();
+      return done(fail(403, tr('origem recusada')));
+    }
+    const body = await readJson(req);
+    const input = body ? routineInput(body, !ref) : tr('pedido inválido');
+    if (typeof input === 'string') return done(fail(400, input));
+    try {
+      const mine = await this.mine(email);
+      if (!mine) return done(fail(403, tr('sua conta do Paperclip ainda não está ligada ao escritório')));
+      const found = ref ? (await this.routines(email, mine)).find((r) => r.item.routine === ref) : undefined;
+      if (ref && !found) return done(fail(404, tr('esta rotina não está mais na agenda')));
+      const target = input.agentId ? this.deps.source.target(input.agentId) : undefined;
+      const place = found ? { companyId: found.companyId, account: found.item.account } : target;
+      log.account = place?.account;
+      log.target = found?.id;
+      // Papel sobre o agente de agora e sobre o novo; o mesmo "não encontrado" para o que não existe e o que ela não vê.
+      const roles = () => [...(found ? [this.routineRole(email, found.item.account, found.item.agent)] : []), ...(target ? [this.routineRole(email, target.account, target.name)] : [])];
+      const first = roles();
+      if ((input.agentId && !target?.agentId) || !place || first.includes(undefined) || (target && target.companyId !== place.companyId) || !mine.companies.has(place.companyId))
+        return done(fail(404, tr('agente não encontrado')));
+      log.role = first.includes('viewer') ? 'viewer' : first[0]!;
+      if (log.role === 'viewer') return done(fail(403, tr('seu papel não permite esta ação')));
+      const lock = found ? `routine|${found.id}` : `routine-new|${email}|${input.draft}`;
+      if (this.busy.has(lock)) return done(fail(409, tr('essa ação já está em andamento')));
+      this.busy.add(lock);
+      try {
+        // Última conferência, sem espera até o envio: papel, conta e chave ainda valem, e a tentativa ficou registrada.
+        let noted = false;
+        const gate = (): ActionReply | undefined => {
+          if (roles().some((r) => !r || r === 'viewer') || !this.sameKey(email, mine)) return fail(409, tr('o item mudou; confira antes de agir'));
+          noted ||= entry('attempt', 0);
+          return noted ? undefined : fail(503, tr('o registro de ações está indisponível; nada foi feito'));
+        };
+        if (found) return done(await this.patchRoutine(mine, found, input, target?.agentId, gate));
+        const made = await this.createRoutine(mine, `${email}|${input.draft}`, place.companyId, input, target!.agentId, gate);
+        if (typeof made !== 'string') return done(made);
+        log.target = made;
+        const r = await this.patchRoutine(mine, { id: made, companyId: place.companyId }, input, target!.agentId, gate).catch(() => unreachable());
+        // A rotina já existe, pausada: o mesmo formulário termina o que faltou.
+        return done(r.status < 300 ? r : fail(r.status, tr('a rotina ficou criada, mas pausada e sem horário; salve de novo para terminar')));
+      } finally {
+        this.busy.delete(lock);
+      }
+    } catch (e) {
+      return done(e instanceof Upstream ? routineRefused(e.status) : unreachable());
+    }
+  }
+
+  /** Cria a rotina pausada (o Paperclip não aceita horário na criação) e devolve o id dela, ou a recusa. */
+  private async createRoutine(mine: Mine, key: string, companyId: string, input: RoutineInput, agentId: string, gate: () => ActionReply | undefined): Promise<string | ActionReply> {
+    for (const [k, m] of this.made) if (this.now() - m.at > MADE_MS) this.made.delete(k);
+    const known = this.made.get(key);
+    if (known && known.companyId !== companyId) return fail(409, tr('o item mudou; confira antes de agir'));
+    if (known?.id) return known.id;
+    const rows = recs(await this.get(mine.call, `/companies/${enc(companyId)}/routines`));
+    if (known) {
+      // O envio anterior ficou sem resposta: se a rotina nasceu, é a que apareceu depois dele, dela, pausada e sem horário.
+      const born = rows.find((r) => str(r.id) && !known.before.has(str(r.id)!) && r.createdByUserId === mine.me && r.title === known.title && r.status === 'paused' && !recs(r.triggers).length);
+      if (born) return (known.id = str(born.id)!);
+    }
+    const stop = gate();
+    if (stop) return stop;
+    const made = { companyId, before: known?.before ?? new Set(rows.flatMap((r) => str(r.id) ?? [])), title: input.title, at: this.now(), id: undefined as string | undefined };
+    this.made.set(key, made);
+    const r = await mine.call('POST', `/companies/${enc(companyId)}/routines`, { title: input.title, description: input.text || null, assigneeAgentId: agentId, status: 'paused' });
+    if (r.status < 200 || r.status >= 300) return routineRefused(r.status);
+    made.id = str(rec(r.data).id);
+    return made.id ?? unreachable();
+  }
+
+  /** Relê a rotina, confere a versão e grava. `gate` é a última conferência: devolve a recusa, se houver. */
+  private async patchRoutine(mine: Mine, routine: { id: string; companyId: string; item?: AgendaItem }, input: RoutineInput, agentId: string | undefined, gate: () => ActionReply | undefined): Promise<ActionReply> {
+    const now = rec(await this.get(mine.call, `/routines/${enc(routine.id)}`));
+    if (now.companyId !== routine.companyId) return routineRefused(404);
+    const current = str(now.assigneeAgentId);
+    // Mudou de agente ou de versão desde a leitura da página: quem edita confere antes.
+    if (routine.item && (revision(now) !== input.base || (current ? this.deps.source.agentName(current) : undefined) !== routine.item.agent)) return routineRefused(409);
+    if (input.schedule && liveSchedules(now).length > 1) return fail(409, tr('esta rotina tem mais de um horário; mude os horários no Paperclip'));
+    const stop = gate();
+    if (stop) return stop;
+    const r = await mine.call('PATCH', `/routines/${enc(routine.id)}`, routinePatch(input, now, agentId));
+    return r.status >= 200 && r.status < 300 ? { status: 200, body: { ok: true } } : routineRefused(r.status);
+  }
+
+  /** O mural da empresa: só das contas que a pessoa administra, com a chave dela. */
+  async board(email: string): Promise<ActionReply> {
+    if (this.limited(`r|${email}`, READS_PER_MIN)) return fail(429, tr('muitas ações em pouco tempo; espere um minuto'));
+    const mural = () => this.deps.source.companies().filter((c) => this.adminOf(email, c.account));
+    if (!mural().length) return fail(403, tr('seu papel não permite esta ação'));
+    try {
+      const mine = await this.mine(email);
+      if (!mine) return { status: 200, body: { linked: false, at: this.now() } satisfies BoardView };
+      const companies = mural().filter((c) => mine.companies.has(c.companyId));
+      const now = this.now();
+      const parts = ['goals', 'open', 'blocked', 'done'] as const;
+      const read: BoardRead & { more: Set<string> } = { more: new Set() };
+      const [people] = await Promise.all([
+        this.deps.people?.().then((p) => p.list, () => []),
+        ...parts.map(async (part) => {
+          try {
+            const lists = await Promise.all(companies.map(async (c) => recs(await this.get(mine.call, boardPaths(c.companyId, now)[part]))));
+            if (part !== 'goals' && lists.some((l) => l.length >= BOARD_READ)) read.more.add(part);
+            read[part] = lists.flat();
+          } catch {
+            // Só esta parte fica sem dado; a página diz isso no lugar dela.
+          }
+        }),
+      ]);
+      // Rebaixada durante as leituras: nada sai.
+      const still = new Set(mural().map((c) => c.companyId));
+      if (!companies.every((c) => still.has(c.companyId))) return fail(403, tr('seu papel não permite esta ação'));
+      const body: BoardView = boardView(read, now, (raw) => {
+        const agentId = str(raw.assigneeAgentId);
+        if (agentId) return { name: this.deps.source.agentName(agentId), ...(this.deps.source.target(`paperclip:${agentId}`) ? { agentId: `paperclip:${agentId}` } : {}) };
+        return { name: people?.find((p) => p.userId === raw.assigneeUserId)?.name };
+      });
+      return { status: 200, body };
+    } catch (e) {
+      return e instanceof Upstream ? refused(e.status) : unreachable();
     }
   }
 
