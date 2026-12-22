@@ -4230,7 +4230,6 @@ export const ES: Readonly<Record<string, string>> = {
   "confira os dias e o horário": "revisa los días y la hora",
   "a rotina mudou enquanto você editava; abra de novo para ver como ficou": "la rutina cambió mientras la editabas; ábrela de nuevo para ver cómo quedó",
   "a rotina ficou criada, mas pausada e sem horário; salve de novo para terminar": "la rutina quedó creada, pero pausada y sin horario; guarda de nuevo para terminar",
-  "esta rotina tem mais de um horário; mude os horários no Paperclip": "esta rutina tiene más de un horario; cambia los horarios en Paperclip",
   "Nova rotina": "Nueva rutina",
   "Editar": "Editar",
   "Editar {0}": "Editar {0}",
@@ -4289,4 +4288,6 @@ export const ES: Readonly<Record<string, string>> = {
   "Próxima: {0}, às {1}": "Próxima: {0}, a las {1}",
   "repetição especial": "repetición especial",
   "Esta rotina tem uma repetição especial, que só muda no Paperclip; o resto pode mudar aqui.": "Esta rutina tiene una repetición especial que solo se cambia en Paperclip; el resto puede cambiar aquí.",
+  "os horários desta rotina só mudam no Paperclip": "los horarios de esta rutina solo se cambian en Paperclip",
+  "esta rotina tem um trecho escondido por segurança ou longo demais; mude no Paperclip": "esta rutina tiene una parte oculta por seguridad o demasiado larga; cámbiala en Paperclip",
 };

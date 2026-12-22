@@ -4246,7 +4246,6 @@ export const FR: Readonly<Record<string, string>> = {
   "confira os dias e o horário": "vérifiez les jours et l'heure",
   "a rotina mudou enquanto você editava; abra de novo para ver como ficou": "la routine a changé pendant votre modification ; rouvrez-la pour voir son état actuel",
   "a rotina ficou criada, mas pausada e sem horário; salve de novo para terminar": "la routine a été créée, mais elle est en pause et sans horaire ; enregistrez à nouveau pour terminer",
-  "esta rotina tem mais de um horário; mude os horários no Paperclip": "cette routine a plusieurs horaires ; modifiez-les dans Paperclip",
   "Nova rotina": "Nouvelle routine",
   "Editar": "Modifier",
   "Editar {0}": "Modifier {0}",
@@ -4305,4 +4304,6 @@ export const FR: Readonly<Record<string, string>> = {
   "Próxima: {0}, às {1}": "Prochaine : {0}, à {1}",
   "repetição especial": "répétition particulière",
   "Esta rotina tem uma repetição especial, que só muda no Paperclip; o resto pode mudar aqui.": "Cette routine a une répétition particulière, modifiable uniquement dans Paperclip ; le reste peut changer ici.",
+  "os horários desta rotina só mudam no Paperclip": "les horaires de cette routine ne se modifient que dans Paperclip",
+  "esta rotina tem um trecho escondido por segurança ou longo demais; mude no Paperclip": "une partie de cette routine est masquée par sécurité ou trop longue ; modifiez-la dans Paperclip",
 };

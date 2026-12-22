@@ -227,10 +227,27 @@ describe('editar rotina', () => {
     expect(t.s.routines[1]).toMatchObject({ status: 'paused', triggers: [{ id: 't2' }, { id: 't3' }] });
   });
 
-  it('texto com segredo escondido não é editável', async () => {
-    const { form } = await setup().open('ana@example.com', 'do Bob');
+  it('repetição que o editor não sabe mostrar nunca é trocada', async () => {
+    const t = setup();
+    t.s.routines[0].triggers = [{ id: 't1', kind: 'schedule', enabled: true, cronExpression: '*/15 * * * *', timezone: TZ }];
+    const { ref, form } = await t.open('ana@example.com', 'semanal');
+    expect((await t.save('ana@example.com', { draft: 'e1', base: form.base, schedule: NEW.schedule }, ref)).status).toBe(409);
+    expect(t.writes()).toEqual([]);
+  });
+
+  it('texto ou título com segredo escondido não é editável, nem por quem ignora a página', async () => {
+    const t = setup();
+    const { ref, form } = await t.open('ana@example.com', 'do Bob');
     expect(form.textLocked).toBe(true);
     expect(form.text).not.toContain('abcdefghijklmnop');
+    expect((await t.save('ana@example.com', { draft: 'e1', base: form.base, text: form.text }, ref)).status).toBe(409);
+    t.s.routines[0].title = String(t.s.routines[1].description);
+    const other = (await t.inbox.agenda('ana@example.com')).body as AgendaList;
+    const masked = other.items.find((i) => i.title !== 'do Bob')!.routine;
+    const base = ((await t.inbox.routine('ana@example.com', masked)).body as RoutineForm).base;
+    expect((await t.save('ana@example.com', { draft: 'e1', base, title: 'novo' }, masked)).status).toBe(409);
+    expect((await t.save('ana@example.com', { draft: 'e1', base, active: false }, masked)).status).toBe(200);
+    expect(t.writes()).toHaveLength(1);
   });
 
   it('papel nos dois agentes, e nunca para outra empresa', async () => {

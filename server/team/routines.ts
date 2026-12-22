@@ -79,6 +79,18 @@ export function routineInput(body: Rec, creating: boolean): RoutineInput | strin
 /** Os horários ligados: com mais de um, o Paperclip desligaria os outros ao gravar um novo. */
 export const liveSchedules = (routine: Rec): Rec[] => recs(routine.triggers).filter((t) => t.kind === 'schedule' && t.enabled !== false && t.archived !== true);
 
+/** Horário que só muda no Paperclip: vários, ou uma repetição que o editor não sabe mostrar. */
+export function scheduleLocked(routine: Rec): boolean {
+  const live = liveSchedules(routine);
+  return live.length > 1 || live.some((t) => !readCron(str(t.cronExpression)));
+}
+
+/** A mudança gravaria por cima de um trecho que a página não mostra inteiro? */
+export function hidden(input: RoutineInput, routine: Rec): boolean {
+  const name = str(routine.title) ?? '';
+  return (input.text !== undefined && !!routineForm(routine, undefined, undefined).textLocked) || (input.title !== undefined && maskSecrets(name) !== name);
+}
+
 /** A versão lida, sem mandar o id do Paperclip à página. */
 export const revision = (routine: Rec): string => opaque(`revision|${str(routine.latestRevisionId) ?? ''}`);
 

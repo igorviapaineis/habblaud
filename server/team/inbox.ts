@@ -14,7 +14,7 @@ import { forged, hash, opaque, readJson, stableUuid, text, type ActionReply } fr
 import type { Audit } from './audit';
 import { BOARD_READ, boardPaths, boardView, type BoardRead } from './board';
 import { byQueue, issueLinks, reasonText, returnAgent, ReviewAgents } from './queue';
-import { liveSchedules, revision, routineForm, routineInput, routinePatch, type RoutineInput } from './routines';
+import { hidden, liveSchedules, revision, routineForm, routineInput, routinePatch, scheduleLocked, type RoutineInput } from './routines';
 import { WORK_ORDER, WORK_READ, workView } from './work';
 import { ATTACHMENT_ID, cleanName, linkedFiles, opensInBrowser, uploadsFrom, type Upload } from './inbox-files';
 
@@ -36,8 +36,12 @@ const READS_PER_MIN = 120;
 const UPLOAD_BODY_MAX = 28 * 1024 * 1024;
 const TRANSFERS_MAX = 3;
 const UPLOADED_MS = 10 * 60_000;
-/** Por quanto tempo o formulário de uma rotina criada continua valendo para o reenvio. */
-const MADE_MS = 60 * 60_000;
+/**
+ * Por quanto tempo o formulário de uma rotina criada continua valendo para o reenvio.
+ * ponytail: só na memória; reiniciar o servidor entre a resposta perdida e o reenvio deixa uma cópia pausada e sem
+ * horário no Paperclip. Se um dia incomodar, gravar em disco.
+ */
+const MADE_MS = 24 * 60 * 60_000;
 /** Acima disto o pedido conta como transferência. */
 const LIGHT_BODY = 128 * 1024;
 
@@ -1101,7 +1105,9 @@ export class TeamInbox {
     const current = str(now.assigneeAgentId);
     // Mudou de agente ou de versão desde a leitura da página: quem edita confere antes.
     if (routine.item && (revision(now) !== input.base || (current ? this.deps.source.agentName(current) : undefined) !== routine.item.agent)) return routineRefused(409);
-    if (input.schedule && liveSchedules(now).length > 1) return fail(409, tr('esta rotina tem mais de um horário; mude os horários no Paperclip'));
+    // A página já trava estes campos; a conferência é daqui, sobre a rotina de agora.
+    if (input.schedule && scheduleLocked(now)) return fail(409, tr('os horários desta rotina só mudam no Paperclip'));
+    if (routine.item && hidden(input, now)) return fail(409, tr('esta rotina tem um trecho escondido por segurança ou longo demais; mude no Paperclip'));
     const stop = gate();
     if (stop) return stop;
     const r = await mine.call('PATCH', `/routines/${enc(routine.id)}`, routinePatch(input, now, agentId));
