@@ -1,9 +1,11 @@
 // Personagem em 3D: corpo articulado montado com formas simples, nas cores e no estilo da aparência que o agente já tem.
 // As poses são ângulos de articulação; a troca de uma para outra é amaciada, então ninguém "pula" de quadro.
-import { CapsuleGeometry, Group, LatheGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
+import { Bone, BufferAttribute, type BufferGeometry, CapsuleGeometry, type Color, Group, LatheGeometry, Skeleton, SkinnedMesh, Sphere, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Appearance, HeldItem, Pose } from '../art/api';
 import { mix } from '../art/core/color';
-import { release, Shape } from './shape';
+import { type Costume, drawCape, drawHat } from './season';
+import { Palette, release, Shape } from './shape';
 
 const HIP = 0.8;
 const THIGH = 0.37;
@@ -50,6 +52,7 @@ export function joints(pose: Pose, seated: boolean, held: HeldItem, t: number, s
       j.kneeR = Math.max(0, Math.cos(ph)) * (fast ? 1.3 : 0.8) + 0.06;
       j.elbowL = j.elbowR = fast ? 1.3 : 0.35;
       if (held !== 'none') Object.assign(j, { armR: 0.5, elbowR: 1.1 });
+      if (held === 'box') Object.assign(j, { armL: 0.5, elbowL: 1.1 });
       break;
     }
     case 'type': {
@@ -73,8 +76,10 @@ export function joints(pose: Pose, seated: boolean, held: HeldItem, t: number, s
     case 'drink':
       Object.assign(j, { armR: 0.8 + Math.sin(t * 1.3) * 0.25, elbowR: 1.9 });
       break;
-    case 'use':
     case 'groom':
+      Object.assign(j, { armR: 1.45 + Math.sin(t * 5) * 0.08, elbowR: 1.75 + Math.sin(t * 5) * 0.12, nod: -0.06, turn: Math.sin(t * 0.8) * 0.2 });
+      break;
+    case 'use':
       Object.assign(j, { armR: 1.25, elbowR: 0.35 + Math.sin(t * 6) * 0.12 });
       break;
     case 'talk':
@@ -93,10 +98,24 @@ export function joints(pose: Pose, seated: boolean, held: HeldItem, t: number, s
       Object.assign(j, { nod: 0.45, lean: 0.12 });
       break;
     case 'game':
-    case 'play':
+      both(0.62, 1.05, -0.14);
+      j.elbowL += Math.sin(t * 11) * 0.05;
+      j.elbowR += Math.sin(t * 13 + 1) * 0.05;
+      Object.assign(j, { lean: 0.2, nod: 0.02, turn: Math.sin(t * 1.7) * 0.08, twist: Math.sin(t * 1.3) * 0.08 });
+      break;
+    case 'play': {
+      // o braço da raquete vai e volta no tempo da bola (1,1 s por troca)
+      const swing = Math.sin(t * 5.7);
+      Object.assign(j, { armR: 0.75 + swing * 0.5, armROut: 0.45 - swing * 0.4, elbowR: 0.8, armL: 0.35, armLOut: 0.35, elbowL: 0.9, lean: 0.18, twist: swing * 0.25 });
+      Object.assign(j, { legL: 0.28, legR: 0.12, kneeL: 0.42, kneeR: 0.3, lift: Math.abs(swing) * 0.02 });
+      break;
+    }
     case 'rps':
+      if (held === 'none') Object.assign(j, { armR: 0.75 + Math.abs(Math.sin(t * 5)) * 0.5, elbowR: 1.25, armL: 0.3, elbowL: 1.2 });
+      else Object.assign(j, { armR: 1.3, elbowR: 0.25, armL: 0.2, elbowL: 0.6, lean: 0.08 });
+      break;
     case 'laugh':
-      both(0.7, 1.2 + Math.sin(t * 7) * 0.1);
+      Object.assign(j, { armR: 0.45, armROut: -0.3, elbowR: 1.75, armL: 0.3, elbowL: 0.6, lean: -0.06 + Math.sin(t * 16) * 0.035, nod: -0.24 + Math.sin(t * 16) * 0.05, turn: 0, lift: Math.abs(Math.sin(t * 8)) * 0.012 });
       break;
   }
   return j;
@@ -107,7 +126,7 @@ function hair(s: Shape, a: Appearance): void {
   const dark = mix(c, '#1a1210', 0.18);
   const R = HEAD;
   /** Casca do cabelo: do topo até `to` (fração da esfera), inclinada para a nuca, com a testa livre. */
-  const cap = (to: number, grow: number, tilt = -0.42) => s.add(new SphereGeometry(R * grow, 26, 16, 0, Math.PI * 2, 0, Math.PI * to), c, 'matte', 0, 0.012, -0.008, { rx: tilt, sy: 1.08 });
+  const cap = (to: number, grow: number, tilt = -0.42) => s.add(new SphereGeometry(R * grow, 18, 10, 0, Math.PI * 2, 0, Math.PI * to), c, 'matte', 0, 0.012, -0.008, { rx: tilt, sy: 1.08 });
   const hat = a.accessory === 'cap' || a.accessory === 'beanie';
   /** Franja penteada para um lado (some debaixo de boné e gorro). */
   const fringe = (side: number, n = 6) => {
@@ -124,7 +143,7 @@ function hair(s: Shape, a: Appearance): void {
       const p = i * 2.399963;
       const z = Math.sin(p) * k;
       if (z > 0.35 && y < 0.42) continue;
-      s.ball(size, i % 3 ? c : dark, Math.cos(p) * k * r, 0.015 + y * r * 1.05, z * r - 0.012, 'matte', undefined, 8);
+      s.ball(size, i % 3 ? c : dark, Math.cos(p) * k * r, 0.015 + y * r * 1.05, z * r - 0.012, 'matte', undefined, 6);
     }
   };
   // debaixo do chapéu, os penteados altos ficam só com a casca
@@ -143,7 +162,7 @@ function hair(s: Shape, a: Appearance): void {
       }
       return;
     case 'afro':
-      curls(120, R * 1.42, 0.075, -0.5);
+      curls(90, R * 1.42, 0.085, -0.5);
       return;
     case 'curly':
       cap(0.52, 1.06);
@@ -191,12 +210,12 @@ function hair(s: Shape, a: Appearance): void {
 function head(s: Shape, a: Appearance): void {
   const skin = a.skin;
   const lip = mix(skin, '#b0413e', a.look === 'f' ? 0.55 : 0.32);
-  s.ball(HEAD, skin, 0, 0, 0, 'matte', { sx: 0.92, sy: 1.08, sz: 0.97 }, 30);
-  s.ball(0.095, skin, 0, -0.105, 0.055, 'matte', { sy: 0.75 }, 18);
+  s.ball(HEAD, skin, 0, 0, 0, 'matte', { sx: 0.92, sy: 1.08, sz: 0.97 }, 18);
+  s.ball(0.095, skin, 0, -0.105, 0.055, 'matte', { sy: 0.75 }, 10);
   for (const x of [-1, 1]) {
     s.ball(0.037, skin, x * 0.162, -0.012, -0.005, 'matte', { sx: 0.5, sy: 1.15 }, 10);
-    s.ball(0.031, '#ffffff', x * 0.062, 0.008, 0.147, 'gloss', { sz: 0.5, sy: 1.05 }, 14);
-    s.ball(0.0185, a.eyes, x * 0.06, 0.008, 0.159, 'gloss', { sz: 0.45 }, 12);
+    s.ball(0.031, '#ffffff', x * 0.062, 0.008, 0.147, 'gloss', { sz: 0.5, sy: 1.05 }, 9);
+    s.ball(0.0185, a.eyes, x * 0.06, 0.008, 0.159, 'gloss', { sz: 0.45 }, 8);
     s.ball(0.006, '#ffffff', x * 0.06 + 0.007, 0.017, 0.167, 'gloss', undefined, 6);
     s.box(0.058, 0.012, 0.014, mix(a.hair, '#20140f', 0.25), x * 0.063, 0.052, 0.157, 'matte', { rz: x * -0.12, ry: x * 0.3 });
     if (a.look === 'f') s.box(0.062, 0.007, 0.01, '#231a1c', x * 0.063, 0.031, 0.162, 'matte', { rz: x * -0.1, ry: x * 0.3 });
@@ -249,7 +268,7 @@ function torso(s: Shape, a: Appearance): void {
     [0, -0.05], [0.13, -0.05], [f ? 0.158 : 0.15, 0], [f ? 0.126 : 0.146, 0.16], [f ? 0.158 : 0.172, 0.34], [f ? 0.15 : 0.172, 0.43], [0.1, 0.495], [0.055, 0.525], [0, 0.525],
   ].map(([x, y]) => new Vector2(x, y));
   const cloth = a.topStyle === 'shirt_tie' || a.topStyle === 'blouse' ? 'matte' : 'fabric';
-  s.add(new LatheGeometry(profile, 26), a.top, cloth, 0, 0, 0, { sz: 0.68 });
+  s.add(new LatheGeometry(profile, 18), a.top, cloth, 0, 0, 0, { sz: 0.68 });
   s.cyl(0.05, 0.055, 0.12, a.skin, 0, 0.49, 0);
   const front = (w: number, h: number, c: string, y: number, z = 0.105) => s.box(w, h, 0.03, c, 0, y, z, cloth, { rx: -0.05 });
   switch (a.topStyle) {
@@ -282,7 +301,7 @@ function torso(s: Shape, a: Appearance): void {
   }
 }
 
-function heldModel(item: HeldItem): Group | null {
+function heldModel(item: HeldItem, skin: string): Shape | null {
   const s = new Shape();
   switch (item) {
     case 'coffee':
@@ -300,59 +319,103 @@ function heldModel(item: HeldItem): Group | null {
     case 'phone':
       s.box(0.06, 0.11, 0.01, '#22252c', 0, 0, 0.03, 'gloss');
       break;
+    case 'box':
+      s.box(0.34, 0.24, 0.28, '#c99a6c', 0.19, -0.08, 0.14, 'fabric').slab(0.342, 0.03, 0.06, '#e8d3b0', 0.19, 0.045, 0.281);
+      break;
+    case 'paddle':
+      s.cyl(0.014, 0.014, 0.1, '#c48d5a', 0, 0, 0.05, 'wood', { rx: Math.PI / 2 }, 8).cyl(0.085, 0.085, 0.02, '#d3423a', 0, 0.04, 0.17, 'matte', { rz: Math.PI / 2 }, 18);
+      break;
+    case 'popcorn':
+      s.cyl(0.07, 0.052, 0.13, '#e05a5a', 0.03, -0.06, 0.05, 'gloss', undefined, 12);
+      for (let i = 0; i < 9; i++) s.ball(0.026, i % 3 ? '#fff3c9' : '#ffe08a', 0.03 + Math.cos(i * 2.4) * 0.045, 0.08 + (i % 2) * 0.016, 0.05 + Math.sin(i * 2.4) * 0.045, 'matte', undefined, 6);
+      break;
+    case 'controller':
+      s.box(0.15, 0.03, 0.08, '#2f3440', 0.16, 0, 0.05, 'gloss').ball(0.03, '#2f3440', 0.09, 0, 0.02, 'gloss', undefined, 8).ball(0.03, '#2f3440', 0.23, 0, 0.02, 'gloss', undefined, 8).ball(0.012, '#e05a5a', 0.2, 0.033, 0.06, 'gloss', undefined, 6).ball(0.012, '#5fd07a', 0.12, 0.033, 0.06, 'gloss', undefined, 6);
+      break;
+    // a mão da rodada aparece maior que a do corpo, para dar para ler de cima
+    case 'rock':
+      s.ball(0.075, skin, 0, 0, 0.05, 'matte', { sy: 0.85 }, 10);
+      break;
+    case 'paper':
+      s.box(0.12, 0.025, 0.16, skin, 0, 0, 0.09);
+      break;
+    case 'scissors':
+      s.ball(0.055, skin, 0, 0, 0.03, 'matte', undefined, 10).cyl(0.014, 0.014, 0.14, skin, 0.03, -0.07, 0.12, 'matte', { rx: Math.PI / 2, rz: -0.35 }, 7).cyl(0.014, 0.014, 0.14, skin, -0.03, -0.07, 0.12, 'matte', { rx: Math.PI / 2, rz: 0.35 }, 7);
+      break;
+    case 'lipstick':
+      s.cyl(0.013, 0.013, 0.05, '#2f3440', 0, 0, 0.03, 'gloss', undefined, 8).cyl(0.004, 0.011, 0.025, '#d3304f', 0, 0.05, 0.03, 'gloss', undefined, 8);
+      break;
+    case 'comb':
+      s.slab(0.02, 0.15, 0.035, '#3f7fd8', 0, -0.02, 0.03, 'gloss');
+      break;
     default:
       return null;
   }
-  return s.build();
+  return s;
 }
 
+/**
+ * O corpo é uma malha só, com um osso por articulação e cada ponto preso a um osso: uma chamada de desenho por pessoa.
+ * Por isso o acabamento também é um só (o tecido e a pele têm o mesmo brilho).
+ */
 export class Person {
   /** Pés na origem, olhando para +Z. */
   readonly root = new Group();
-  private readonly body = new Group();
-  private readonly torso = new Group();
-  private readonly head = new Group();
-  private readonly arm = [new Group(), new Group()];
-  private readonly fore = [new Group(), new Group()];
-  private readonly leg = [new Group(), new Group()];
-  private readonly shin = [new Group(), new Group()];
+  private readonly palette = new Palette();
+  private readonly mesh: SkinnedMesh;
+  private readonly body = new Bone();
+  private readonly torso = new Bone();
+  private readonly head = new Bone();
+  private readonly arm = [new Bone(), new Bone()];
+  private readonly fore = [new Bone(), new Bone()];
+  private readonly leg = [new Bone(), new Bone()];
+  private readonly shin = [new Bone(), new Bone()];
   private now: Joints = { ...REST };
   private seat = 0;
   private held: HeldItem = 'none';
   private heldMesh: Group | null = null;
   private placed = false;
 
-  constructor(readonly look: Appearance) {
-    const a = look;
-    const build = (into: Group, draw: (s: Shape) => void) => {
+  constructor(readonly look: Appearance, readonly costume?: Costume) {
+    // com chapéu de fantasia, o cabelo alto e o boné dão lugar a ele
+    const a: Appearance = costume && costume !== 'vampire' ? { ...look, accessory: ['cap', 'beanie', 'headphones', 'bow'].includes(look.accessory) ? 'none' : look.accessory, hairStyle: ['afro', 'spiky', 'mohawk', 'curly'].includes(look.hairStyle) ? 'short' : look.hairStyle } : look;
+    const bones = [this.body, this.torso, this.head, ...this.arm, ...this.fore, ...this.leg, ...this.shin];
+    const parts: [Bone, Shape][] = [];
+    const build = (into: Bone, draw: (s: Shape) => void) => {
       const s = new Shape();
       draw(s);
-      into.add(s.build());
+      parts.push([into, s]);
     };
     const bare = a.bottomStyle === 'shorts' || a.bottomStyle === 'skirt';
     const shortSleeve = a.topStyle === 'tshirt' || a.topStyle === 'polo' || a.topStyle === 'blouse';
-    build(this.torso, (s) => torso(s, a));
-    build(this.head, (s) => head(s, a));
+    build(this.torso, (s) => {
+      torso(s, a);
+      if (costume === 'vampire') drawCape(s);
+    });
+    build(this.head, (s) => {
+      head(s, a);
+      if (costume) drawHat(s, costume, HEAD);
+    });
     build(this.body, (s) => {
       s.ball(0.148, a.bottom, 0, -0.01, 0, 'fabric', { sy: 0.72, sz: 0.78 });
-      if (a.bottomStyle === 'skirt') s.cyl(0.135, 0.2, 0.24, a.bottom, 0, -0.22, 0.01, 'fabric', { sz: 0.85 }, 26);
+      if (a.bottomStyle === 'skirt') s.cyl(0.135, 0.2, 0.24, a.bottom, 0, -0.22, 0.01, 'fabric', { sz: 0.85 }, 20);
     });
     [1, -1].forEach((side, i) => {
       build(this.arm[i], (s) => {
-        s.ball(0.062, a.top, 0, -0.005, 0, 'fabric', undefined, 14);
-        s.add(new CapsuleGeometry(0.044, UPPER - 0.03, 5, 14), shortSleeve ? a.skin : a.top, shortSleeve ? 'matte' : 'fabric', 0, -UPPER / 2, 0);
-        if (shortSleeve) s.cyl(0.056, 0.06, 0.13, a.top, 0, -0.14, 0, 'fabric');
+        s.ball(0.062, a.top, 0, -0.005, 0, 'fabric', undefined, 10);
+        s.add(new CapsuleGeometry(0.044, UPPER - 0.03, 3, 9), shortSleeve ? a.skin : a.top, 'matte', 0, -UPPER / 2, 0);
+        if (shortSleeve) s.cyl(0.056, 0.06, 0.13, a.top, 0, -0.14, 0, 'fabric', undefined, 10);
       });
       build(this.fore[i], (s) => {
-        s.add(new CapsuleGeometry(0.037, FORE - 0.05, 5, 14), shortSleeve ? a.skin : a.top, shortSleeve ? 'matte' : 'fabric', 0, -FORE / 2, 0);
-        s.ball(0.043, a.skin, 0, -FORE - 0.012, 0.004, 'matte', { sx: 0.72, sy: 1.15 }, 14);
-        s.ball(0.016, a.skin, side * -0.026, -FORE + 0.004, 0.026, 'matte', { sy: 1.5 }, 8);
+        s.add(new CapsuleGeometry(0.037, FORE - 0.05, 3, 9), shortSleeve ? a.skin : a.top, 'matte', 0, -FORE / 2, 0);
+        s.ball(0.043, a.skin, 0, -FORE - 0.012, 0.004, 'matte', { sx: 0.72, sy: 1.15 }, 9);
+        s.ball(0.016, a.skin, side * -0.026, -FORE + 0.004, 0.026, 'matte', { sy: 1.5 }, 6);
       });
       build(this.leg[i], (s) => {
-        s.add(new CapsuleGeometry(0.069, THIGH - 0.08, 5, 16), a.bottomStyle === 'skirt' ? a.skin : a.bottom, a.bottomStyle === 'skirt' ? 'matte' : 'fabric', 0, -THIGH / 2, 0);
+        s.add(new CapsuleGeometry(0.069, THIGH - 0.08, 3, 11), a.bottomStyle === 'skirt' ? a.skin : a.bottom, 'matte', 0, -THIGH / 2, 0);
       });
       build(this.shin[i], (s) => {
-        s.add(new CapsuleGeometry(0.052, SHIN - 0.08, 5, 14), bare ? a.skin : a.bottom, bare ? 'matte' : 'fabric', 0, -SHIN / 2, 0);
+        s.add(new CapsuleGeometry(0.052, SHIN - 0.08, 3, 10), bare ? a.skin : a.bottom, 'matte', 0, -SHIN / 2, 0);
         s.box(0.105, 0.075, 0.225, a.shoes, 0, -SHIN - 0.062, 0.042, 'gloss', undefined, 0.034);
       });
       this.arm[i].position.set(side * 0.192, 0.425, 0);
@@ -367,7 +430,42 @@ export class Person {
     this.head.position.y = TORSO + 0.245;
     this.torso.add(this.head);
     this.body.add(this.torso);
-    this.root.add(this.body);
+    this.body.updateMatrixWorld(true);
+    const pieces: BufferGeometry[] = [];
+    const at = new Vector3();
+    for (const [bone, s] of parts)
+      for (const g of s.geometries().values()) {
+        const n = g.getAttribute('position').count;
+        const index = new Uint8Array(n * 4);
+        const weight = new Uint8Array(n * 4);
+        for (let v = 0; v < n; v++) {
+          index[v * 4] = bones.indexOf(bone);
+          weight[v * 4] = 255;
+        }
+        g.deleteAttribute('uv');
+        g.setAttribute('skinIndex', new BufferAttribute(index, 4));
+        g.setAttribute('skinWeight', new BufferAttribute(weight, 4, true));
+        at.setFromMatrixPosition(bone.matrixWorld);
+        pieces.push(g.translate(at.x, at.y, at.z));
+      }
+    this.mesh = new SkinnedMesh(mergeGeometries(pieces)!, this.palette.get('matte'));
+    for (const g of pieces) g.dispose();
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.add(this.body);
+    this.mesh.bind(new Skeleton(bones));
+    // folga para o braço erguido e para quem deita na mesa: evita refazer a esfera a cada pose
+    this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.35);
+    this.root.add(this.mesh);
+  }
+
+  /** Luz do lugar onde a pessoa está. */
+  tint(c: Color): void {
+    this.palette.tint(c);
+  }
+
+  /** De longe, a sombra vira só a mancha no chão. */
+  set shadow(on: boolean) {
+    this.mesh.castShadow = on;
   }
 
   /** Altura do topo da cabeça agora, para o balão. */
@@ -410,7 +508,7 @@ export class Person {
         release(this.heldMesh);
         this.heldMesh.removeFromParent();
       }
-      this.heldMesh = heldModel(held);
+      this.heldMesh = heldModel(held, this.look.skin)?.build(this.palette, false) ?? null;
       if (this.heldMesh) {
         this.heldMesh.position.y = -FORE - 0.02;
         this.heldMesh.rotation.x = Math.PI / 2;
@@ -421,6 +519,8 @@ export class Person {
 
   dispose(): void {
     release(this.root);
+    this.mesh.skeleton.dispose();
+    this.palette.dispose();
     this.root.removeFromParent();
   }
 }

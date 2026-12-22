@@ -3,31 +3,27 @@ import { TILE } from '../art/api';
 import { roomTheme } from '../art/theme';
 import { layoutProjectRoom } from '../world/layout/room';
 import { furnitureCenter } from './furniture';
-import { direction, fitDistance, FLOOR, onFloor, standOf, wallCut } from './view';
+import { inRect } from '../world/layout/geometry';
+import { direction, fitDistance, standOf, wallCut } from './view';
 
-const layout = layoutProjectRoom({ id: 'sala', slot: 0, seed: 3 }, roomTheme(3));
+const layout = layoutProjectRoom({ id: 'sala', slot: 5, seed: 3 }, roomTheme(3));
 
-describe('lugar do agente na sala 3D', () => {
+describe('lugar do agente no prédio em 3D', () => {
   it('sentado, fica no assento que a simulação reservou, dentro do piso', () => {
     const desks = layout.spots.filter((s) => s.kind === 'desk');
     expect(desks.length).toBeGreaterThan(0);
     for (const spot of desks) {
       const chair = layout.furniture.find((f) => f.id === spot.furnitureId)!;
-      const at = standOf({ x: spot.x, y: spot.y, dir: spot.dir, seated: true, offX: 0, offY: 0 }, layout.rect, spot, chair);
-      const c = furnitureCenter(chair, layout.rect);
+      const at = standOf({ x: spot.x, y: spot.y, dir: spot.dir, seated: true, offX: 0, offY: 0 }, spot, chair);
+      const c = furnitureCenter(chair);
       expect(Math.hypot(at.x - c.x, at.z - c.z)).toBeLessThan(0.25);
       expect(at.seat).toBeGreaterThan(0.3);
-      expect(onFloor(at.x, at.z)).toBe(true);
+      expect(inRect(layout.rect, Math.floor(at.x), Math.floor(at.z))).toBe(true);
     }
   });
 
-  it('em pé, segue a posição da simulação; no corredor, está fora da sala', () => {
-    const at = (tx: number, ty: number) => standOf({ x: tx * TILE, y: ty * TILE, dir: 'left', seated: false, offX: 0, offY: 0 }, layout.rect);
-    const inside = at(layout.rect.x + 5, layout.rect.y + 9);
-    expect(inside).toMatchObject({ x: 5, z: 9, seat: 0 });
-    expect(onFloor(inside.x, inside.z)).toBe(true);
-    const hall = at(layout.rect.x + 8, layout.rect.y + 13);
-    expect(onFloor(hall.x, hall.z)).toBe(false);
+  it('em pé, segue a posição da simulação', () => {
+    expect(standOf({ x: 85 * TILE, y: 9 * TILE, dir: 'left', seated: false, offX: 8, offY: 0 })).toMatchObject({ x: 85.5, z: 9, seat: 0 });
   });
 });
 
@@ -51,7 +47,7 @@ describe('paredes que abaixam', () => {
 
 describe('enquadramento', () => {
   it('a sala inteira cabe na área livre, em qualquer ângulo', () => {
-    const size = { x: FLOOR.x1 - FLOOR.x0, y: 2.7, z: FLOOR.z1 - FLOOR.z0 };
+    const size = { x: 15, y: 2.7, z: 9 };
     const tanY = Math.tan((14 * Math.PI) / 180);
     for (const aspect of [0.5, 1, 1.8])
       for (let a = 0; a < 6.28; a += 0.4) {

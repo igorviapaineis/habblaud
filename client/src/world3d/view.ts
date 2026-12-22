@@ -1,14 +1,8 @@
-// Contas do protótipo 3D sem nada de desenho: enquadramento, paredes que abaixam e o lugar de cada agente na sala.
+// Contas da vista em 3D sem nada de desenho: enquadramento, paredes que abaixam e o lugar de cada agente no prédio.
 import { TILE } from '../art/api';
 import type { Character } from '../world/sim/character';
-import type { FurniturePlacement, SpotDef, TileRect } from '../world/layout/types';
+import type { FurniturePlacement, SpotDef } from '../world/layout/types';
 import { furnitureCenter, SEAT_Y, YAW } from './furniture';
-
-/** Piso da sala em tiles dela: a parede norte (linhas 0 e 1 no 2D) vira uma parede em pé na linha 2. */
-export const FLOOR = { x0: 0.5, x1: 15.5, z0: 2, z1: 11 } as const;
-export const WALL_H = 2.7;
-/** Centro do piso: a origem da cena. */
-export const CENTER = { x: (FLOOR.x0 + FLOOR.x1) / 2, z: (FLOOR.z0 + FLOOR.z1) / 2 } as const;
 
 export interface Vec {
   x: number;
@@ -53,7 +47,7 @@ export function wallCut(normal: { x: number; z: number }, camera: { x: number; z
 }
 
 export interface Stand {
-  /** Tiles da sala. */
+  /** Tiles do prédio. */
   x: number;
   z: number;
   /** Altura do assento (0 = em pé). */
@@ -64,21 +58,16 @@ export interface Stand {
 type Placed = Pick<Character, 'x' | 'y' | 'dir' | 'seated' | 'offX' | 'offY'>;
 
 /**
- * Onde o agente fica na sala. Sentado, vale o centro do assento: `ch.x` e `ch.y` trazem ajustes de pixel da vista
+ * Onde o agente fica no prédio. Sentado, vale o centro do assento: `ch.x` e `ch.y` trazem ajustes de pixel da vista
  * antiga. Em pé, vale a posição da simulação.
  */
-export function standOf(ch: Placed, rect: TileRect, spot?: SpotDef, chair?: FurniturePlacement): Stand {
+export function standOf(ch: Placed, spot?: SpotDef, chair?: FurniturePlacement): Stand {
   const yaw = YAW[ch.dir];
   if (ch.seated && spot?.seated && chair) {
-    const c = furnitureCenter(chair, rect);
+    const c = furnitureCenter(chair);
     // um pouco à frente do centro, para as mãos chegarem ao teclado
     const lean = chair.kind.startsWith('office_chair') ? 0.22 : 0.04;
     return { x: c.x + Math.sin(yaw) * lean, z: c.z + Math.cos(yaw) * lean, seat: SEAT_Y[chair.kind] ?? 0.45, yaw };
   }
-  return { x: (ch.x + ch.offX) / TILE - rect.x, z: (ch.y + ch.offY) / TILE - rect.y, seat: 0, yaw };
-}
-
-/** O ponto está no piso da sala (com a soleira da porta)? */
-export function onFloor(x: number, z: number): boolean {
-  return x > FLOOR.x0 && x < FLOOR.x1 && z > FLOOR.z0 - 0.25 && z < FLOOR.z1 + 0.25;
+  return { x: (ch.x + ch.offX) / TILE, z: (ch.y + ch.offY) / TILE, seat: 0, yaw };
 }

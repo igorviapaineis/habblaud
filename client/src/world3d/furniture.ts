@@ -1,4 +1,4 @@
-// Móveis da sala em 3D. Cada um é desenhado com o centro do footprint na origem, a frente virada para +Z (sul) e
+// Móveis do escritório em 3D. Cada um é desenhado com o centro do footprint na origem, a frente virada para +Z (sul) e
 // 1 unidade = 1 tile. Quem não tem modelo aqui vira um bloco simples (a sala nunca fica com buraco).
 import { type BufferGeometry, CircleGeometry, LatheGeometry, PlaneGeometry, TorusGeometry, Vector2 } from 'three';
 import { FURNITURE, TILE, type FurnitureKind } from '../art/api';
@@ -16,9 +16,10 @@ type Maker = (s: Shape, o: Look) => void;
 
 export const DESK_H = 0.78;
 /** Altura do assento, para quem senta. */
-export const SEAT_Y: Partial<Record<FurnitureKind, number>> = { office_chair: 0.5, office_chair_front: 0.5, stool: 0.52, armchair: 0.42, beanbag: 0.3 };
+export const SEAT_Y: Partial<Record<FurnitureKind, number>> = { office_chair: 0.5, office_chair_front: 0.5, stool: 0.52, armchair: 0.42, beanbag: 0.3, cafe_chair: 0.47, sofa: 0.42, bench: 0.46 };
 export const YAW = { down: 0, up: Math.PI, right: Math.PI / 2, left: -Math.PI / 2 } as const;
 /** Tela do monitor na mesa: centro e tamanho, com a frente para +Z. */
+export const ARCADE_SCREEN = { x: 0, y: 1.33, z: 0.03, w: 0.58, h: 0.42, rx: -0.3 } as const;
 export const SCREEN = { x: 0, y: DESK_H + 0.42, z: -0.115, w: 0.82, h: 0.47 } as const;
 
 const WOOD: Record<string, string> = { wood: '#c48d5a', white: '#f3f0ea', dark: '#6b4a38' };
@@ -75,6 +76,20 @@ const laptop = (s: Shape, x: number, y: number, z: number, ry: number): void => 
     s.box(0.4, 0.26, 0.014, STEEL, 0, 0.01, -0.17, 'metal', { rx: -0.25 });
     s.slab(0.36, 0.22, 0.004, '#7fb4e6', 0, 0.03, -0.159, 'gloss', { rx: -0.25 });
   });
+};
+
+const COUNTER_H = 0.92;
+/** Módulo de bancada: encosta no vizinho, sem fresta. */
+const counter = (s: Shape, drawers: boolean): void => {
+  s.slab(1, 0.1, 0.6, '#6b7280', 0, 0, -0.12).slab(1, COUNTER_H - 0.15, 0.68, '#f1ede4', 0, 0.1, -0.12, 'gloss');
+  s.box(1.002, 0.05, 0.76, '#8d6a4c', 0, COUNTER_H - 0.05, -0.1, 'wood');
+  if (drawers) for (let i = 0; i < 3; i++) s.box(0.9, 0.22, 0.02, '#fbf8f1', 0, 0.13 + i * 0.245, 0.23, 'gloss').slab(0.26, 0.02, 0.025, STEEL, 0, 0.29 + i * 0.245, 0.25, 'metal');
+  else for (const x of [-0.235, 0.235]) s.box(0.43, 0.7, 0.02, '#fbf8f1', x, 0.13, 0.23, 'gloss').slab(0.02, 0.2, 0.025, STEEL, x * 0.25, 0.48, 0.25, 'metal');
+};
+
+/** Torneira pescoço de ganso, com o bico para +Z. */
+const tap = (s: Shape, x: number, y: number, z: number): void => {
+  s.cyl(0.014, 0.018, 0.22, STEEL, x, y, z, 'metal', undefined, 8).add(new TorusGeometry(0.055, 0.013, 6, 10, Math.PI), STEEL, 'metal', x, y + 0.22, z + 0.055, { ry: Math.PI / 2 }).cyl(0.013, 0.013, 0.05, STEEL, x, y + 0.17, z + 0.11, 'metal', undefined, 8);
 };
 
 const papers = (s: Shape, rnd: () => number, x: number, y: number, z: number): void => {
@@ -297,6 +312,130 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     for (let i = 0; i < 4; i++) s.box(0.55, 0.24, 0.02, '#a5afbc', 0, 0.05 + i * 0.265, 0.15, 'gloss').box(0.18, 0.025, 0.03, '#e3e7ec', 0, 0.19 + i * 0.265, 0.17, 'metal');
     s.box(0.3, 0.13, 0.22, '#d8c3a0', -0.08, 1.12, -0.15, 'fabric');
   },
+  glass_partition: (s, o) => {
+    const along = o.variant === 'h' || !o.variant;
+    s.at(0, 0, 0, along ? 0 : Math.PI / 2, () => {
+      s.slab(1, 1.05, 0.03, '#cfe9f4', 0, 0.08, 0, 'glass').slab(1, 0.08, 0.08, '#aab2be', 0, 0, 0, 'metal').slab(1, 0.045, 0.06, '#c3c9d1', 0, 1.12, 0, 'metal');
+      for (const x of [-0.485, 0.485]) s.slab(0.03, 1.12, 0.06, '#aab2be', x, 0, 0, 'metal');
+    });
+  },
+  water_cooler: (s) => {
+    s.box(0.42, 0.95, 0.4, '#eef1f4', 0, 0, -0.18, 'gloss').box(0.3, 0.2, 0.05, '#5c667c', 0, 0.62, 0.02, 'gloss');
+    for (const [x, c] of [[-0.07, '#4f8fe0'], [0.07, '#e05a5a']] as const) s.box(0.05, 0.05, 0.05, c, x, 0.74, 0.05, 'gloss');
+    s.cyl(0.15, 0.15, 0.3, '#9fd4f2', 0, 1.03, -0.18, 'gloss', undefined, 18).cyl(0.06, 0.15, 0.08, '#9fd4f2', 0, 0.95, -0.18, 'gloss', undefined, 18).cyl(0.155, 0.155, 0.02, '#7fbde4', 0, 1.18, -0.18, 'gloss', undefined, 18);
+    s.cyl(0.045, 0.035, 0.3, '#ffffff', 0.25, 0.55, -0.12, 'gloss', undefined, 10);
+  },
+  counter: (s, o) => {
+    counter(s, o.variant === 'drawers');
+    s.cyl(0.1, 0.07, 0.06, CREAM, -0.2, COUNTER_H, -0.18, 'gloss');
+    for (let i = 0; i < 4; i++) s.ball(0.045, pick(o.rnd, ['#d3604f', '#e5b34c', '#7fb35a']), -0.2 + Math.cos(i * 1.6) * 0.05, COUNTER_H + 0.07, -0.18 + Math.sin(i * 1.6) * 0.05, 'gloss', undefined, 8);
+    s.cyl(0.05, 0.05, 0.2, pick(o.rnd, ['#c9713f', '#6f9bb8', '#5d9467']), 0.24, COUNTER_H, -0.26, 'gloss').cyl(0.052, 0.052, 0.03, '#8a5a3c', 0.24, COUNTER_H + 0.2, -0.26, 'wood');
+  },
+  counter_sink: (s) => {
+    counter(s, false);
+    s.box(0.62, 0.02, 0.42, '#c3c9d1', 0, COUNTER_H - 0.005, -0.06, 'metal').slab(0.52, 0.012, 0.32, '#5d6573', 0, COUNTER_H + 0.008, -0.04, 'gloss');
+    tap(s, 0, COUNTER_H, -0.26);
+    s.cyl(0.03, 0.03, 0.13, '#7fb35a', 0.36, COUNTER_H, -0.3, 'gloss', undefined, 10);
+  },
+  coffee_machine: (s) => {
+    counter(s, true);
+    const y = COUNTER_H;
+    s.box(0.6, 0.5, 0.36, '#343944', 0, y, -0.24, 'gloss').box(0.64, 0.06, 0.46, STEEL, 0, y, -0.18, 'metal').box(0.62, 0.12, 0.44, STEEL, 0, y + 0.4, -0.2, 'metal');
+    s.box(0.16, 0.05, 0.14, STEEL, 0, y + 0.3, 0, 'metal').cyl(0.02, 0.015, 0.05, STEEL, 0, y + 0.25, 0, 'metal', undefined, 8);
+    s.slab(0.12, 0.06, 0.01, '#7fd0ff', 0.17, y + 0.43, 0.025, 'glow').ball(0.018, '#5fd07a', -0.2, y + 0.46, 0.022, 'glow', undefined, 6).ball(0.018, '#f2c14e', -0.13, y + 0.46, 0.022, 'glow', undefined, 6);
+    mug(s, '#ffffff', 0, y + 0.06, 0);
+    s.cyl(0.11, 0.075, 0.16, '#7a5236', 0.12, y + 0.52, -0.22, 'gloss');
+    for (let i = 0; i < 3; i++) s.cyl(0.042, 0.034, 0.08, '#ffffff', -0.2 + i * 0.09, y + 0.52, -0.22, 'gloss', undefined, 10);
+  },
+  microwave: (s) => {
+    counter(s, false);
+    const y = COUNTER_H;
+    s.box(0.7, 0.38, 0.42, '#e6e9ed', 0, y, -0.2, 'gloss').box(0.44, 0.27, 0.02, '#2b303a', -0.09, y + 0.055, 0.015, 'gloss').slab(0.02, 0.25, 0.03, STEEL, 0.155, y + 0.065, 0.03, 'metal');
+    s.slab(0.12, 0.05, 0.012, '#7be08a', 0.25, y + 0.27, 0.015, 'glow');
+    for (let i = 0; i < 6; i++) s.slab(0.03, 0.025, 0.012, '#9aa2ae', 0.21 + (i % 2) * 0.07, y + 0.08 + Math.floor(i / 2) * 0.055, 0.015);
+  },
+  fridge: (s) => {
+    s.box(0.9, 1.92, 0.72, '#dfe5ea', 0, 0.03, -0.12, 'gloss', undefined, 0.05).box(0.86, 0.55, 0.03, '#eef2f5', 0, 1.36, 0.25, 'gloss').box(0.86, 1.27, 0.03, '#eef2f5', 0, 0.06, 0.25, 'gloss');
+    s.box(0.035, 0.3, 0.05, STEEL, -0.35, 1.46, 0.28, 'metal').box(0.035, 0.5, 0.05, STEEL, -0.35, 0.72, 0.28, 'metal');
+    s.slab(0.15, 0.19, 0.006, '#fff3b0', 0.13, 1.02, 0.267).slab(0.13, 0.16, 0.006, '#ffd1dc', 0.0, 0.86, 0.267, 'matte', { rz: 0.12 }).slab(0.05, 0.05, 0.012, '#e05a5a', 0.13, 1.19, 0.268, 'gloss');
+  },
+  vending_machine: (s, o) => {
+    s.box(0.94, 1.95, 0.74, '#c94a52', 0, 0.02, -0.1, 'gloss', undefined, 0.05).slab(0.58, 1.25, 0.02, '#fff3d2', -0.12, 0.58, 0.272, 'glow');
+    const snacks = ['#e05a5a', '#f2c14e', '#3f7fd8', '#4cae6a', '#ec8a3c', '#8d66cf', '#e47aa8'];
+    for (let row = 0; row < 5; row++) {
+      s.slab(0.58, 0.02, 0.06, '#c9b98a', -0.12, 0.6 + row * 0.24, 0.3, 'metal');
+      for (let k = 0; k < 4; k++) s.slab(0.09, 0.15, 0.03, pick(o.rnd, snacks), -0.33 + k * 0.14, 0.62 + row * 0.24, 0.3, 'gloss');
+    }
+    s.slab(0.6, 1.27, 0.012, '#cfe9f4', -0.12, 0.57, 0.335, 'glass').box(0.2, 0.62, 0.03, '#2f333d', 0.32, 0.98, 0.28, 'gloss').slab(0.12, 0.06, 0.012, '#7fd0ff', 0.32, 1.46, 0.3, 'glow');
+    for (let i = 0; i < 6; i++) s.slab(0.035, 0.035, 0.012, '#d9dde3', 0.29 + (i % 2) * 0.06, 1.16 + Math.floor(i / 2) * 0.07, 0.3);
+    s.box(0.58, 0.2, 0.03, '#22262f', -0.12, 0.2, 0.275, 'gloss');
+  },
+  cafe_chair: (s) => {
+    s.box(0.42, 0.04, 0.4, '#d9a066', 0, 0.42, 0, 'wood').box(0.4, 0.2, 0.035, '#d9a066', 0, 0.68, -0.2, 'wood', { rx: -0.1 });
+    for (const x of [-0.17, 0.17]) {
+      s.cyl(0.014, 0.012, 0.42, '#4a505c', x, 0, 0.16, 'metal', undefined, 7).cyl(0.014, 0.012, 0.88, '#4a505c', x, 0, -0.18, 'metal', { rx: -0.05 }, 7);
+    }
+  },
+  sofa: (s) => {
+    const c = '#5f7fa8';
+    const light = mix(c, '#ffffff', 0.14);
+    s.box(2.7, 0.24, 0.84, mix(c, '#1a2433', 0.18), 0, 0.09, -0.04, 'fabric').box(2.7, 0.6, 0.24, c, 0, 0.22, -0.38, 'fabric', { rx: -0.08 }, 0.08);
+    for (const x of [-1.33, 1.33]) s.box(0.24, 0.5, 0.86, c, x, 0.09, -0.03, 'fabric', undefined, 0.09);
+    for (let i = 0; i < 3; i++) s.box(0.78, 0.15, 0.62, light, (i - 1) * 0.8, 0.31, 0.06, 'fabric', undefined, 0.05).box(0.76, 0.36, 0.16, light, (i - 1) * 0.8, 0.44, -0.24, 'fabric', { rx: -0.16 }, 0.06);
+    s.box(0.34, 0.32, 0.12, '#e5b34c', -0.98, 0.47, -0.1, 'fabric', { rx: -0.3, rz: 0.12 }, 0.05).box(0.34, 0.32, 0.12, '#d3604f', 0.98, 0.47, -0.1, 'fabric', { rx: -0.3, rz: -0.1 }, 0.05);
+    for (const x of [-1.25, 1.25]) for (const z of [-0.36, 0.3]) s.cyl(0.03, 0.022, 0.1, '#6b4a38', x, 0, z, 'wood', undefined, 8);
+  },
+  bench: (s) => {
+    for (const z of [-0.16, 0, 0.16]) s.box(1.75, 0.05, 0.13, '#c48d5a', 0, 0.41, z, 'wood');
+    for (const x of [-0.7, 0.7]) s.box(0.06, 0.41, 0.42, '#4a505c', x, 0, 0, 'metal');
+  },
+  reception_desk: (s, o) => {
+    s.box(2.9, 0.98, 0.16, '#a87850', 0, 0, 0.32, 'wood').box(3, 0.05, 0.36, '#f1ede4', 0, 0.98, 0.28, 'gloss').box(2.86, 0.05, 0.66, '#8d6a4c', 0, 0.72, -0.05, 'wood');
+    for (const x of [-1.4, 1.4]) s.box(0.12, 0.98, 0.72, '#a87850', x, 0, -0.02, 'wood');
+    for (let i = 0; i < 9; i++) s.slab(0.05, 0.8, 0.03, '#c99a6c', -1.2 + i * 0.3, 0.09, 0.415, 'wood');
+    s.slab(2.6, 0.03, 0.02, '#ffe0a8', 0, 0.92, 0.41, 'glow');
+    laptop(s, -0.55, 0.77, -0.08, Math.PI);
+    s.cyl(0.075, 0.09, 0.025, STEEL, 0.95, 1.03, 0.3, 'metal').ball(0.062, '#e2b659', 0.95, 1.05, 0.3, 'metal', { sy: 0.75 }, 12);
+    papers(s, o.rnd, 0.35, 0.77, -0.05);
+    s.cyl(0.05, 0.06, 0.16, '#6f9bb8', -1.15, 1.03, 0.28, 'gloss');
+    foliage(s, o.rnd, -1.15, 1.27, 0.28, 0.11, 12, 0.1);
+  },
+  pingpong_table: (s) => {
+    const y = 0.74;
+    s.box(2.9, 0.045, 1.6, '#2f72b8', 0, y - 0.045, 0, 'gloss');
+    for (const z of [-0.785, 0, 0.785]) s.slab(2.9, 0.003, z ? 0.03 : 0.014, '#f4f6f8', 0, y, z);
+    for (const x of [-1.435, 1.435]) s.slab(0.03, 0.003, 1.6, '#f4f6f8', x, y, 0);
+    s.slab(0.012, 0.15, 1.72, '#dfe7ee', 0, y, 0, 'glass').slab(0.02, 0.015, 1.72, '#ffffff', 0, y + 0.15, 0);
+    for (const z of [-0.86, 0.86]) s.slab(0.03, 0.18, 0.03, '#3a3f4b', 0, y - 0.02, z, 'metal');
+    for (const x of [-1.05, 1.05]) for (const z of [-0.55, 0.55]) s.cyl(0.025, 0.025, y - 0.05, '#3a3f4b', x, 0, z, 'metal', undefined, 8);
+    for (const x of [-1.05, 1.05]) s.slab(0.04, 0.04, 1.1, '#3a3f4b', x, 0.18, 0, 'metal');
+  },
+  arcade: (s) => {
+    const c = '#5b3f9a';
+    s.box(0.82, 0.95, 0.74, c, 0, 0, -0.08, 'gloss').box(0.82, 0.95, 0.36, c, 0, 0.9, -0.27, 'gloss');
+    for (const x of [-0.4, 0.4]) s.box(0.05, 1.85, 0.66, mix(c, '#ffffff', 0.12), x, 0, -0.12, 'gloss').slab(0.052, 0.5, 0.1, '#e47aa8', x, 0.4, 0, 'gloss', { rx: 0.5 }).slab(0.053, 0.5, 0.06, '#36b0b0', x, 0.4, 0.12, 'gloss', { rx: 0.5 });
+    s.box(0.66, 0.5, 0.03, '#1a1f2e', 0, 1.08, 0.0, 'gloss', { rx: -0.3 });
+    s.box(0.8, 0.2, 0.3, '#f2c14e', 0, 1.68, -0.02, 'glow').box(0.76, 0.05, 0.32, mix(c, '#ffffff', 0.3), 0, 0.93, 0.2, 'gloss', { rx: 0.16 });
+    s.cyl(0.012, 0.012, 0.1, '#2a2e38', -0.2, 0.97, 0.2, 'metal', undefined, 6).ball(0.035, '#e05a5a', -0.2, 1.08, 0.2, 'gloss', undefined, 8);
+    ['#3f7fd8', '#f2c14e', '#4cae6a'].forEach((k, i) => s.cyl(0.028, 0.028, 0.025, k, 0.06 + i * 0.09, 0.965, 0.21, 'gloss', { rx: 0.16 }, 10));
+    s.box(0.3, 0.26, 0.02, '#33235c', 0, 0.42, 0.295, 'gloss').slab(0.03, 0.06, 0.012, '#f2a03d', -0.06, 0.55, 0.31, 'glow').slab(0.03, 0.06, 0.012, '#f2a03d', 0.06, 0.55, 0.31, 'glow');
+  },
+  toilet_stall: (s) => {
+    const c = '#a9c4cf';
+    for (const x of [-0.97, 0.97]) s.slab(0.05, 1.75, 1.8, c, x, 0.14, 0, 'gloss');
+    for (const [x, w] of [[-0.72, 0.5], [0.72, 0.5]] as const) s.slab(w, 1.75, 0.05, c, x, 0.14, 0.9, 'gloss');
+    s.box(0.9, 1.68, 0.04, mix(c, '#ffffff', 0.35), 0, 0.17, 0.9, 'gloss').box(0.03, 0.12, 0.05, STEEL, 0.34, 0.95, 0.94, 'metal').slab(0.1, 0.035, 0.012, '#5fb074', 0.34, 1.14, 0.925, 'glow');
+    s.slab(2, 0.05, 0.06, STEEL, 0, 1.9, 0.9, 'metal');
+    for (const x of [-0.97, -0.47, 0.47, 0.97]) s.cyl(0.022, 0.022, 0.15, STEEL, x, 0, 0.9, 'metal', undefined, 6);
+    s.box(0.42, 0.4, 0.2, '#ffffff', 0, 0.42, -0.78, 'gloss').cyl(0.2, 0.14, 0.4, '#ffffff', 0, 0, -0.42, 'gloss', { sz: 1.25 }, 18).cyl(0.215, 0.215, 0.04, '#eef2f5', 0, 0.4, -0.42, 'gloss', { sz: 1.25 }, 20).cyl(0.13, 0.13, 0.005, '#a9c9de', 0, 0.44, -0.4, 'gloss', { sz: 1.25 }, 16);
+    s.cyl(0.055, 0.055, 0.12, '#ffffff', -0.88, 0.7, -0.4, 'matte', { rz: Math.PI / 2 }, 12);
+  },
+  sink: (s) => {
+    s.box(0.98, 0.09, 0.56, '#ffffff', 0, 0.8, -0.18, 'gloss').cyl(0.21, 0.21, 0.012, '#c3d8e2', 0, 0.885, -0.13, 'gloss', { sz: 0.75 }, 22).cyl(0.03, 0.03, 0.004, '#7d8592', 0, 0.898, -0.13, 'metal', undefined, 10);
+    s.cyl(0.05, 0.065, 0.8, '#eef2f5', 0, 0, -0.26, 'gloss');
+    tap(s, 0, 0.89, -0.37);
+    s.cyl(0.032, 0.032, 0.12, '#e47aa8', 0.33, 0.89, -0.32, 'gloss', undefined, 10).cyl(0.01, 0.01, 0.05, '#ffffff', 0.33, 1.01, -0.32, 'gloss', undefined, 6);
+  },
   floor_lamp: (s) => void s.cyl(0.17, 0.19, 0.035, '#6b4a38', 0, 0, 0, 'wood').cyl(0.016, 0.016, 1.45, '#b98a4a', 0, 0.03, 0, 'metal', undefined, 10).cyl(0.17, 0.27, 0.32, '#ffe6bd', 0, 1.4, 0, 'glow', undefined, 28),
 };
 
@@ -307,6 +446,8 @@ export function furnitureYaw(f: Pick<FurniturePlacement, 'kind' | 'variant' | 't
     case 'office_chair':
       return Math.PI;
     case 'armchair':
+    case 'cafe_chair':
+    case 'sofa':
       return YAW[(f.variant ?? 'down') as keyof typeof YAW] ?? 0;
     case 'binder_shelf':
     case 'filing_cabinet':
@@ -320,10 +461,10 @@ export function furnitureYaw(f: Pick<FurniturePlacement, 'kind' | 'variant' | 't
   }
 }
 
-/** Centro do móvel em tiles da sala (0,0 = canto noroeste do retângulo dela). */
-export function furnitureCenter(f: Pick<FurniturePlacement, 'kind' | 'tx' | 'ty' | 'dx' | 'dy'>, rect: TileRect): { x: number; z: number } {
+/** Centro do móvel, em tiles do prédio. */
+export function furnitureCenter(f: Pick<FurniturePlacement, 'kind' | 'tx' | 'ty' | 'dx' | 'dy'>): { x: number; z: number } {
   const fp = FURNITURE[f.kind].footprint;
-  return { x: f.tx - rect.x + fp.w / 2 + (f.dx ?? 0) / TILE, z: f.ty - rect.y + fp.h / 2 + (f.dy ?? 0) / TILE };
+  return { x: f.tx + fp.w / 2 + (f.dx ?? 0) / TILE, z: f.ty + fp.h / 2 + (f.dy ?? 0) / TILE };
 }
 
 /** Desenha um móvel na origem de `s`. */

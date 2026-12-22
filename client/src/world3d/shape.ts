@@ -1,9 +1,9 @@
-// Montagem dos modelos do protótipo 3D: formas simples pintadas por vértice e juntadas por acabamento. Uma sala inteira
+// Montagem dos modelos da vista em 3D: formas simples pintadas por vértice e juntadas por acabamento. Uma área inteira
 // de móveis vira uma malha por acabamento (poucas chamadas de desenho), e nenhum modelo vem de arquivo.
 import {
   BoxGeometry,
   BufferAttribute,
-  type BufferGeometry,
+  BufferGeometry,
   CanvasTexture,
   Color,
   CylinderGeometry,
@@ -21,10 +21,9 @@ import {
   Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../../shared/hash';
 
-export type Finish = 'matte' | 'fabric' | 'wood' | 'gloss' | 'metal' | 'leaf' | 'glow';
+export type Finish = 'matte' | 'fabric' | 'wood' | 'gloss' | 'metal' | 'leaf' | 'glow' | 'glass';
 
 export interface Turn {
   rx?: number;
@@ -78,10 +77,11 @@ function weave(ctx: CanvasRenderingContext2D): void {
     }
 }
 
+const GLOW = 1.1;
 const finishes = new Map<Finish, MeshStandardMaterial>();
 
-/** Material de cada acabamento: um só para a página inteira (a cor é do vértice). */
-export function finish(kind: Finish): MeshStandardMaterial {
+/** O modelo de cada acabamento (a cor é do vértice). Quem desenha usa a cópia da sua `Palette`. */
+function finish(kind: Finish): MeshStandardMaterial {
   let m = finishes.get(kind);
   if (m) return m;
   m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
@@ -101,10 +101,72 @@ export function finish(kind: Finish): MeshStandardMaterial {
     m.side = DoubleSide;
   } else if (kind === 'glow') {
     m.emissive = new Color('#ffcf8a');
-    m.emissiveIntensity = 1.1;
+    m.emissiveIntensity = GLOW;
+  } else if (kind === 'glass') {
+    m.roughness = 0.08;
+    m.transparent = true;
+    m.opacity = 0.3;
+    m.depthWrite = false;
   }
   finishes.set(kind, m);
   return m;
+}
+
+/**
+ * Materiais de uma área, da rua ou de um personagem: as texturas são as mesmas para todos, mas a luz (`tint`) é de cada
+ * um. É assim que uma sala apaga sem apagar a vizinha, e sem lâmpada na cena.
+ */
+export class Palette {
+  private readonly mats = new Map<Finish, MeshStandardMaterial>();
+  private readonly own: MeshStandardMaterial[] = [];
+  private readonly light = new Color(1, 1, 1);
+
+  get(kind: Finish): MeshStandardMaterial {
+    let m = this.mats.get(kind);
+    if (!m) {
+      this.mats.set(kind, (m = finish(kind).clone()));
+      m.color.copy(this.light);
+    }
+    return m;
+  }
+
+  /** Material feito só para esta área (piso, papel de parede): segue a mesma luz. */
+  add(m: MeshStandardMaterial): MeshStandardMaterial {
+    m.color.copy(this.light);
+    this.own.push(m);
+    return m;
+  }
+
+  tint(c: Color): void {
+    if (this.light.equals(c)) return;
+    this.light.copy(c);
+    for (const m of this.mats.values()) m.color.copy(c);
+    for (const m of this.own) m.color.copy(c);
+  }
+
+  /** Força do que acende (abajur, letreiro): 0 apagado, 1 aceso. */
+  power(k: number): void {
+    const m = this.mats.get('glow');
+    if (m) m.emissiveIntensity = GLOW * k;
+  }
+
+  /** Uma malha por acabamento, com geometrias que podem ser divididas entre vários modelos. */
+  meshes(model: Map<Finish, BufferGeometry>, shadow = true): Group {
+    const out = new Group();
+    for (const [kind, g] of model) {
+      const mesh = new Mesh(g, this.get(kind));
+      const solid = kind !== 'glow' && kind !== 'glass';
+      mesh.castShadow = shadow && solid;
+      mesh.receiveShadow = solid;
+      out.add(mesh);
+    }
+    return out;
+  }
+
+  dispose(): void {
+    for (const m of this.mats.values()) m.dispose();
+    for (const m of this.own) m.dispose();
+  }
 }
 
 const tint = new Color();
@@ -125,6 +187,7 @@ export class Shape {
   /** Peça com o centro em (x, y, z). */
   add(geo: BufferGeometry, color: string, kind: Finish, x: number, y: number, z: number, t: Turn = {}): this {
     const g = geo.index ? geo.toNonIndexed() : geo;
+    if (g !== geo) geo.dispose();
     const m = new Matrix4().compose(
       new Vector3(x, y, z),
       new Quaternion().setFromEuler(new Euler(t.rx ?? 0, t.ry ?? 0, t.rz ?? 0)),
@@ -142,9 +205,10 @@ export class Shape {
     return this;
   }
 
-  /** Caixa de cantos arredondados; `y` é a base. */
+  /** Caixa de cantos arredondados (vivos no que é fino, onde a curva nem se vê); `y` é a base. */
   box(w: number, h: number, d: number, color: string, x: number, y: number, z: number, kind: Finish = 'matte', t?: Turn, r = Math.min(0.035, Math.min(w, h, d) * 0.32)): this {
-    return this.add(new RoundedBoxGeometry(w, h, d, 2, r), color, kind, x, y + h / 2, z, t);
+    if (Math.min(w, h, d) < 0.045) return this.slab(w, h, d, color, x, y, z, kind, t);
+    return this.add(new RoundedBoxGeometry(w, h, d, 1, r), color, kind, x, y + h / 2, z, t);
   }
 
   /** Caixa de cantos vivos, para o que é miúdo e repetido (livros, papéis); `y` é a base. */
@@ -153,39 +217,63 @@ export class Shape {
   }
 
   /** Cilindro (ou cone cortado); `y` é a base. */
-  cyl(top: number, bottom: number, h: number, color: string, x: number, y: number, z: number, kind: Finish = 'matte', t?: Turn, seg = 20): this {
+  cyl(top: number, bottom: number, h: number, color: string, x: number, y: number, z: number, kind: Finish = 'matte', t?: Turn, seg = 14): this {
     return this.add(new CylinderGeometry(top, bottom, h, seg), color, kind, x, y + h / 2, z, t);
   }
 
-  ball(r: number, color: string, x: number, y: number, z: number, kind: Finish = 'matte', t?: Turn, seg = 18): this {
+  ball(r: number, color: string, x: number, y: number, z: number, kind: Finish = 'matte', t?: Turn, seg = 12): this {
     return this.add(new SphereGeometry(r, seg, Math.ceil(seg * 0.7)), color, kind, x, y, z, t);
   }
 
-  build(): Group {
-    const out = new Group();
+  /**
+   * Uma geometria por acabamento, com os atributos no menor tipo que serve (20 bytes por vértice em vez de 44): o prédio
+   * inteiro tem centenas de milhares deles. Esvazia a forma.
+   */
+  geometries(): Map<Finish, BufferGeometry> {
+    const out = new Map<Finish, BufferGeometry>();
     for (const [kind, list] of this.parts) {
-      const g = mergeGeometries(list);
-      for (const p of list) p.dispose();
-      if (!g) continue;
-      const mesh = new Mesh(g, finish(kind));
-      mesh.castShadow = kind !== 'glow';
-      mesh.receiveShadow = kind !== 'glow';
-      out.add(mesh);
+      const n = list.reduce((sum, g) => sum + g.getAttribute('position').count, 0);
+      const pos = new Float32Array(n * 3);
+      const normal = new Int8Array(n * 4);
+      const rgba = new Uint8Array(n * 4);
+      const uv = kind === 'wood' || kind === 'fabric' ? new Float32Array(n * 2) : null;
+      let at = 0;
+      for (const g of list) {
+        const p = g.getAttribute('position');
+        const nn = g.getAttribute('normal');
+        const c = g.getAttribute('color');
+        pos.set(p.array, at * 3);
+        uv?.set(g.getAttribute('uv').array, at * 2);
+        for (let i = 0; i < p.count; i++) {
+          const o = (at + i) * 4;
+          for (let k = 0; k < 3; k++) {
+            normal[o + k] = Math.round(nn.array[i * 3 + k] * 127);
+            rgba[o + k] = Math.round(c.array[i * 3 + k] * 255);
+          }
+          rgba[o + 3] = 255;
+        }
+        at += p.count;
+        g.dispose();
+      }
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(pos, 3));
+      g.setAttribute('normal', new BufferAttribute(normal, 4, true));
+      g.setAttribute('color', new BufferAttribute(rgba, 4, true));
+      if (uv) g.setAttribute('uv', new BufferAttribute(uv, 2));
+      out.set(kind, g);
     }
     this.parts.clear();
     return out;
   }
+
+  build(palette: Palette, shadow = true): Group {
+    return palette.meshes(this.geometries(), shadow);
+  }
 }
 
-/** Libera a memória de vídeo de um modelo; os acabamentos são da página toda e ficam. */
+/** Libera a memória de vídeo das geometrias de um modelo; os materiais são da `Palette`, e as texturas, de quem as fez. */
 export function release(root: Object3D): void {
-  const shared = new Set(finishes.values());
   root.traverse((o) => {
-    if (!(o instanceof Mesh)) return;
-    (o.geometry as BufferGeometry).dispose();
-    const m = o.material as MeshStandardMaterial;
-    if (shared.has(m)) return;
-    m.map?.dispose();
-    m.dispose();
+    if (o instanceof Mesh) (o.geometry as BufferGeometry).dispose();
   });
 }
