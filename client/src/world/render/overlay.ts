@@ -723,10 +723,10 @@ export class Overlay {
       if (sb) return sb;
     }
     const age = now - ch.activityChangedAt;
-    // Mão levantada para quem olha: só o número, e a frase com o mouse ou a seleção; o que acabou de acontecer (a
-    // entrega) aparece antes.
+    // Mão levantada para quem olha: só a mão (o número vai na etiqueta), e a frase com o mouse ou a seleção; o que
+    // acabou de acontecer (a entrega) aparece antes.
     if (ch.mode === 'wait' && !ch.leaving && !(act && ch.activityChangedAt > 0 && age < RECENT_MS))
-      return this.takeBubble(ch, head, '✋', selected || hovered ? callsText(ch.calls) : String(ch.calls), 'call', selected ? 80 : hovered ? 75 : 70, 1, 0);
+      return this.takeBubble(ch, head, '✋', selected || hovered ? callsText(ch.calls) : '', 'call', selected ? 80 : hovered ? 75 : 70, 1, 0);
     if (!act || ch.leaving) return null;
     if (selected) return this.takeBubble(ch, head, act.icon, act.text, 'info', 80, 1, ch.activityChangedAt);
     if (hovered) return this.takeBubble(ch, head, act.icon, act.text, 'info', 75, 1, ch.activityChangedAt);
@@ -978,8 +978,8 @@ export class Overlay {
     const badgeW = visitor ? this.measure(BADGE_FONT, visitorBadge()) + 7 : ch.info.kind === 'sub' && !l.compact ? this.measure(BADGE_FONT, 'SUB') + 7 : 0;
     const tool = l.compact ? undefined : toolBadge(ch.info.provider, acc?.name);
     const codexW = tool ? this.measure(BADGE_FONT, tool) + 7 : 0;
-    // trabalhando, a mão não levanta: as pendências de quem olha vão junto do nome
-    const callW = ch.calls && ch.mode !== 'wait' ? this.callsWidth(ch.calls) : 0;
+    // as pendências de quem olha vão junto do nome: o balão da mão some quando não cabe, e quem trabalha não a levanta
+    const callW = ch.calls ? this.callsWidth(ch.calls) : 0;
     return { nameW, chipW, badgeW, codexW, callW };
   }
 

@@ -52,6 +52,7 @@ export class Inbox implements UiComponent {
   readonly button: HTMLButtonElement;
   readonly el: HTMLElement;
   private readonly badge = h('span', { class: 'ui-inbox__badge', hidden: true });
+  private readonly spot = h('span', { class: 'ui-inbox__meta' });
   private readonly body = h('div', { class: 'ui-inbox__body' });
   private list: InboxList | null = null;
   private error = '';
@@ -231,6 +232,7 @@ export class Inbox implements UiComponent {
     }
     const n = this.list?.items.length ?? 0;
     this.calls = callsOf(this.list?.items ?? []);
+    this.markSpot();
     this.ctx.invalidate();
     if (this.list?.linked) {
       // Até 5 avisos por leitura: uma leva grande vira barulho. O conjunto só cresce: uma leitura que falhou em parte
@@ -277,6 +279,13 @@ export class Inbox implements UiComponent {
     const items = this.list?.items ?? [];
     if (this.agent !== null && !items.some((i) => (i.agent ?? '') === this.agent)) this.agent = null;
     return ofAgent(items, this.agent);
+  }
+
+  /** "3 de 11" da conversa aberta; a fila anda com ela aberta. */
+  private markSpot(): void {
+    const queue = this.view === 'mine' ? this.queue() : [];
+    const at = queue.findIndex((i) => i.ref === this.detail?.ref);
+    setText(this.spot, at >= 0 && queue.length > 1 ? tr('{0} de {1}', [at + 1, queue.length]) : '');
   }
 
   /** Escolha do agente, com quantas cada um tem; só nas Pendências e com mais de um. */
@@ -439,8 +448,8 @@ export class Inbox implements UiComponent {
     // Cabeçalho e resposta ficam à vista; a conversa rola entre eles (todos dentro de this.body: typed() e redraw()
     // leem os campos de lá).
     const queue = this.view === 'mine' ? this.queue() : [];
-    const at = queue.findIndex((i) => i.ref === d.ref);
     const next = following(queue, d.ref);
+    this.markSpot();
     const top = h(
       'div',
       { class: 'ui-inbox__top' },
@@ -448,7 +457,7 @@ export class Inbox implements UiComponent {
         'div',
         { class: 'ui-inbox__nav' },
         h('button', { class: 'ui-link-btn', type: 'button', text: tr('Voltar para a lista'), on: { click: () => this.back() } }),
-        at >= 0 && queue.length > 1 ? h('span', { class: 'ui-inbox__meta', text: tr('{0} de {1}', [at + 1, queue.length]) }) : null,
+        this.spot,
         next.length ? h('button', { class: 'ui-link-btn', type: 'button', text: tr('Próxima'), on: { click: (e) => this.leave(e.currentTarget as HTMLElement, () => this.advance(next)) } }) : null,
       ),
       this.notice ? h('p', { class: 'ui-inbox__note ui-inbox__sent', text: this.notice }) : null,

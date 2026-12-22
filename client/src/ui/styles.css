@@ -11895,6 +11895,8 @@ html.is-replay #world {
   flex-direction: column;
   overflow: hidden;
   width: 440px;
+  /* Opaca: a janela abre por cima do cartão do agente, e o texto dele não aparece através. */
+  background: rgb(20, 24, 33);
   max-height: min(720px, calc(100vh - var(--top-h) - 24px));
 }
 
@@ -11926,11 +11928,12 @@ html.is-replay #world {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  /* Opaco (o --ui-bg-solid sem a transparência): o texto que rola por baixo não aparece através. */
+  /* Opaco: o texto que rola por baixo não aparece através. */
   background: rgb(20, 24, 33);
 }
 
 /* No modo claro o texto fica escuro: as mesmas áreas opacas, em branco. */
+.ui-root[data-visual-mode='light'] .ui-inbox,
 .ui-root[data-visual-mode='light'] .ui-inbox__top,
 .ui-root[data-visual-mode='light'] .ui-inbox__compose {
   background: #fff;
@@ -11991,6 +11994,11 @@ html.is-replay #world {
 .ui-inbox__note {
   font-size: 11.5px;
   color: var(--ui-muted);
+}
+
+/* Tabela, citação e código também com respiro (o terminal os encosta). */
+.ui-inbox__text > * + * {
+  margin-top: 8px;
 }
 
 .ui-inbox__text {
@@ -12480,12 +12488,12 @@ html.is-replay #world {
 }
 
 /* "Tarefas abertas" no cartão do agente do Paperclip (ui/work.ts). */
-.ui-work__calls {
+.ui-tasks__calls {
   width: 100%;
   margin-bottom: 10px;
 }
 
-.ui-work__list {
+.ui-tasks__list {
   display: grid;
   gap: 8px;
   margin: 0;
@@ -12493,32 +12501,32 @@ html.is-replay #world {
   list-style: none;
 }
 
-.ui-work__item {
+.ui-tasks__item {
   display: grid;
   gap: 2px;
   padding-left: 9px;
   border-left: 3px solid var(--ui-line-strong);
 }
 
-.ui-work__item.is-in_progress {
+.ui-tasks__item.is-in_progress {
   border-left-color: #5ee08a;
 }
 
-.ui-work__item.is-blocked {
+.ui-tasks__item.is-blocked {
   border-left-color: #ff8a8a;
 }
 
-.ui-work__item.is-in_review {
+.ui-tasks__item.is-in_review {
   border-left-color: #ffd34d;
 }
 
-.ui-work__title,
-.ui-work__last {
+.ui-tasks__title,
+.ui-tasks__last {
   overflow-wrap: anywhere;
   font-size: 12.5px;
 }
 
-.ui-work__last {
+.ui-tasks__last {
   margin: 10px 0 0;
   color: var(--ui-muted);
 }

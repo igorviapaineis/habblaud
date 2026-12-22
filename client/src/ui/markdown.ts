@@ -471,10 +471,12 @@ export function renderMarkdown(src: string, link?: MdLink): DocumentFragment {
           const li = el('li', 'ui-md__li');
           li.style.setProperty('--d', String(it.depth));
           const mark = el('span', 'ui-md__mark');
-          mark.textContent = it.ordered ? it.marker : BULLETS[it.depth % BULLETS.length];
-          mark.setAttribute('aria-hidden', 'true');
+          // Item de tarefa ("- [x] texto"): a caixa entra no lugar do marcador, e vale para o leitor de tela.
+          const task = /^\[([ xX])\]\s+/.exec(it.text);
+          mark.textContent = task ? (task[1] === ' ' ? '☐' : '☑') : it.ordered ? it.marker : BULLETS[it.depth % BULLETS.length];
+          if (!task) mark.setAttribute('aria-hidden', 'true');
           const body = el('span', 'ui-md__item');
-          appendInline(body, tokenizeInline(it.text), link);
+          appendInline(body, tokenizeInline(task ? it.text.slice(task[0].length) : it.text), link);
           li.append(mark, body);
           list.append(li);
         }

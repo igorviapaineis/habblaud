@@ -21,10 +21,10 @@ export function workStatus(status: WorkView['open'][number]['status']): string {
 export class WorkSection {
   readonly el: HTMLElement;
   private readonly extra = h('span', { class: 'ui-sec__extra' });
-  private readonly calls = h('button', { class: 'ui-btn ui-work__calls', type: 'button', on: { click: () => this.ctx.openCalls?.(this.id) } });
+  private readonly calls = h('button', { class: 'ui-btn ui-tasks__calls', type: 'button', on: { click: () => this.ctx.openCalls?.(this.id) } });
   private readonly note = h('p', { class: 'ui-inbox__note', role: 'status' });
-  private readonly list = h('ul', { class: 'ui-work__list' });
-  private readonly last = h('p', { class: 'ui-work__last' });
+  private readonly list = h('ul', { class: 'ui-tasks__list' });
+  private readonly last = h('p', { class: 'ui-tasks__last' });
   private id = '';
   private key = '';
   private readAt = 0;
@@ -36,7 +36,7 @@ export class WorkSection {
   constructor(private readonly ctx: UiContext) {
     this.el = h(
       'section',
-      { class: 'ui-sec ui-work' },
+      { class: 'ui-sec ui-tasks' },
       h('div', { class: 'ui-sec__head' }, h('h3', { class: 'ui-sec__title', text: tr('Tarefas abertas') }), this.extra),
       this.calls,
       this.note,
@@ -88,7 +88,7 @@ export class WorkSection {
     setText(this.extra, v?.total ? `${v.total}${v.more ? '+' : ''}` : '');
     this.list.replaceChildren(
       ...(v?.open ?? []).map((t) =>
-        h('li', { class: `ui-work__item is-${t.status}` }, h('span', { class: 'ui-work__title', text: t.title }), h('span', { class: 'ui-inbox__meta', text: [workStatus(t.status), t.code].filter(Boolean).join(' · ') })),
+        h('li', { class: `ui-tasks__item is-${t.status}` }, h('span', { class: 'ui-tasks__title', text: t.title }), h('span', { class: 'ui-inbox__meta', text: [workStatus(t.status), t.code].filter(Boolean).join(' · ') })),
       ),
     );
     setHidden(this.list, !v?.open.length);
