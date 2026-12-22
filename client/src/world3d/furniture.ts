@@ -233,8 +233,8 @@ const smallPlant: Maker = (s, o) => {
   } else for (let i = 0; i < 26; i++) s.add(blade(0.34 + rnd() * 0.16, 0.055, 1.5 + rnd()), pick(rnd, LEAF), 'leaf', 0, 0.21, 0, { ry: i * 2.4 });
 };
 
-const armchair: Maker = (s, o) => {
-  const c = mix(o.accent, '#8a6a52', 0.35);
+const armchair: Maker = (s) => {
+  const c = '#4f74ad';
   s.box(0.86, 0.26, 0.8, c, 0, 0.1, 0, 'fabric', undefined, 0.07).box(0.58, 0.14, 0.6, mix(c, '#ffffff', 0.12), 0, 0.33, 0.06, 'fabric', undefined, 0.06);
   s.box(0.86, 0.62, 0.2, c, 0, 0.26, -0.32, 'fabric', { rx: -0.1 }, 0.08);
   for (const x of [-0.37, 0.37]) s.box(0.17, 0.4, 0.74, c, x, 0.16, 0.02, 'fabric', undefined, 0.07);
