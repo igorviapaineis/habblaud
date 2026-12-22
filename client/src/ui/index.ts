@@ -345,7 +345,13 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   const teamTab = new Inbox(ctx, 'team');
   topbar.addPanelButton(teamTab.button);
   // Vale para todo caminho: botão do topo, mão levantada e os botões da própria ficha.
-  for (const w of [inbox, board, agenda, recent, teamTab]) closesCard(w.el, () => selection && ctx.select(null));
+  for (const w of [inbox, board, agenda, recent, teamTab])
+    closesCard(w.el, () => {
+      if (!selection) return;
+      // O foco volta para quem abriu a janela: um botão da ficha some com ela, então fica o do topo.
+      if (drawer.el.contains(document.activeElement)) w.button.focus();
+      ctx.select(null);
+    });
   // Cidade dos projetos: um prédio por projeto; clicar mostra no escritório só as salas dele (o selo na barra desfaz).
   const projectCity = new ProjectCity(ctx);
   topbar.addPanelButton(projectCity.button);
