@@ -25,6 +25,16 @@ do meio (0.**3**.0).
 - **Pendência legível sem sair do escritório (modo equipe):** tabelas, títulos, citações e código aparecem formatados;
   link para outra tarefa abre a pendência dela ou fica só o código; os motivos do Paperclip aparecem no idioma do
   escritório. "Abrir no Paperclip" só aparece para quem administra a conta.
+- **Mural da empresa (modo equipe):** para quem administra a conta, um botão no topo mostra as metas ativas, quantas
+  tarefas há em cada situação e o que está travado, do mais antigo para o mais novo. Clicar numa travada leva ao agente.
+  A sala da Diretoria também abre o mural. O que não deu para ler aparece como não lido, nunca como zero.
+- **Criar e editar rotinas pela Agenda (modo equipe):** quem opera um agente cria rotinas em "Nova rotina" e muda as que
+  existem em "Editar": título, agente, instruções, quando repete e se está ativa, com a próxima execução na tela antes de
+  salvar. Rotina com mais de um horário, ou com uma repetição especial, muda o resto e mantém os horários. Se alguém
+  mudou a rotina no meio da edição, nada é gravado por cima, e o que foi escrito continua na tela.
+- **Piso, luz e sombra do escritório:** cada sala de trabalho tem madeira ou carpete, com o tapete na cor dela. A sala com
+  gente parada fica à meia-luz, com o abajur aceso, no lugar do cinza; a vazia continua escura. Paredes e móveis fazem
+  sombra no chão.
 - **Agenda em calendário (modo equipe):** além da lista, a Agenda abre numa janela larga com a semana (os próximos sete
   dias, com as horas) e o mês, com anterior, próximo e "Hoje". As execuções seguintes de cada rotina são calculadas a
   partir da repetição e do fuso dela, só do agora para a frente; se o cálculo não bater com o próximo horário que o
@@ -67,7 +77,8 @@ do meio (0.**3**.0).
 ### Alterado
 
 - **Modo claro no modo equipe:** o cabeçalho e o campo de resposta das pendências, os dias passados e o dia de hoje do
-  calendário acompanham o modo claro que chegou na 1.0.13.
+  calendário acompanham o modo claro que chegou na 1.0.13. Os seletores (como Lista, Semana e Mês) e os botões verdes
+  também.
 - **Salas no modo equipe:** uma sessão do Codex lançada por outra conta fica na sala da própria pasta, para a sala de
   uma conta não aparecer a quem só vê a outra.
 - **Aprovar devolve a tarefa ao agente (modo equipe):** na revisão, "Aprovar" não fecha mais a tarefa por você: ela

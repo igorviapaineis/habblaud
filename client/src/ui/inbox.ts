@@ -13,6 +13,7 @@ import { formatDateTime } from './format';
 import { ICONS } from './icons';
 import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
 import { renderMarkdown } from './markdown';
+import { placeUnder } from './team-mode';
 
 const POLL_MS = 60_000;
 const INBOX_ICON =
@@ -155,11 +156,7 @@ export class Inbox implements UiComponent {
   }
 
   private place(): void {
-    const r = this.button.getBoundingClientRect();
-    this.el.style.top = `${Math.round(r.bottom + 8)}px`;
-    // A conversa (painel largo) não passa da borda esquerda da tela.
-    const right = Math.max(8, Math.round(innerWidth - r.right - 4));
-    this.el.style.right = `${Math.min(right, Math.max(8, innerWidth - this.el.offsetWidth - 8))}px`;
+    placeUnder(this.el, this.button);
   }
 
   /** O que espera pela pessoa com este agente: a única abre direto; várias, a fila só dele. */

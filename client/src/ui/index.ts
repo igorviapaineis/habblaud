@@ -22,6 +22,7 @@ import { HelpDialog } from './help';
 import { HistoryPopover } from './history';
 import { Deliveries } from './deliveries';
 import { Agenda } from './agenda';
+import { Board } from './board';
 import { Inbox } from './inbox';
 import { RunPanel } from './runlog';
 import { HoverTip } from './hovertip';
@@ -326,6 +327,10 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
     toasts.push(n);
   };
   // Modo equipe: no lugar de "Meu dia", do timelapse e do terminal (que lá não funcionam), Agenda, Recentes e execução.
+  // Os botões entram da direita para a esquerda: o Mural fica logo depois da Agenda.
+  const board = new Board(ctx);
+  topbar.addPanelButton(board.button);
+  ctx.openBoard = () => board.toggle();
   const agenda = new Agenda(ctx);
   topbar.addPanelButton(agenda.button);
   const recent = new Inbox(ctx, 'recent');
@@ -360,7 +365,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   const scrim = h('div', { class: 'ui-scrim', attrs: { 'aria-hidden': 'true' }, on: { click: () => ctx.togglePanel('sidebar', false) } });
 
   root.classList.add('ui-root');
-  root.append(topbar.el, sidebar.el, scrim, feed.el, drawer.el, terminal.el, pty.el, toasts.el, banner.el, update.el, empty.el, popups.el, tip.el, settings.el, worldDialog.el, history.el, deliveries.el, inbox.el, agenda.el, recent.el, teamTab.el, run.el, projectCity.el, help.el, renamer.el, live, splash.el);
+  root.append(topbar.el, sidebar.el, scrim, feed.el, drawer.el, terminal.el, pty.el, toasts.el, banner.el, update.el, empty.el, popups.el, tip.el, settings.el, worldDialog.el, history.el, deliveries.el, inbox.el, agenda.el, board.el, recent.el, teamTab.el, run.el, projectCity.el, help.el, renamer.el, live, splash.el);
   area = new FreeArea(world, { root, topbar: topbar.el, sidebar: sidebar.el, drawer: drawer.el, feed: feed.el }, () => ({
     sidebar: panels.sidebar,
     feed: panels.feed,
@@ -379,7 +384,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
       if (on !== roles) world.setOptions({ roles: (roles = on) });
     },
   };
-  const components: UiComponent[] = [roleLabels, inbox, agenda, recent, teamTab, run, topbar, sidebar, drawer, terminal, pty, history, deliveries, feed, toasts, settings, empty, banner, tip, notifier, splash, timelapse, sound, day, projectCity, updateToaster, quotaToaster, worldDialog, popups, worldChip];
+  const components: UiComponent[] = [roleLabels, inbox, agenda, board, recent, teamTab, run, topbar, sidebar, drawer, terminal, pty, history, deliveries, feed, toasts, settings, empty, banner, tip, notifier, splash, timelapse, sound, day, projectCity, updateToaster, quotaToaster, worldDialog, popups, worldChip];
   if (scene) components.push(scene);
   root.append(worldSocial.el);
   components.push(worldSocial);

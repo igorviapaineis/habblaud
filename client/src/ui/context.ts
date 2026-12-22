@@ -95,4 +95,6 @@ export interface UiContext {
   /** Modo equipe: quantas pendências da própria pessoa estão com o agente, e abrir a fila nele (ui/inbox.ts). */
   calls?(agentId: string): number;
   openCalls?(agentId: string): void;
+  /** Modo equipe: abre o mural da empresa (ui/board.ts), só para quem administra. */
+  openBoard?(): void;
 }

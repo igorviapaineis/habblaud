@@ -116,6 +116,19 @@ export function planned(
   return out;
 }
 
+/** A primeira execução depois de `now`, para a prévia do editor; undefined = nenhuma nos próximos dois meses. */
+export function nextRun(cron: string, timezone: string | undefined, now: number): number | undefined {
+  const c = parseCron(cron);
+  // Um dia por vez: quase sempre a próxima está nos primeiros.
+  for (let d = 0; c && d < 63; d++) {
+    for (const s of slots(timezone, now + d * 1440 * MIN, now + (d + 1) * 1440 * MIN) ?? []) {
+      if (!onDay(c, s)) continue;
+      for (let m = s.mi; m < s.mi + 15; m++) if (c.min.has(m) && s.t + (m - s.mi) * MIN > now) return s.t + (m - s.mi) * MIN;
+    }
+  }
+  return undefined;
+}
+
 export type CalendarView = 'week' | 'month';
 
 /** Meia-noite (hora local) do dia de `t` mais `n` dias; o setDate atravessa o horário de verão sem errar o dia. */

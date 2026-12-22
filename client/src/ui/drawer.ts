@@ -55,6 +55,7 @@ import { favorites } from './favorites';
 import { createFavStar, favoriteSessionOf, updateFavStar } from './favstar';
 import { createAgentRow, updateAgentRow } from './rows';
 import { SocialSection } from './social';
+import { isBoardRoom } from './board';
 import { WorkSection } from './work';
 import { TERMINAL_UNAVAILABLE_HINT, type TerminalControl } from './terminal';
 import { Movable } from './movable';
@@ -909,6 +910,7 @@ class RoomView {
   private feed: KeyedList<FeedItem>;
   private feedSec: ReturnType<typeof section>;
   private newBtn: HTMLButtonElement;
+  private boardBtn: HTMLButtonElement;
   private newMsg: HTMLElement;
 
   constructor(
@@ -934,6 +936,8 @@ class RoomView {
     const centerBtn = h('button', { class: 'ui-btn', type: 'button', title: tr('Levar a câmera até a sala'), on: { click: () => ctx.focusSelection() } });
     centerBtn.innerHTML = ICONS.center;
     centerBtn.append(h('span', { text: tr('Centralizar') }));
+    // Modo equipe: a sala da Diretoria também abre o mural da empresa (ui/board.ts).
+    this.boardBtn = h('button', { class: 'ui-btn', type: 'button', text: tr('Abrir o mural da empresa'), hidden: true, on: { click: () => ctx.openBoard?.() } });
     this.gone = h('p', { class: 'ui-gone', text: tr('Esta sala foi fechada: todos os agentes saíram.'), hidden: true });
 
     const accsEl = h('div', { class: 'ui-acc-list' });
@@ -981,7 +985,7 @@ class RoomView {
         h('div', { class: 'ui-hero__text' }, h('div', { class: 'ui-room-hero__title' }, this.name, this.renameBtn), h('span', { class: 'ui-copy-row' }, this.path, copyButton(() => this.last?.path ?? '', tr('Copiar caminho')))),
       ),
       this.gone,
-      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, centerBtn)),
+      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, this.boardBtn, centerBtn)),
       this.newMsg,
       this.agentsSec.el,
       this.tasksSec.el,
@@ -1031,6 +1035,7 @@ class RoomView {
     setHidden(this.gone, !!live);
     setHidden(this.renameBtn, !live || !canRenameRoom(this.ctx, r.id));
     setHidden(this.newBtn, !this.pty.enabled);
+    setHidden(this.boardBtn, !access().teamView || !isBoardRoom(r.name));
 
     const snap = this.ctx.store.snapshot;
     const agents = (snap?.agents ?? []).filter((a) => a.roomId === r.id);
