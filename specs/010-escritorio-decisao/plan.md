@@ -65,14 +65,15 @@
   fonte, na mesma empresa.
 - **Criar** são duas chamadas, porque o `POST` não aceita horário: cria `paused`, depois um `PATCH` com `schedule`,
   `status: active` e o `baseRevisionId` que a criação devolveu. O servidor guarda, por pessoa e `draft` do formulário, o
-  id da rotina já criada: reenviar o mesmo formulário só repete o `PATCH`. Nada é reaproveitado por título e agente, que
-  poderia pegar a rotina de outra pessoa. O `draft` também trava a criação concorrente.
+  id da rotina já criada: reenviar o mesmo formulário só repete o `PATCH`. Se a resposta da criação se perdeu, o reenvio
+  procura a rotina que apareceu depois dela, criada pela própria pessoa, com o mesmo título, pausada e sem gatilho; a de
+  outra pessoa nunca é aproveitada. O `draft` também trava a criação concorrente.
 - `routines()` passa a mostrar rotina sem nenhum gatilho em "Pausadas ou sem horário": a criação que ficou pela metade é
   terminada por ali, com Editar.
 - **Editar** é um `PATCH` com `baseRevisionId`; 409 devolve "a rotina mudou". `schedule` só vai quando há no máximo um
   horário ligado **e** ele mudou, porque o Paperclip desliga os outros horários ao recebê-lo.
-- O servidor aceita só cron de cinco campos e fuso que o `Intl` conhece. O editor escreve diária, dias úteis, dias da
-  semana e dia do mês; outra expressão aparece em texto e é preservada.
+- O servidor aceita só as repetições que o editor escreve (diária, dias úteis, dias da semana e dia do mês, num horário
+  fixo; `shared/routine-cron.ts`) e fuso que o `Intl` conhece. Outra expressão aparece em texto e é preservada.
 
 ## Verificação
 
