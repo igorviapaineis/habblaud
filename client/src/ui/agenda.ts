@@ -12,7 +12,7 @@ import { h, iconButton, setStyleVar } from './dom';
 import { formatClock, formatDateTime } from './format';
 import { ICONS } from './icons';
 import { operated, RoutineEditor } from './routine-editor';
-import { placeUnder } from './team-mode';
+import { ownPopover, placeUnder } from './team-mode';
 
 /** A lista que o card do agente usa é relida de tempos em tempos (a janela relê ao abrir). */
 const POLL_MS = 5 * 60_000;
@@ -94,6 +94,7 @@ export class Agenda implements UiComponent {
       this.body,
       this.foot,
     );
+    ownPopover(this.button, this.el);
   }
 
   render(): void {

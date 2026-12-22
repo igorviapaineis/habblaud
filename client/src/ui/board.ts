@@ -9,7 +9,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setStyleVar, setText } from './dom';
 import { formatClock } from './format';
 import { ICONS } from './icons';
-import { placeUnder } from './team-mode';
+import { ownPopover, placeUnder } from './team-mode';
 
 /** Aberto, relê neste intervalo. */
 const REFRESH_MS = 60_000;
@@ -71,6 +71,7 @@ export class Board implements UiComponent {
       h('div', { class: 'ui-popover__head' }, h('h2', { text: tr('Mural da empresa') }), this.when, iconButton(ICONS.close, tr('Fechar mural'), () => this.hide(), 'ui-icon-btn--sm')),
       this.body,
     );
+    ownPopover(this.button, this.el);
   }
 
   render(): void {

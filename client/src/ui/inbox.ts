@@ -13,7 +13,7 @@ import { formatDateTime } from './format';
 import { ICONS } from './icons';
 import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
 import { renderMarkdown } from './markdown';
-import { placeUnder } from './team-mode';
+import { ownPopover, placeUnder } from './team-mode';
 
 const POLL_MS = 60_000;
 const INBOX_ICON =
@@ -107,6 +107,7 @@ export class Inbox implements UiComponent {
       h('div', { class: 'ui-popover__head' }, h('h2', { text: look.head }), close),
       this.body,
     );
+    ownPopover(this.button, this.el);
   }
 
   render(): void {
