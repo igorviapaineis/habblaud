@@ -17,6 +17,8 @@ pessoa veja todos os agentes, mas só aja sobre os do próprio setor.
   nenhum desses, vale o papel da conta; atribuída a outra pessoa, conta também o agente do item; rotina sem agente continua só leitura.
 - Recentes e Agenda (decisão do Igor, 2026-12-19): com a lista, mostram só tarefas concluídas e rotinas dos agentes
   dela; rotina sem agente sai, tarefa concluída atribuída à pessoa ou criada por ela fica.
+- "Ver execução" (decisão do Igor, 2026-12-22): com a lista, só a execução dos agentes dela; nos outros o servidor
+  devolve 403 e a ficha não mostra o botão.
 - Sem a lista, nada muda (o papel vale para a conta inteira, como antes).
 - Lista vazia, com item que não é texto ou com texto vazio: ACL inválida (falha fecha, como o resto do arquivo).
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeRunEvents, readRunLog, RUN_EVENTS_MAX } from './runlog';
+import { mergeRunEvents, readRunLog, RUN_EVENTS_MAX, shownRunEvents } from './runlog';
 
 const line = (chunk: unknown, stream = 'stdout') => JSON.stringify({ ts: 't', stream, chunk: typeof chunk === 'string' ? chunk : JSON.stringify(chunk) });
 
@@ -81,5 +81,11 @@ describe('registro da execução', () => {
     const many = mergeRunEvents([], Array.from({ length: RUN_EVENTS_MAX + 10 }, (_, i) => ({ kind: 'note' as const, text: String(i) })));
     expect(many).toHaveLength(RUN_EVENTS_MAX);
     expect(many[0]).toEqual({ kind: 'note', text: '10' });
+  });
+
+  it('mostra inteiro o texto partido em blocos, sem as notas e sem mudar a lista', () => {
+    const list = mergeRunEvents([], [{ kind: 'text', text: 'a'.repeat(3990) }, { kind: 'text', text: 'b'.repeat(20) }, { kind: 'note', text: 'n' }, { kind: 'text', text: 'c' }]);
+    expect(shownRunEvents(list)).toEqual([{ kind: 'text', text: 'a'.repeat(3990) + 'b'.repeat(20) }, { kind: 'text', text: 'c' }]);
+    expect(list).toHaveLength(4);
   });
 });

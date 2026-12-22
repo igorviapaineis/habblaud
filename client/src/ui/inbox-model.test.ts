@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxItem } from '../../../shared/types';
-import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, kindLabel, ofAgent } from './inbox-model';
+import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, issueLabel, kindLabel, ofAgent } from './inbox-model';
 
 const item = (ref: string, agent?: string, kind: InboxItem['kind'] = 'review'): InboxItem => ({ ref, kind, title: ref, account: 'c1', ...(agent ? { agent } : {}) });
 
@@ -43,5 +43,8 @@ describe('pendências na página', () => {
     expect(issueCode('/ABC/issues/ABC-12')).toBe('ABC-12');
     expect(issueCode('/abc/issues/abc-12#comentario')).toBe('ABC-12');
     expect(['/ABC/agents/ada', 'https://x.io/ABC/issues/ABC-12', '//x.io/issues/ABC-1', '/ABC/issues/ABC-12x'].map(issueCode)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(issueLabel({ text: 'Preços', href: '/ABC/issues/ABC-12' })).toBe('Preços (ABC-12)');
+    expect(issueLabel({ text: 'abc-12', href: '/ABC/issues/ABC-12' })).toBe('ABC-12');
+    expect(issueLabel({ text: 'site', href: 'https://x.io' })).toBeUndefined();
   });
 });

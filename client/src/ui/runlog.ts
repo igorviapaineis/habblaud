@@ -1,13 +1,15 @@
 // "Ver execução" (modo equipe, specs/004-recentes-agenda-execucao/): no lugar do terminal, o que um agente do Paperclip
 // está fazendo na execução atual (ou fez na última): o texto dele, as ferramentas (só nome e estado) e o resultado. Lê o
-// registro em pedaços enquanto a janela está aberta. Texto do Paperclip sempre como texto.
+// registro em pedaços enquanto a janela está aberta. O texto do agente sai formatado (ui/markdown.ts), nunca como HTML.
 import { tr } from '../../../shared/i18n';
-import { mergeRunEvents } from '../../../shared/runlog';
+import { mergeRunEvents, shownRunEvents } from '../../../shared/runlog';
 import type { RunEvent, RunView } from '../../../shared/types';
 import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setText } from './dom';
 import { formatClock, formatDateTime } from './format';
 import { ICONS } from './icons';
+import { issueLabel } from './inbox-model';
+import { renderMarkdown } from './markdown';
 
 const POLL_MS = 3_000;
 /** Aba escondida: só de vez em quando. */
@@ -31,6 +33,8 @@ export class RunPanel implements UiComponent {
   private run: string | undefined;
   private next = 0;
   private events: RunEvent[] = [];
+  /** O que cada linha da tela mostra, para refazer só as que mudaram. */
+  private rows: string[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Pedido em andamento: resposta de outro agente é ignorada. */
   private seq = 0;
@@ -73,6 +77,7 @@ export class RunPanel implements UiComponent {
     setText(this.title, tr('Execução de {0}', [this.ctx.agent(agentId)?.name ?? tr('agente')]));
     setText(this.status, tr('Carregando...'));
     this.list.replaceChildren();
+    this.rows = [];
     if (!this.isOpen) this.el.showPopover();
     this.el.focus();
     void this.poll();
@@ -98,17 +103,19 @@ export class RunPanel implements UiComponent {
         this.next = 0;
         this.events = [];
         this.list.replaceChildren();
+        this.rows = [];
         setText(this.status, data?.linked === false ? tr('Sua conta do Paperclip ainda não está ligada ao escritório. Peça ao administrador.') : (data?.error ?? tr('agente não encontrado')));
         return;
       }
       if (!res.ok || !data || !('events' in data)) throw new Error(data?.error ?? tr('o Paperclip não respondeu; confira lá antes de repetir'));
       // Outra execução começou: a lista recomeça.
-      if (data.run !== this.run) this.events = [];
+      const other = data.run !== this.run;
+      if (other) this.events = [];
       this.run = data.run;
       this.next = data.next;
       mergeRunEvents(this.events, data.events);
       setText(this.status, data.gone && !data.running ? `${this.describe(data)} ${tr('O Paperclip não guarda mais o registro dela.')}` : this.describe(data));
-      this.draw(data.events.length > 0);
+      if (other || data.events.length) this.draw(data.events.length > 0);
     } catch (e) {
       if (mine !== this.seq) return;
       setText(this.status, e instanceof Error ? e.message : String(e));
@@ -129,15 +136,46 @@ export class RunPanel implements UiComponent {
     // Quem rolou para cima para ler não é puxado para o fim.
     const atEnd = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 40;
     // Notas do Paperclip (linhas de sistema, em inglês) não vão à tela; o leitor ainda as usa para separar o texto.
-    this.list.replaceChildren(...this.events.filter((e) => e.kind !== 'note').map((e) => this.row(e)));
+    // Só as linhas que mudaram são refeitas: as outras guardam o foco de um link e a rolagem de uma tabela.
+    // ponytail: passou de RUN_EVENTS_MAX a lista anda e todas são refeitas.
+    const shown = shownRunEvents(this.events);
+    const keys = shown.map((e) => JSON.stringify(e));
+    shown.forEach((e, i) => {
+      if (keys[i] === this.rows[i]) return;
+      const old = this.list.children[i];
+      if (old) old.replaceWith(this.row(e));
+      else this.list.append(this.row(e));
+    });
+    while (this.list.children.length > keys.length) this.list.lastElementChild!.remove();
+    this.rows = keys;
     if (grew && atEnd) this.list.scrollTop = this.list.scrollHeight;
   }
 
   private row(e: RunEvent): HTMLElement {
-    if (e.kind === 'text') return h('p', { class: 'ui-run__text', text: e.text });
-    if (e.kind === 'result') return h('p', { class: 'ui-run__text ui-run__result', text: tr('Resultado: {0}', [resultText(e.text)]) });
+    if (e.kind === 'text') return this.markdown(e.text, 'ui-run__text ui-md');
+    if (e.kind === 'result') {
+      const box = this.markdown(resultText(e.text), 'ui-run__text ui-run__result ui-md');
+      // O rótulo entra depois de formatar: na frente do texto, estragaria uma tabela ou um título na primeira linha.
+      const label = tr('Resultado: {0}', ['']);
+      const first = box.firstElementChild;
+      if (first?.matches('.ui-md__p')) first.prepend(label);
+      else box.prepend(h('p', { class: 'ui-md__p', text: label.trim() }));
+      return box;
+    }
     if (e.kind === 'note') return h('p', { class: 'ui-inbox__meta', text: e.text });
     const state = e.status === 'done' ? tr('feito') : e.status === 'failed' ? tr('falhou') : tr('rodando');
     return h('p', { class: `ui-run__tool is-${e.status ?? 'running'}`, text: `${e.name ?? tr('ferramenta')} · ${state}` });
+  }
+
+  /** O texto formatado; link para uma tarefa vira o código dela, como nas Pendências. */
+  private markdown(source: string, cls: string): HTMLElement {
+    const box = h('div', { class: cls });
+    box.append(
+      renderMarkdown(source, (link) => {
+        const label = issueLabel(link);
+        return label ? document.createTextNode(label) : undefined;
+      }),
+    );
+    return box;
   }
 }

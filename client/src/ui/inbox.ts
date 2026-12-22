@@ -11,7 +11,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setText } from './dom';
 import { formatDateTime } from './format';
 import { ICONS } from './icons';
-import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
+import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, issueLabel, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
 import { renderMarkdown } from './markdown';
 import { ownPopover, placeUnder } from './team-mode';
 
@@ -306,10 +306,10 @@ export class Inbox implements UiComponent {
   private markdown(source: string): HTMLElement {
     const box = h('div', { class: 'ui-inbox__text ui-md' });
     box.append(
-      renderMarkdown(source, ({ text, href }) => {
-        const code = issueCode(href);
-        if (!code) return undefined;
-        const label = text.toUpperCase().includes(code) || !text ? code : `${text} (${code})`;
+      renderMarkdown(source, (link) => {
+        const code = issueCode(link.href);
+        const label = issueLabel(link);
+        if (!code || !label) return undefined;
         const item = this.view === 'mine' ? this.list?.items.find((i) => i.identifier?.toUpperCase() === code) : undefined;
         if (!item || item.ref === this.detail?.ref) return document.createTextNode(label);
         return h('button', { class: 'ui-link-btn', type: 'button', text: label, on: { click: (e) => this.leave(e.currentTarget as HTMLElement, () => void this.open(item.ref)) } });

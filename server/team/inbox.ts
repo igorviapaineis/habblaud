@@ -204,7 +204,7 @@ export class TeamInbox {
     return !!set && allows(set, account);
   }
 
-  /** Recentes e Agenda seguem a lista "agents" da ACL; Pendências e Equipe ficam como estão. */
+  /** Recentes, Agenda, tarefas e execução seguem a lista "agents" da ACL; Pendências e Equipe ficam como estão. */
   private sees(email: string, agent: string | undefined): boolean {
     return this.deps.acl.seesAgent?.(email, agent) ?? true;
   }
@@ -1183,9 +1183,10 @@ export class TeamInbox {
    */
   async runLog(email: string, officeId: string, run: string | null, offset: number): Promise<ActionReply> {
     if (this.limited(`r|${email}`, READS_PER_MIN)) return fail(429, tr('muitas ações em pouco tempo; espere um minuto'));
-    const set = this.deps.acl.accountsOf(email);
     const target = this.deps.source.target(officeId);
-    if (!target || !set || !allows(set, target.account)) return fail(404, tr('agente não encontrado'));
+    if (!target || !this.allowedNow(email, target.account)) return fail(404, tr('agente não encontrado'));
+    // Fora da lista "agents" da ACL o agente aparece no escritório, mas a execução dele não.
+    if (!this.sees(email, target.name)) return fail(403, tr('seu papel não permite esta ação'));
     try {
       const mine = await this.mine(email);
       if (!mine) return { status: 200, body: { linked: false, running: false, events: [], next: 0 } satisfies RunView };
@@ -1240,8 +1241,8 @@ export class TeamInbox {
         if (!full) break;
       }
       // A permissão pode ter mudado durante as leituras.
-      const now = this.deps.acl.accountsOf(email);
-      if (!now || !allows(now, target.account)) return fail(404, tr('agente não encontrado'));
+      if (!this.allowedNow(email, target.account)) return fail(404, tr('agente não encontrado'));
+      if (!this.sees(email, target.name)) return fail(403, tr('seu papel não permite esta ação'));
       const started = Date.parse(str(latest.startedAt) ?? '');
       const finished = Date.parse(str(latest.finishedAt) ?? '');
       const body: RunView = {
