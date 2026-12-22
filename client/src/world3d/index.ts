@@ -187,6 +187,8 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     const fit = fitDistance(BOX, dir, tan, f.w / f.h);
     controls.maxDistance = fog.near = Math.max(MAX_DISTANCE, fit * 1.1);
     fog.far = fog.near * 1.85;
+    camera.far = Math.max(140, fog.far + 20);
+    camera.updateProjectionMatrix();
     goal = { target: new Vector3(0, LOOK_Y, 0), distance: fit, azimuth: HOME.azimuth, elevation: HOME.elevation };
     if (instant) glide(1);
   };
@@ -426,9 +428,10 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   canvas.addEventListener(
     'pointerup',
     (e) => {
-      if (!down) return;
-      down = null;
       const at = local(e);
+      const click = down && Math.hypot(at.x - down.x, at.y - down.y) < 5;
+      down = null;
+      if (!click) return;
       const hit = pick(at.x, at.y, true);
       setSelection(hit);
       if (hit?.type === 'agent') pickCbs.forEach((cb) => cb(hit.id));
