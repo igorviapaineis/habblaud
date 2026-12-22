@@ -12,6 +12,13 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Fila de decisão nas Pendências (modo equipe):** primeiro as perguntas e o que está travado, depois as revisões, as
+  suas tarefas e o que você pediu a outras pessoas, sempre da mais antiga para a mais nova. Cada revisão diz qual agente
+  entregou, e dá para filtrar por agente. Depois de decidir uma, a seguinte abre sozinha; "Próxima" passa adiante sem
+  enviar nada e pede confirmação se houver texto escrito.
+- **Pendência legível sem sair do escritório (modo equipe):** tabelas, títulos, citações e código aparecem formatados;
+  link para outra tarefa abre a pendência dela ou fica só o código; os motivos do Paperclip aparecem no idioma do
+  escritório. "Abrir no Paperclip" só aparece para quem administra a conta.
 - **Agenda em calendário (modo equipe):** além da lista, a Agenda abre numa janela larga com a semana (os próximos sete
   dias, com as horas) e o mês, com anterior, próximo e "Hoje". As execuções seguintes de cada rotina são calculadas a
   partir da repetição e do fuso dela, só do agora para a frente; se o cálculo não bater com o próximo horário que o

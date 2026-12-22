@@ -112,7 +112,7 @@ ativa.
 - Revisão sem agente conhecido: a linha fica sem agente, e o filtro a mostra em "Sem agente".
 - Pendência resolvida por outro caminho enquanto a fila anda: a "próxima" pula a que sumiu.
 - Agente com pendência que a pessoa não vê no escritório: nada é desenhado, e a pendência segue na lista.
-- Pendência de tarefa pedida a outra pessoa: fica no fim da lista, sem mão levantada.
+- Pendência de tarefa pedida a outra pessoa: fica no fim da lista, sem mão levantada, e a "próxima" não passa por ela.
 - Conta do Paperclip não ligada: sem mãos, sem números e com as mensagens de hoje.
 - Horário inválido ou agente que deixou de existir ao salvar a rotina: recusa com motivo e texto preservado.
 - Tela estreita: fila, mural e editor em uma coluna.

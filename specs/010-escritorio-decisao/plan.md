@@ -24,7 +24,8 @@
   `roleOn`, **não muda**. Se a lista `agents` da ACL esconde o agente da pessoa, o nome e o id não vão.
 - `why`: tabela fixa dos textos do Paperclip e dois padrões (`Blocks N task(s)...`); o resto passa como veio.
 - `href` só com `adminOf(email, account)`.
-- Links internos: `InboxDetail.links` = código da tarefa → `ref`, só das que estão na lista da própria pessoa.
+- Links internos: o servidor troca o endereço completo de uma tarefa pelo link interno; a página acha a pendência pelo
+  código na lista que já tem.
 
 **Página (`client/src/ui/inbox.ts`, `inbox-model.ts`)**
 

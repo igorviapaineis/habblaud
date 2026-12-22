@@ -19,6 +19,7 @@ const ACL = parseAcl(
       'sem@example.com': { accounts: { c1: 'operator' } },
       'fora@example.com': { accounts: { c2: 'operator' }, paperclipKey: '/keys/fora' },
       'lia@example.com': { accounts: { c1: 'operator' }, paperclipKey: '/keys/lia', agents: ['ada'] },
+      'dona@example.com': { accounts: { c1: 'admin' }, paperclipKey: '/keys/dona' },
       'rui@example.com': { accounts: { c1: 'operator' }, paperclipKey: '/keys/rui', agents: ['Outro'] },
     },
   }),
@@ -96,7 +97,7 @@ function setup() {
       if (path.includes('/attention') && state.attentionDown) return { status: 500, data: {} };
       if (path.includes('/attention')) return ok({ items: [item('review', 'i1', `u-${key}`, 'issue', state.noAgent ? null : 'a1'), item('review', 'i9', 'u-outro'), item('approval', 'p1', `u-${key}`), item('issue_thread_interaction', 'q1', `u-${key}`, 'interaction')] });
       if (path.endsWith('/attachments')) return ok([{ id: ID_PNG, originalFilename: 'arte.png', contentType: 'image/png', byteSize: 8 }]);
-      if (path.endsWith('/comments')) return ok([{ id: 'm1', authorAgentId: 'a1', body: `pronto [relatório](/api/attachments/${ID_HTML}/content)`, createdAt: '2026-01-02T03:00:00.000Z' }]);
+      if (path.split('?')[0].endsWith('/comments')) return ok([{ id: 'm1', authorAgentId: 'a1', body: `pronto [relatório](/api/attachments/${ID_HTML}/content)`, createdAt: '2026-01-02T03:00:00.000Z' }]);
       if (path.endsWith('/interactions')) return ok([{ id: 'q1', kind: 'ask_user_questions', status: 'pending', payload: { supersedeOnUserComment: state.supersede, questions: [{ id: 'q', prompt: 'Qual?', selectionMode: 'single', required: true, options: [{ id: 'o1', label: 'um' }] }] } }]);
       return ok(path.endsWith('/i2') ? { status: 'blocked', assigneeAgentId: 'a1', updatedAt: 't1' } : state.issue);
     };
@@ -117,7 +118,11 @@ function setup() {
     publicUrl: 'https://paperclip.example.com',
   });
   const list = async (email: string) => (await inbox.list(email)).body as InboxList;
-  const open = async (email: string, i = 0) => (await inbox.detail(email, (await list(email)).items[i].ref)).body as InboxDetail;
+  /** Abre o item `i` da fila; sem dizer qual, a primeira revisão. */
+  const open = async (email: string, i?: number) => {
+    const { items } = await list(email);
+    return (await inbox.detail(email, items[i ?? Math.max(0, items.findIndex((x) => x.kind === 'review'))].ref)).body as InboxDetail;
+  };
   const act = (email: string, ref: string, verb: InboxVerb, body: unknown, origin = ORIGIN) => {
     const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { headers: { 'content-type': 'application/json', origin } }) as unknown as IncomingMessage;
     return inbox.act(req, ref, verb, email);
@@ -283,7 +288,7 @@ describe('recentes', () => {
     expect((await t.inbox.detail('lia@example.com', lia)).status).toBe(404);
     t.state.issue = { status: 'done', assigneeAgentId: 'a1', updatedAt: 't1', description: 'feito' };
     const d = (await t.inbox.detail('ana@example.com', r.items[0].ref)).body as InboxDetail;
-    expect(d).toMatchObject({ kind: 'done', comment: 'reopens', href: 'https://paperclip.example.com/T/issues/T-8' });
+    expect(d).toMatchObject({ kind: 'done', comment: 'reopens' });
     expect(d.approve).toBeUndefined();
     expect(((await t.inbox.detail('vera@example.com', r.items[0].ref)).body as InboxDetail).comment).toBeUndefined();
     const sent = await t.act('ana@example.com', r.items[0].ref, 'comment', { rev: d.rev, text: 'ajusta o título', draft: 'r1' });
@@ -301,17 +306,36 @@ describe('pendências de cada pessoa', () => {
     const t = setup();
     const mine = await t.list('ana@example.com');
     expect(mine.linked).toBe(true);
-    expect(mine.items.map((i) => i.kind)).toEqual(['review', 'question']);
+    expect(mine.items.map((i) => i.kind)).toEqual(['question', 'review']);
     expect(await t.list('sem@example.com')).toMatchObject({ linked: false, items: [] });
     expect((await t.list('fora@example.com')).items).toEqual([]);
     const ref = mine.items[0].ref;
     expect((await t.inbox.detail('fora@example.com', ref)).status).toBe(404);
   });
 
+  it('a revisão diz quem entregou, sem mudar quem vê nem quem age, e só para quem vê o agente', async () => {
+    const t = setup();
+    t.state.noAgent = true;
+    const review = async (email: string) => (await t.list(email)).items.find((i) => i.kind === 'review')!;
+    // O feed não diz o agente: vem do último comentário dele, como em "pedir mudanças".
+    expect(await review('ana@example.com')).toMatchObject({ agent: 'Ada', agentId: 'paperclip:a1' });
+    expect(await review('lia@example.com')).toMatchObject({ agent: 'Ada' });
+    const hidden = await review('rui@example.com');
+    expect([hidden.agent, hidden.agentId]).toEqual([undefined, undefined]);
+    // Agente da pergunta fora da lista: o nome já aparecia, o id do escritório não vai.
+    expect((await t.list('rui@example.com')).items.find((i) => i.kind === 'question')!.agentId).toBeUndefined();
+    // Mostrar quem entregou não tira da pessoa a tarefa que é dela.
+    t.state.issue.assigneeUserId = 'u-rui';
+    expect((await t.open('rui@example.com')).approve).toBe(true);
+  });
+
   it('mascara segredo, monta o link e não oferece ação a quem só vê', async () => {
     const t = setup();
     const d = await t.open('ana@example.com');
-    expect(d).toMatchObject({ description: 'Bearer ***', approve: true, changes: 'Ada', approveTo: 'Ada', comment: 'silent', href: 'https://paperclip.example.com/T/issues/T-1' });
+    expect(d).toMatchObject({ description: 'Bearer ***', approve: true, changes: 'Ada', approveTo: 'Ada', comment: 'silent' });
+    // Só quem administra a conta recebe o link do Paperclip.
+    expect(d.href).toBeUndefined();
+    expect((await t.open('dona@example.com')).href).toBe('https://paperclip.example.com/T/issues/T-1');
     const v = await t.open('vera@example.com');
     expect([v.approve, v.changes, v.comment]).toEqual([undefined, undefined, undefined]);
     expect((await t.act('vera@example.com', v.ref, 'approve', { rev: v.rev })).status).toBe(403);
@@ -324,7 +348,7 @@ describe('pendências de cada pessoa', () => {
     expect((await t.act('ana@example.com', d.ref, 'approve', { rev: d.rev })).status).toBe(200);
     expect((await t.act('ana@example.com', d.ref, 'changes', { rev: d.rev, text: 'refaça' })).status).toBe(200);
     expect((await t.act('ana@example.com', d.ref, 'comment', { rev: d.rev, text: 'oi', draft: 'r1' })).status).toBe(200);
-    const q = await t.open('ana@example.com', 1);
+    const q = await t.open('ana@example.com', 0);
     expect(q.comment).toBe('reopens');
     expect((await t.act('ana@example.com', q.ref, 'answer', { rev: q.rev, answers: [{ questionId: 'q', optionIds: ['o1'] }] })).status).toBe(200);
     expect(t.writes.map((w) => [w.key, w.method, w.path])).toEqual([
@@ -457,7 +481,7 @@ describe('pendências de cada pessoa', () => {
   it('não oferece comentário quando ele cancelaria uma pergunta pendente', async () => {
     const t = setup();
     t.state.supersede = true;
-    const q = await t.open('ana@example.com', 1);
+    const q = await t.open('ana@example.com', 0);
     expect(q.comment).toBeUndefined();
     expect(q.questions).toHaveLength(1);
     expect((await t.act('ana@example.com', q.ref, 'comment', { rev: q.rev, text: 'oi', draft: 'r' })).status).toBe(409);
@@ -511,7 +535,7 @@ describe('pendências de cada pessoa', () => {
 
   it('não publica se o envio demorado fez surgir uma pergunta que o comentário cancelaria, nem repete o que já gravou', async () => {
     const t = setup();
-    const q = await t.open('ana@example.com', 1);
+    const q = await t.open('ana@example.com', 0);
     const files = [{ name: 'a.txt', type: 'text/plain', data: 'b2k=' }];
     t.state.during = () => (t.state.supersede = true);
     expect((await t.act('ana@example.com', q.ref, 'comment', { rev: q.rev, draft: 'r', text: 'oi', files })).status).toBe(409);

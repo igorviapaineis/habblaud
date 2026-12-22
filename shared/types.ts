@@ -879,8 +879,10 @@ export interface InboxItem {
   person?: string;
   identifier?: string;
   since?: number;
-  /** Agente ligado ao item, pelo nome. */
+  /** Agente ligado ao item, pelo nome; na revisão, quem entregou. */
   agent?: string;
+  /** Id desse agente no escritório, se a pessoa o vê. */
+  agentId?: string;
   /** Por que precisa de alguém (itens sem conversa). */
   why?: string;
   account: string;

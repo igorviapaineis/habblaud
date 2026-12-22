@@ -11,7 +11,8 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setText } from './dom';
 import { formatDateTime } from './format';
 import { ICONS } from './icons';
-import { answerOf, commentHint, kindLabel, markdownBlocks, type Span } from './inbox-model';
+import { agentsOf, answerOf, commentHint, following, issueCode, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
+import { renderMarkdown } from './markdown';
 
 const POLL_MS = 60_000;
 const INBOX_ICON =
@@ -25,21 +26,6 @@ const TEAM_ICON =
   '<path fill="currentColor" d="M2 1h2v2H2zM1 4h4v4H1zM6 2h2v2H6zM6 5h3v3H6z"/></svg>';
 
 type Answer = ReturnType<typeof answerOf>;
-
-const span = (s: Span): Node =>
-  s.kind === 'text' ? document.createTextNode(s.text)
-  : s.kind === 'link' ? h('a', { text: s.text, attrs: { href: s.href, target: '_blank', rel: 'noopener noreferrer' } })
-  : h(s.kind === 'bold' ? 'strong' : s.kind === 'italic' ? 'em' : 'code', { text: s.text });
-
-/** O markdown da tarefa como elementos: texto sempre por textContent, links só http(s). */
-function markdown(source: string): HTMLElement {
-  const box = h('div', { class: 'ui-inbox__text' });
-  for (const b of markdownBlocks(source)) {
-    if ('items' in b) box.append(h(b.kind, { attrs: { start: b.start } }, ...b.items.map((i) => h('li', {}, ...i.map(span)))));
-    else box.append(h('p', { class: b.kind === 'h' ? 'ui-inbox__heading' : '' }, ...b.spans.map(span)));
-  }
-  return box;
-}
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -81,6 +67,8 @@ export class Inbox implements UiComponent {
   private read = 0;
   /** Arquivos escolhidos para o envio: ficam aqui para sobreviver ao redesenho. */
   private picked: File[] = [];
+  /** Pendências: o agente escolhido no filtro. */
+  private agent: AgentFilter = null;
   private started = false;
   /** Releitura periódica (visão Equipe) em andamento. */
   private polling = false;
@@ -252,9 +240,71 @@ export class Inbox implements UiComponent {
     else {
       if (this.list.partial) children.push(h('p', { class: 'ui-inbox__note', role: 'status', text: tr('Parte da equipe não pôde ser lida agora; a lista pode estar incompleta.') }));
       if (!this.list.items.length) children.push(h('p', { class: 'ui-inbox__note', text: this.view === 'recent' ? tr('Nenhuma tarefa concluída por enquanto.') : this.view === 'team' ? tr('Nada aberto com a equipe.') : tr('Nada esperando por você.') }));
-      for (const item of this.list.items) children.push(this.row(item));
+      const filter = this.filter();
+      if (filter) children.push(filter);
+      for (const item of this.queue()) children.push(this.row(item));
     }
+    // Relida com o filtro em foco: quem usa o teclado continua nele.
+    const focused = document.activeElement?.classList.contains('ui-inbox__filter');
     this.body.replaceChildren(...children);
+    if (focused) this.body.querySelector<HTMLElement>('.ui-inbox__filter')?.focus();
+  }
+
+  /** A fila da vez: a ordem do servidor, só do agente escolhido (se ele ainda tem alguma). */
+  private queue(): InboxItem[] {
+    const items = this.list?.items ?? [];
+    if (this.agent !== null && !items.some((i) => (i.agent ?? '') === this.agent)) this.agent = null;
+    return ofAgent(items, this.agent);
+  }
+
+  /** Escolha do agente, com quantas cada um tem; só nas Pendências e com mais de um. */
+  private filter(): HTMLElement | null {
+    const items = this.list?.items ?? [];
+    const agents = this.view === 'mine' ? agentsOf(items) : [];
+    if (agents.length < 2) return null;
+    this.queue();
+    const select = h(
+      'select',
+      { class: 'ui-inbox__filter', attrs: { 'aria-label': tr('Mostrar pendências de') }, on: { change: () => ((this.agent = select.value === '*' ? null : select.value.slice(1)), this.draw()) } },
+      h('option', { text: `${tr('Todos os agentes')} (${items.length})`, attrs: { value: '*' } }),
+      ...agents.map((a) => h('option', { text: `${a.agent || tr('Sem agente')} (${a.count})`, attrs: { value: `=${a.agent}` } })),
+    );
+    select.value = this.agent === null ? '*' : `=${this.agent}`;
+    return select;
+  }
+
+  /** O markdown da tarefa; link para outra tarefa abre a pendência dela, ou fica só o código. */
+  private markdown(source: string): HTMLElement {
+    const box = h('div', { class: 'ui-inbox__text ui-md' });
+    box.append(
+      renderMarkdown(source, ({ text, href }) => {
+        const code = issueCode(href);
+        if (!code) return undefined;
+        const label = text.toUpperCase().includes(code) || !text ? code : `${text} (${code})`;
+        const item = this.view === 'mine' ? this.list?.items.find((i) => i.identifier?.toUpperCase() === code) : undefined;
+        if (!item || item.ref === this.detail?.ref) return document.createTextNode(label);
+        return h('button', { class: 'ui-link-btn', type: 'button', text: label, on: { click: (e) => this.leave(e.currentTarget as HTMLElement, () => void this.open(item.ref)) } });
+      }),
+    );
+    return box;
+  }
+
+  /** Sai da conversa aberta; com texto, resposta ou anexo por enviar, só no segundo clique. */
+  private leave(button: HTMLElement, go: () => void): void {
+    const dirty = this.picked.length > 0 || [...this.typed().values()].some((v) => (typeof v === 'string' ? v.trim() : v));
+    // Vale para o que está escrito agora: escrever mais pede a confirmação de novo.
+    const what = JSON.stringify([[...this.typed()], this.picked.length]);
+    if (!dirty || button.dataset.armed === what) return go();
+    button.dataset.armed = what;
+    button.textContent = tr('Descartar o que escreveu e ir');
+    this.ctx.announce(tr('Há algo escrito e não enviado; aperte de novo para descartar.'));
+  }
+
+  /** Abre a primeira da fila que ainda existe; sem nenhuma, volta para a lista. */
+  private advance(queue: InboxItem[], message = ''): void {
+    const [item, ...rest] = queue;
+    if (item) void this.open(item.ref, message, rest);
+    else this.back(message);
   }
 
   private meta(item: InboxItem): string {
@@ -271,7 +321,8 @@ export class Inbox implements UiComponent {
     );
   }
 
-  private async open(ref: string): Promise<void> {
+  /** `message`: aviso do que acabou de ser enviado. `rest`: a fila depois deste, para pular o que já sumiu. */
+  private async open(ref: string, message = '', rest?: InboxItem[]): Promise<void> {
     const mine = ++this.opening;
     this.loading = true;
     this.notice = '';
@@ -284,9 +335,15 @@ export class Inbox implements UiComponent {
       this.read = Date.now();
       this.draft = crypto.randomUUID();
       this.picked = [];
+      this.notice = message;
       this.draw();
+      // Veio da anterior: o botão que tinha o foco saiu da tela.
+      if (rest) this.el.focus();
+      if (message) this.ctx.announce(message);
     } catch (e) {
-      if (mine === this.opening) this.back(e instanceof Error ? e.message : String(e));
+      if (mine !== this.opening) return;
+      if (rest && e instanceof Refused && e.status === 404) return this.advance(rest, message);
+      this.back([message, e instanceof Error ? e.message : String(e)].filter(Boolean).join(' '));
     }
   }
 
@@ -355,10 +412,20 @@ export class Inbox implements UiComponent {
     const status = h('p', { class: 'ui-inbox__note ui-inbox__status', role: 'status' });
     // Cabeçalho e resposta ficam à vista; a conversa rola entre eles (todos dentro de this.body: typed() e redraw()
     // leem os campos de lá).
+    const queue = this.view === 'mine' ? this.queue() : [];
+    const at = queue.findIndex((i) => i.ref === d.ref);
+    const next = following(queue, d.ref);
     const top = h(
       'div',
       { class: 'ui-inbox__top' },
-      h('button', { class: 'ui-link-btn ui-inbox__back', type: 'button', text: tr('Voltar para a lista'), on: { click: () => this.back() } }),
+      h(
+        'div',
+        { class: 'ui-inbox__nav' },
+        h('button', { class: 'ui-link-btn', type: 'button', text: tr('Voltar para a lista'), on: { click: () => this.back() } }),
+        at >= 0 && queue.length > 1 ? h('span', { class: 'ui-inbox__meta', text: tr('{0} de {1}', [at + 1, queue.length]) }) : null,
+        next.length ? h('button', { class: 'ui-link-btn', type: 'button', text: tr('Próxima'), on: { click: (e) => this.leave(e.currentTarget as HTMLElement, () => this.advance(next)) } }) : null,
+      ),
+      this.notice ? h('p', { class: 'ui-inbox__note ui-inbox__sent', text: this.notice }) : null,
       h('h3', { class: 'ui-inbox__heading', text: d.title }),
       h('p', { class: 'ui-inbox__meta', text: this.meta(d) }),
       d.href ? h('a', { class: 'ui-link-btn', text: tr('Abrir no Paperclip'), attrs: { href: d.href, target: '_blank', rel: 'noopener noreferrer' } }) : null,
@@ -368,7 +435,7 @@ export class Inbox implements UiComponent {
     if (d.why) children.push(h('p', { class: 'ui-inbox__note', text: d.why }));
     if (d.description) {
       // Com conversa, o pedido fica recolhido: o que importa agora é a última resposta.
-      const brief = h('details', { class: 'ui-inbox__brief' }, h('summary', { text: tr('Pedido') }), markdown(d.description));
+      const brief = h('details', { class: 'ui-inbox__brief' }, h('summary', { text: tr('Pedido') }), this.markdown(d.description));
       brief.open = !d.comments.length;
       children.push(brief);
     }
@@ -379,7 +446,7 @@ export class Inbox implements UiComponent {
           'div',
           { class: `ui-inbox__comment${c.mine ? ' is-mine' : ''}` },
           h('p', { class: 'ui-inbox__meta', text: `${c.mine ? tr('Você') : c.author} · ${formatDateTime(c.at)}` }),
-          markdown(c.body),
+          this.markdown(c.body),
         )),
       );
     }
@@ -391,14 +458,18 @@ export class Inbox implements UiComponent {
     const send = async (verb: string, extra: Record<string, unknown>) => {
       if (this.busy) return;
       this.busy = true;
+      this.notice = '';
       setText(status, tr('Enviando...'));
       // A pessoa pode abrir outro item enquanto envia: a resposta não mexe nele.
       const shown = this.opening;
       try {
         const attach = verb === 'comment' || verb === 'changes' ? { files: await Promise.all(this.picked.map(encode)), draft: this.draft } : {};
         await this.call(`/${d.ref}/${verb}`, { rev: d.rev, ...attach, ...extra });
-        if (shown === this.opening) this.back(tr('Feito.'));
-        else {
+        if (shown === this.opening) {
+          // A fila de quando a pessoa decidiu: a lista nova já vem sem este item.
+          this.advance(this.view === 'mine' ? following(this.queue(), d.ref) : [], tr('Feito.'));
+          void this.load();
+        } else {
           this.ctx.announce(tr('Feito.'));
           void this.load();
         }

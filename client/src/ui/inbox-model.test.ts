@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { answerOf, commentHint, inlineSpans, kindLabel, markdownBlocks } from './inbox-model';
+import type { InboxItem } from '../../../shared/types';
+import { agentsOf, answerOf, commentHint, following, issueCode, kindLabel, ofAgent } from './inbox-model';
+
+const item = (ref: string, agent?: string, kind: InboxItem['kind'] = 'review'): InboxItem => ({ ref, kind, title: ref, account: 'c1', ...(agent ? { agent } : {}) });
 
 describe('pendências na página', () => {
   it('diz o que o comentário provoca e cala quando não dá para comentar', () => {
@@ -15,29 +18,25 @@ describe('pendências na página', () => {
     expect(answerOf(q, [], ' outra ')).toEqual({ questionId: 'q', optionIds: [], otherText: 'outra' });
   });
 
-  it('lê o markdown simples e deixa o resto como texto', () => {
-    expect(inlineSpans('a **b** `c` [d](https://x.io/y) *e*').map((s) => s.kind)).toEqual(['text', 'bold', 'text', 'code', 'text', 'link', 'text', 'italic']);
-    expect(inlineSpans('[x](javascript:alert(1))')).toEqual([{ kind: 'text', text: '[x](javascript:alert(1))' }]);
-    const blocks = markdownBlocks('# T\n\n1. um\n2. dois\n\n- a\n- b\n\nfim\nlinha');
-    expect(blocks.map((b) => b.kind)).toEqual(['h', 'ol', 'ul', 'p']);
-    expect(blocks[1]).toMatchObject({ items: [expect.anything(), expect.anything()] });
+  it('filtra por agente, conta cada um e deixa as sem agente por último', () => {
+    const items = [item('1', 'Zé'), item('2'), item('3', 'Ada'), item('4', 'Zé'), item('5', undefined, 'sent')];
+    expect(agentsOf(items)).toEqual([{ agent: 'Ada', count: 1 }, { agent: 'Zé', count: 2 }, { agent: '', count: 2 }]);
+    expect(ofAgent(items, 'Zé').map((i) => i.ref)).toEqual(['1', '4']);
+    expect(ofAgent(items, '').map((i) => i.ref)).toEqual(['2', '5']);
+    expect(ofAgent(items, null)).toHaveLength(5);
   });
 
-  it('liga endereços soltos sem a pontuação da frase', () => {
-    expect(inlineSpans('veja https://x.io/a?b=1. e (https://y.io/c), ok')).toEqual([
-      { kind: 'text', text: 'veja ' },
-      { kind: 'link', text: 'https://x.io/a?b=1', href: 'https://x.io/a?b=1' },
-      { kind: 'text', text: '. e (' },
-      { kind: 'link', text: 'https://y.io/c', href: 'https://y.io/c' },
-      { kind: 'text', text: '), ok' },
-    ]);
-    expect(inlineSpans('[d](https://x.io/y)')).toEqual([{ kind: 'link', text: 'd', href: 'https://x.io/y' }]);
-    expect(inlineSpans('`https://x.io` ftp://z.io')).toEqual([{ kind: 'code', text: 'https://x.io' }, { kind: 'text', text: ' ftp://z.io' }]);
+  it('a próxima segue a fila do filtro, sem o que a pessoa pediu a outras; na última não há próxima', () => {
+    const items = [item('1', 'Zé'), item('2'), item('3', 'Zé'), item('4', undefined, 'sent')];
+    expect(following(items, '1').map((i) => i.ref)).toEqual(['2', '3']);
+    expect(following(ofAgent(items, 'Zé'), '1').map((i) => i.ref)).toEqual(['3']);
+    expect(following(items, '3')).toEqual([]);
+    expect(following(items, 'sumiu')).toEqual([]);
   });
 
-  it('lista numerada que recomeça depois de um parágrafo segue o número', () => {
-    const blocks = markdownBlocks('1. um\n2. dois\n\nmeio\n\n3. três');
-    expect(blocks[0]).not.toHaveProperty('start');
-    expect(blocks[2]).toMatchObject({ kind: 'ol', start: 3 });
+  it('acha o código só em link interno de tarefa', () => {
+    expect(issueCode('/ABC/issues/ABC-12')).toBe('ABC-12');
+    expect(issueCode('/abc/issues/abc-12#comentario')).toBe('ABC-12');
+    expect(['/ABC/agents/ada', 'https://x.io/ABC/issues/ABC-12', '//x.io/issues/ABC-1', '/ABC/issues/ABC-12x'].map(issueCode)).toEqual([undefined, undefined, undefined, undefined]);
   });
 });

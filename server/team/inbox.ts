@@ -12,6 +12,7 @@ import type { PaperclipCall, PaperclipFiles } from '../sources/paperclip/actions
 import { allows, type AccountSet, type Role } from './acl';
 import { forged, hash, opaque, readJson, stableUuid, text, type ActionReply } from './actions';
 import type { Audit } from './audit';
+import { byQueue, issueLinks, reasonText, returnAgent, ReviewAgents } from './queue';
 import { ATTACHMENT_ID, cleanName, linkedFiles, opensInBrowser, uploadsFrom, type Upload } from './inbox-files';
 
 const CACHE_MS = 15_000;
@@ -115,6 +116,8 @@ interface Entry {
   href?: unknown;
   /** Id do agente do item no Paperclip, mesmo sem nome no escritório (o papel decide por ele). */
   agentId?: string;
+  /** Quem entregou a revisão: só para mostrar, não entra em quem vê nem em quem pode agir. */
+  reviewer?: string;
   /** Recentes: atribuída à pessoa ou criada por ela (aparece mesmo fora da lista "agents"). */
   own?: boolean;
   item: InboxItem;
@@ -170,9 +173,11 @@ export class TeamInbox {
   private transfers = 0;
   private readonly hits = new Map<string, number[]>();
   private readonly now: () => number;
+  private readonly reviewers: ReviewAgents;
 
   constructor(private readonly deps: InboxDeps) {
     this.now = deps.now ?? Date.now;
+    this.reviewers = new ReviewAgents(this.now);
   }
 
   /** A ACL de agora, conferida de novo depois das chamadas ao Paperclip. */
@@ -293,6 +298,10 @@ export class TeamInbox {
         else if (entry.kind === 'task' && (out[at].kind === 'blocked' || out[at].kind === 'other')) out[at] = entry;
       }
     }
+    if (view === 'mine') {
+      out.sort((a, b) => byQueue(a.item, b.item));
+      await this.reviewers.fill(email, out, (path) => this.get(mine.call, path));
+    }
     if (view === 'recent') out.sort((a, b) => (b.item.since ?? 0) - (a.item.since ?? 0));
     // Equipe: agrupada por pessoa (na ordem da ACL), a mais recente primeiro dentro de cada uma.
     if (view === 'team') {
@@ -306,6 +315,14 @@ export class TeamInbox {
     this.cache.set(`${view}|${email}`, { at: this.now(), me: mine.me, list: out, ...(reads.failed ? { partial: true } : {}) });
     // A permissão pode ter mudado durante as leituras.
     return out.filter((e) => this.allowedNow(email, e.account) && (view !== 'team' || this.adminOf(email, e.account)) && this.seesEntry(email, e));
+  }
+
+  /** O item como vai à página, com o agente que a pessoa vê (a lista "agents" da ACL pode ter mudado desde a leitura). */
+  private itemOf(email: string, e: Entry): InboxItem {
+    const id = e.reviewer ?? e.agentId;
+    const name = id ? this.deps.source.agentName(id) : undefined;
+    if (!name || !this.sees(email, name)) return e.item;
+    return { ...e.item, agent: name, agentId: `paperclip:${id}` };
   }
 
   /** O item das duas visões com esta referência (pendências primeiro). */
@@ -492,7 +509,7 @@ export class TeamInbox {
         ...(identifier ? { identifier } : {}),
         ...(agent ? { agent } : {}),
         ...(Number.isFinite(since) ? { since } : {}),
-        ...(why ? { why: shown(why, 300) } : {}),
+        ...(why ? { why: shown(reasonText(why), 300) } : {}),
       },
     };
   }
@@ -508,7 +525,7 @@ export class TeamInbox {
       if (!mine) return reply({ linked: false, items: [], at: this.now() });
       const list = await this.entries(email, mine, false, view);
       const partial = view === 'team' && this.partial.has(email);
-      return reply({ linked: true, items: list.map((e) => e.item), at: this.now(), ...(partial ? { partial: true } : {}) });
+      return reply({ linked: true, items: list.map((e) => this.itemOf(email, e)), at: this.now(), ...(partial ? { partial: true } : {}) });
     } catch (e) {
       return e instanceof Upstream ? refused(e.status) : unreachable();
     }
@@ -534,8 +551,9 @@ export class TeamInbox {
   }
 
   private async load(email: string, mine: Mine, entry: Entry): Promise<Loaded> {
-    const base: InboxDetail = { ...entry.item, description: '', status: '', comments: [], rev: '' };
-    const link = taskLink(this.deps.publicUrl, entry.href);
+    const base: InboxDetail = { ...this.itemOf(email, entry), description: '', status: '', comments: [], rev: '' };
+    // Só quem administra a conta usa o Paperclip direto: para os outros o link não abriria.
+    const link = this.adminOf(email, entry.account) ? taskLink(this.deps.publicUrl, entry.href) : undefined;
     if (link) base.href = link;
     if (!entry.issueId) return { entry, issue: {}, comments: [], detail: base };
     const path = `/issues/${enc(entry.issueId)}`;
@@ -551,8 +569,7 @@ export class TeamInbox {
     const comments = recs(await this.get(mine.call, `${path}/comments`))
       .filter((c) => !c.deletedAt)
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-    const last = [...comments].reverse().find((c) => str(c.authorAgentId));
-    const returnTo = str(rec(issue.executionState).returnAssignee ? rec(rec(issue.executionState).returnAssignee).agentId : undefined) ?? str(last?.authorAgentId) ?? str(issue.createdByAgentId);
+    const returnTo = returnAgent(issue, comments);
     const role = this.roleOn(email, mine.me, entry, issue, undefined);
     const actionable = role !== 'viewer' && (entry.kind === 'review' || entry.kind === 'question' || entry.kind === 'done' || entry.kind === 'task' || entry.kind === 'sent');
     // Só quem vai agir precisa saber das perguntas pendentes; para ler, não.
@@ -562,8 +579,9 @@ export class TeamInbox {
     let filesError = false;
     const attached = await this.get(mine.call, `${path}/attachments`).then(recs, () => ((filesError = true), []));
     const linked = new Map<string, string>();
-    const description = linkedFiles(typeof issue.description === 'string' ? issue.description : '', linked);
-    const bodies = comments.map((c) => linkedFiles(typeof c.body === 'string' ? c.body : '', linked));
+    const linksIn = (v: unknown) => issueLinks(typeof v === 'string' ? v : '', this.deps.publicUrl);
+    const description = linkedFiles(linksIn(issue.description), linked);
+    const bodies = comments.map((c) => linkedFiles(linksIn(c.body), linked));
     const files = new Map<string, NonNullable<InboxDetail['files']>[number]>();
     for (const a of attached) {
       const id = str(a.id);
