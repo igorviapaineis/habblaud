@@ -109,12 +109,13 @@ export class RunPanel implements UiComponent {
       }
       if (!res.ok || !data || !('events' in data)) throw new Error(data?.error ?? tr('o Paperclip não respondeu; confira lá antes de repetir'));
       // Outra execução começou: a lista recomeça.
-      if (data.run !== this.run) this.events = [];
+      const other = data.run !== this.run;
+      if (other) this.events = [];
       this.run = data.run;
       this.next = data.next;
       mergeRunEvents(this.events, data.events);
       setText(this.status, data.gone && !data.running ? `${this.describe(data)} ${tr('O Paperclip não guarda mais o registro dela.')}` : this.describe(data));
-      this.draw(data.events.length > 0);
+      if (other || data.events.length) this.draw(data.events.length > 0);
     } catch (e) {
       if (mine !== this.seq) return;
       setText(this.status, e instanceof Error ? e.message : String(e));
