@@ -51,6 +51,8 @@ const SUN = 2.5;
 const FILL = 0.8;
 /** Até onde a câmera afasta; numa tela estreita, a sala inteira pede mais (home). */
 const MAX_DISTANCE = 46;
+/** Coordenada de tela de quem está atrás da câmera. */
+const OFF = -1e4;
 const BOX: Vec = { x: FLOOR.x1 - FLOOR.x0 + 0.6, y: 2.3, z: FLOOR.z1 - FLOOR.z0 + 0.6 };
 
 interface Actor {
@@ -65,7 +67,13 @@ interface Actor {
 /** O mundo em 3D, ou null se o navegador não tem WebGL 2 (quem chama fica com a vista em pixel art). */
 export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (WorldApi & { debug: WorldDebug; stats: () => unknown }) | null {
   // testado num canvas à parte: um canvas que já deu um contexto WebGL não serve mais para a vista 2D
-  if (!document.createElement('canvas').getContext('webgl2')) return null;
+  try {
+    const probe = new WebGLRenderer();
+    probe.dispose();
+    probe.forceContextLoss();
+  } catch {
+    return null;
+  }
 
   let options: WorldOptions = { ...DEFAULT_WORLD_OPTIONS };
   // null: as carteiras ficam só na memória. O protótipo não separa o timelapse do ao vivo, e um replay não pode mexer nas
@@ -246,12 +254,11 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   };
 
   const syncRoom = (): RoomState | undefined => {
-    let room = shown ? sim.rooms.get(shown) : undefined;
-    if (!room?.present || room.ghost) room = busiest();
+    const room = rooms().find((r) => r.id === shown) ?? busiest();
+    shown = room?.id ?? null;
     const key = room ? `${room.id}|${room.slot}|${room.version}` : '';
     if (key === modelKey) return room;
     modelKey = key;
-    shown = room?.id ?? null;
     model?.dispose();
     model = null;
     for (const id of [...actors.keys()]) dropActor(id);
@@ -265,7 +272,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   };
 
   const show = (id: string | undefined) => {
-    if (id && sim.rooms.get(id)?.present) shown = id;
+    if (rooms().some((r) => r.id === id)) shown = id!;
     syncRoom();
   };
 
@@ -283,7 +290,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   const toScreen = (x: number, y: number, z: number, out: Vector2): Vector2 => {
     v.set(x, y, z).project(camera);
     // atrás da câmera, a projeção espelha: manda para longe da tela
-    if (v.z > 1) return out.set(-1e4, -1e4);
+    if (v.z > 1) return out.set(OFF, OFF);
     return out.set(((v.x + 1) / 2) * viewW, ((1 - v.y) / 2) * viewH);
   };
 
@@ -371,7 +378,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   };
 
   const focusRoom = (id: string) => {
-    if (!sim.rooms.get(id)?.present) return;
+    if (!rooms().some((r) => r.id === id)) return;
     show(id);
     userMoved = false;
     home();
@@ -396,6 +403,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     let best: string | null = null;
     let depth = Infinity;
     for (const [id, a] of actors) {
+      if (a.feet.x === OFF || a.head.x === OFF) continue;
       // distância do cursor ao segmento pés–cabeça, com a largura do corpo na escala da tela
       const len = a.feet.distanceTo(a.head) || 1;
       const t = Math.min(1, Math.max(0, ((x - a.feet.x) * (a.head.x - a.feet.x) + (y - a.feet.y) * (a.head.y - a.feet.y)) / (len * len)));
