@@ -33,6 +33,8 @@ export class RunPanel implements UiComponent {
   private run: string | undefined;
   private next = 0;
   private events: RunEvent[] = [];
+  /** O que cada linha da tela mostra, para refazer só as que mudaram. */
+  private rows: string[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Pedido em andamento: resposta de outro agente é ignorada. */
   private seq = 0;
@@ -75,6 +77,7 @@ export class RunPanel implements UiComponent {
     setText(this.title, tr('Execução de {0}', [this.ctx.agent(agentId)?.name ?? tr('agente')]));
     setText(this.status, tr('Carregando...'));
     this.list.replaceChildren();
+    this.rows = [];
     if (!this.isOpen) this.el.showPopover();
     this.el.focus();
     void this.poll();
@@ -100,19 +103,18 @@ export class RunPanel implements UiComponent {
         this.next = 0;
         this.events = [];
         this.list.replaceChildren();
+        this.rows = [];
         setText(this.status, data?.linked === false ? tr('Sua conta do Paperclip ainda não está ligada ao escritório. Peça ao administrador.') : (data?.error ?? tr('agente não encontrado')));
         return;
       }
       if (!res.ok || !data || !('events' in data)) throw new Error(data?.error ?? tr('o Paperclip não respondeu; confira lá antes de repetir'));
       // Outra execução começou: a lista recomeça.
-      const other = data.run !== this.run;
-      if (other) this.events = [];
+      if (data.run !== this.run) this.events = [];
       this.run = data.run;
       this.next = data.next;
       mergeRunEvents(this.events, data.events);
       setText(this.status, data.gone && !data.running ? `${this.describe(data)} ${tr('O Paperclip não guarda mais o registro dela.')}` : this.describe(data));
-      // Sem novidade a tela fica como está: redesenhar tiraria o foco de um link e a rolagem de uma tabela.
-      if (other || data.events.length) this.draw(data.events.length > 0);
+      this.draw(data.events.length > 0);
     } catch (e) {
       if (mine !== this.seq) return;
       setText(this.status, e instanceof Error ? e.message : String(e));
@@ -133,13 +135,32 @@ export class RunPanel implements UiComponent {
     // Quem rolou para cima para ler não é puxado para o fim.
     const atEnd = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 40;
     // Notas do Paperclip (linhas de sistema, em inglês) não vão à tela; o leitor ainda as usa para separar o texto.
-    this.list.replaceChildren(...shownRunEvents(this.events).map((e) => this.row(e)));
+    // Só as linhas que mudaram são refeitas: as outras guardam o foco de um link e a rolagem de uma tabela.
+    // ponytail: passou de RUN_EVENTS_MAX a lista anda e todas são refeitas.
+    const shown = shownRunEvents(this.events);
+    const keys = shown.map((e) => JSON.stringify(e));
+    shown.forEach((e, i) => {
+      if (keys[i] === this.rows[i]) return;
+      const old = this.list.children[i];
+      if (old) old.replaceWith(this.row(e));
+      else this.list.append(this.row(e));
+    });
+    while (this.list.children.length > keys.length) this.list.lastElementChild!.remove();
+    this.rows = keys;
     if (grew && atEnd) this.list.scrollTop = this.list.scrollHeight;
   }
 
   private row(e: RunEvent): HTMLElement {
     if (e.kind === 'text') return this.markdown(e.text, 'ui-run__text ui-md');
-    if (e.kind === 'result') return this.markdown(tr('Resultado: {0}', [resultText(e.text)]), 'ui-run__text ui-run__result ui-md');
+    if (e.kind === 'result') {
+      const box = this.markdown(resultText(e.text), 'ui-run__text ui-run__result ui-md');
+      // O rótulo entra depois de formatar: na frente do texto, estragaria uma tabela ou um título na primeira linha.
+      const label = tr('Resultado: {0}', ['']);
+      const first = box.firstElementChild;
+      if (first?.matches('.ui-md__p')) first.prepend(label);
+      else box.prepend(h('p', { class: 'ui-md__p', text: label.trim() }));
+      return box;
+    }
     if (e.kind === 'note') return h('p', { class: 'ui-inbox__meta', text: e.text });
     const state = e.status === 'done' ? tr('feito') : e.status === 'failed' ? tr('falhou') : tr('rodando');
     return h('p', { class: `ui-run__tool is-${e.status ?? 'running'}`, text: `${e.name ?? tr('ferramenta')} · ${state}` });
