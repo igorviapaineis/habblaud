@@ -53,6 +53,8 @@ do meio (0.**3**.0).
 
 ### Alterado
 
+- **Modo claro no modo equipe:** o cabeçalho e o campo de resposta das pendências e os dias passados do calendário
+  acompanham o modo claro que chegou na 1.0.13.
 - **Aprovar devolve a tarefa ao agente (modo equipe):** na revisão, "Aprovar" não fecha mais a tarefa por você: ela
   volta ao agente com o seu ok, e ele termina o que faltar e a encerra. Antes, quando o agente pedia aprovação para
   seguir com algo, aprovar fechava a tarefa e ele nunca fazia. Com política de revisão no Paperclip, "Aprovar e
@@ -91,6 +93,64 @@ do meio (0.**3**.0).
   acontecia nas Pendências. Antes as duas mostravam tudo da conta.
 - **Nomes das salas do Paperclip (modo equipe):** quando o Paperclip passa a ter mais de uma empresa (ou volta a ter uma só),
   as salas já abertas trocam de nome na hora (com ou sem o nome da empresa antes do setor), sem reiniciar o escritório.
+
+## [1.0.13] - 2026-12-22
+
+### Adicionado
+
+- **Modo claro:** escolha Escuro ou Claro em **Configurações › Aparência**. A preferência vale para os painéis e o terminal e fica guardada neste navegador; o cenário pixel art não muda. Contribuição de @edu-lara (#319).
+
+## [1.0.12] - 2026-12-21
+
+### Adicionado
+
+- **Inicialização com um único comando:** `npm run start:build` compila o cliente e o servidor e depois inicia o Habblaud. Contribuição de @edu-lara (#320).
+- **Atalho opcional para encerrar pelo terminal:** defina `HABBLAUD_QUIT_KEY=1` ao iniciar o servidor para poder sair com **Q** no terminal. Contribuição de @edu-lara (#320).
+- **Destaque das informações de inicialização:** em terminais, as linhas com a versão e o endereço do Habblaud aparecem em amarelo e negrito; o endereço também fica clicável em terminais compatíveis com OSC 8. Contribuição de @edu-lara (#320).
+
+## [1.0.11] - 2026-12-16
+
+### Adicionado
+
+- **Contexto usado por agente.** Os detalhes de um agente do Claude Code ganham a linha **Contexto** (ex.:
+  "154 k de 200 k (77%)") e o cartão dele na lista lateral, uma barrinha fina que fica âmbar acima de 60% e vermelha
+  acima de 85%: dá para ver de relance quem está perto de compactar. O número é a entrada da última resposta (o que a
+  conversa ocupa agora), diferente dos tokens de entrada, que somam a sessão inteira, e cai junto depois de uma
+  compactação. A janela vem do próprio Claude Code, pelo tap de statusline (`npm run usage:install`), que passa a gravar
+  também `~/.habblaud/usage/context/<sessão>.json` com só o tamanho da janela; sem ela (com o mod, por exemplo) aparecem
+  só os tokens, sem porcentagem nem barrinha, em vez de um palpite pelo modelo. Codex, Grok e agentes externos ficam
+  sem. Para esconder: **Configurações › Escritório › Contexto usado**. Contribuição de @roblesleo (#308).
+
+### Alterado
+
+- **Agentes do Codex:** o nome do perfil informado pelo Codex aparece em destaque na lista, na gaveta e nas etiquetas do escritório. A dica mostra também o nome do personagem. Contribuição de @saulotarsobc (#307)
+- **Agente principal do Codex:** quando o Codex omite o perfil, o Habblaud reconhece o nome indicado nas instruções do turno por `Habblaud-Agent` ou por um link para um único perfil TOML. Contribuição de @saulotarsobc (#307)
+
+## [1.0.10] - 2026-12-15
+
+### Adicionado
+
+- **Codex lançado por um agente aparece na sala de quem o lançou.** Um `codex exec` rodado por uma sessão do Claude
+  Code (um revisor numa cópia isolada do projeto, por exemplo) entra na sala dessa sessão, e não numa sala com o nome
+  da pasta temporária. O hook do Codex manda junto a sessão que o lançou (`CLAUDE_CODE_SESSION_ID`); se ela não estiver
+  no escritório, vale a sala da pasta, como antes. Depois de atualizar, rode `npm run codex:install` de novo.
+  Contribuição de @gabrielphdc (#303).
+
+### Corrigido
+
+- **Novo agente não repete a mesma pasta.** Com o Habblaud no WSL, um projeto do Windows aparecia duas ou três vezes
+  (`C:\projeto`, `c:\projeto` e `/mnt/c/projeto`); agora entra uma vez, com o caminho da sessão mais recente.
+  Contribuição de @gabrielphdc (#302).
+- **Codex e Claude Code do Windows na mesma pasta ficam na mesma sala.** Com o Habblaud no WSL ou no Docker, a sessão
+  do Codex abria uma sala à parte (`C:/projeto`) ao lado da sala das sessões do Claude Code (`c/projeto`).
+  Contribuição de @gabrielphdc (#302).
+- **O cartão do Codex mostra o uso de agora.** Os números vinham só dos arquivos de sessão, que guardam o uso de quando
+  a sessão gravou (e um `codex exec --ephemeral` nem grava): o cartão podia mostrar 8% com a janela de 5 h já esgotada.
+  Agora, no começo e no fim de cada sessão e no fim de cada turno, o hook do Codex pergunta ao próprio Codex
+  (`codex app-server`, `account/rateLimits/read`, sem rodar modelo nenhum), em segundo plano, e manda para a rota nova
+  `POST /api/codex/usage`. A leitura acontece no máximo a cada 5 minutos por conta (`CODEX_HOME`) e só na sessão
+  principal, para não multiplicar processos com várias sessões abertas. Depois de atualizar, rode
+  `npm run codex:install` de novo. Contribuição de @gabrielphdc (#304).
 
 ## [1.0.9] - 2026-12-14
 
@@ -1335,7 +1395,11 @@ Primeira versão publicada.
   Subagentes chegam, trabalham e entregam ao principal. Mostra as duas contas, com o uso de 5 horas e semanal de
   cada uma (tap de statusline), além de feed de atividade, avisos e modo demonstração. Roda no Node ou no Docker local.
 
-[Não lançado]: https://github.com/marmottajr/habblaud/compare/v1.0.9...HEAD
+[Não lançado]: https://github.com/marmottajr/habblaud/compare/v1.0.13...HEAD
+[1.0.13]: https://github.com/marmottajr/habblaud/compare/v1.0.12...v1.0.13
+[1.0.12]: https://github.com/marmottajr/habblaud/compare/v1.0.11...v1.0.12
+[1.0.11]: https://github.com/marmottajr/habblaud/compare/v1.0.10...v1.0.11
+[1.0.10]: https://github.com/marmottajr/habblaud/compare/v1.0.9...v1.0.10
 [1.0.9]: https://github.com/marmottajr/habblaud/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/marmottajr/habblaud/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/marmottajr/habblaud/compare/v1.0.6...v1.0.7

@@ -334,6 +334,8 @@ npm run build
 npm start
 ```
 
+Ou execute as duas etapas com `npm run start:build`.
+
 Abra **http://localhost:4747**. Para desenvolver, use `npm run dev` (servidor + Vite com recarga automática).
 
 Agora abra o Claude Code em qualquer projeto e veja o seu agente chegar pelo elevador. 🎉
@@ -498,7 +500,7 @@ Atrás de um proxy reverso (ex.: Traefik terminando o HTTPS), `HABBLAUD_REMOTE_T
 
 ### Rodar como serviço (Linux e WSL)
 
-No Linux, ou no WSL com systemd ligado, o Habblaud pode rodar como serviço de usuário: o escritório sobe com a sessão, sem terminal aberto. Antes, rode `npm run build` (o serviço usa o `dist/`, igual ao `npm start`).
+No Linux, ou no WSL com systemd ligado, o Habblaud pode rodar como serviço de usuário: o escritório sobe com a sessão, sem terminal aberto. Antes, rode `npm run build`: o serviço inicia diretamente os arquivos gerados em `dist/`, assim como `npm start`.
 
 ```bash
 npm run build
@@ -859,6 +861,16 @@ As sessões do Codex (CLI ou app) aparecem como as do Claude Code: personagem, s
 subagentes, terminal e histórico, uso das janelas do plano e o **Meu dia** (só tokens: o Codex não informa custo). O
 chip da conta do Codex é vazado e leva o selo **CODEX**.
 
+O nome do perfil tem prioridade sobre o nome do personagem na lista, nos detalhes e nas etiquetas. Se o Codex
+omitir o perfil do agente principal, você pode escrever `Habblaud-Agent: Revisão` na primeira linha do corpo do
+`.agent.md`, depois do cabeçalho YAML. Use até 40 caracteres, começando por letra ou número. O nome aceita
+letras, números, espaços, ponto, hífen e sublinhado. O perfil aparece quando o Codex registra essas instruções
+em `developer_instructions` nas configurações do turno.
+
+O Habblaud também reconhece instruções que mencionam `developer_instructions` e apontam para um único perfil,
+como `[perfil Revisão](../../.codex/agents/revisao.toml)`. A linha `Habblaud-Agent` tem prioridade sobre o link.
+O Habblaud usa o texto do link sem abrir o arquivo TOML. O personagem da sala mantém o nome salvo.
+
 - **Sem instalar nada**, o Habblaud lê os arquivos que o próprio Codex grava (as conversas em `~/.codex/sessions`, as
   travas das sessões abertas em `~/.codex/thread-writer-locks` e os nomes das conversas em
   `~/.codex/session_index.jsonl`). Só que o Codex grava cada passo **depois** que ele termina e nunca grava "esperando
@@ -899,9 +911,19 @@ chip da conta do Codex é vazado e leva o selo **CODEX**.
   na fila da sessão e o Codex a pega quando termina o que está fazendo (até uns 10 segundos depois). No modo Node o
   próprio Habblaud roda o comando; **no Docker**, deixe `npm run codex:bridge` rodando no Mac (o container não
   enxerga o seu Codex).
-- **Uso do plano:** vem dos próprios arquivos do Codex e só se renova enquanto alguma sessão roda (sem sessão aberta, o
-  Habblaud relê a cada minuto, para pegar uma sessão curta que já fechou); o cartão mostra só os medidores que o plano
-  tem (num plano só semanal, só a semana), a idade dos números e "sem cota" quando o workspace ficou sem créditos.
+- **Uso do plano:** com os hooks, no começo e no fim de cada sessão e no fim de cada turno, o hook pergunta ao próprio
+  Codex, em segundo plano (`codex app-server`, `account/rateLimits/read`, que não roda modelo nenhum), e manda os
+  números para `POST /api/codex/usage`: o cartão mostra o uso de agora, inclusive o de execuções que não gravam arquivo
+  (`codex exec --ephemeral`). Cada conta (`CODEX_HOME`) é lida no máximo a cada 5 minutos, e só pelos eventos da sessão
+  principal (os de um subagente não leem). O hook usa `HABBLAUD_CODEX_BIN`; no Windows, o `codex.exe` da extensão do
+  VS Code de versão mais nova; senão o `codex` do PATH. Sem os hooks, o uso vem dos próprios arquivos do Codex e só se
+  renova enquanto alguma sessão roda (sem sessão aberta, o Habblaud relê a cada minuto, para pegar uma sessão curta que
+  já fechou). O cartão mostra só os medidores que o plano tem (num plano só semanal, só a semana), a idade dos números e
+  "sem cota" quando o workspace ficou sem créditos.
+- **Lançado por uma sessão do Claude Code:** um `codex exec` que uma sessão do Claude Code roda (um revisor numa cópia
+  isolada do projeto, por exemplo) entra na sala dessa sessão, e não numa sala com o nome da pasta temporária. O
+  processo herda `CLAUDE_CODE_SESSION_ID`, e o hook o manda junto; se essa sessão não estiver no escritório, vale a sala
+  da pasta, como antes.
 - **Quando a sessão entra:** com a primeira mensagem (é quando o Codex grava a pasta do projeto); uma CLI aberta e
   ainda sem conversa não aparece.
 - **Enquanto está aberta:** o Habblaud confere se o Codex ainda segura a trava da sessão (sem nunca travá-la). No
@@ -1034,8 +1056,8 @@ Quer ver o escritório cheio sem ter sessões abertas?
 ## Contas e uso (5 horas e semanal)
 
 > As contas do **Codex** entram sozinhas (cada pasta `~/.codex*` ou `CODEX_HOME` é uma conta; a letra vem de um
-> `alias x='CODEX_HOME=… codex'`, se houver) e o uso delas vem dos arquivos do Codex; veja [Codex](#codex). O resto
-> desta seção é sobre o Claude Code.
+> `alias x='CODEX_HOME=… codex'`, se houver) e o uso delas vem do próprio Codex (com os hooks) ou dos arquivos dele;
+> veja [Codex](#codex). O resto desta seção é sobre o Claude Code.
 
 Se você usa mais de uma conta do Claude Code (por exemplo, um atalho `c` com `~/.claude` e um `d` com
 `CLAUDE_CONFIG_DIR=~/.claude-conta2`), o Habblaud mostra todas juntas: cada agente leva o chip da sua conta e o topo
@@ -1063,6 +1085,12 @@ cada conta. Confira com `npm run mod:status`. Em versões anteriores do Claude C
 leituras antigas, contas de demonstração nem no timelapse) e é silencioso: sem som e sem notificação do navegador.
 Desligue em **Configurações › Avisos › Avisos de limite de uso**.
 
+**Contexto usado.** Cada agente principal do Claude Code mostra nos detalhes quanto da janela de contexto a conversa
+ocupa agora (**Contexto**: "154 k de 200 k (77%)") e, no cartão da lista lateral, uma barrinha que fica âmbar acima
+de 60% e vermelha acima de 85%. O valor é a entrada da última resposta e cai junto depois de uma compactação. A janela
+vem do Claude Code pelo tap de statusline; sem ela, aparecem só os tokens, sem porcentagem nem barrinha. Esconda em
+**Configurações › Escritório › Contexto usado**.
+
 <details>
 <summary><b>Detalhes do tap e do cache do /usage</b></summary>
 
@@ -1074,6 +1102,9 @@ Desligue em **Configurações › Avisos › Avisos de limite de uso**.
 - O tap repassa o mesmo JSON ao seu statusline (saída e código de saída continuam os dele) e grava **somente**
   `{accountId, configDir, fetchedAt, five_hour, seven_day}` — nada de prompts, custos ou caminhos de projeto. Qualquer
   falha na captura é ignorada: o statusline nunca quebra por causa do Habblaud.
+- Para o **Contexto usado**, o tap grava também `context/<sessão>.json` na mesma pasta, com **somente**
+  `{sessionId, contextWindow, fetchedAt}` (o tamanho da janela de contexto da sessão). Arquivos de sessões paradas há
+  mais de uma semana são apagados.
 
 | Fonte | Como funciona |
 | --- | --- |
@@ -1438,7 +1469,10 @@ organização) são lidos no host pelo `docker:up` e passados ao container.
   o canal não grava nada na pasta do Codex. Fora o `codex:install`, a
   única escrita lá é a do próprio Codex: o `codex queue` que entrega uma mensagem guarda a fila no estado dele (só
   quando você manda uma). As mensagens ao Codex têm o mesmo aviso das do Claude Code: qualquer programa desta máquina
-  que fale com o Habblaud consegue deixar uma mensagem na fila de uma sessão.
+  que fale com o Habblaud consegue deixar uma mensagem na fila de uma sessão. Para o uso do plano, o hook roda
+  `codex app-server` com a pasta da sessão e pergunta `account/rateLimits/read`: quem consulta a OpenAI é o próprio
+  Codex, com o login dele, e o hook manda ao Habblaud só as janelas, os percentuais, o plano e se o limite foi
+  atingido (nenhum id de conta nem token).
 - **O que aparece na tela:** resumos das atividades (ferramenta, arquivo, comando ou consulta), títulos das sessões,
   tarefas e estatísticas (e, no terminal, a conversa). Não exponha a porta em redes em que você não
   confia.
@@ -1453,7 +1487,9 @@ pública.
 | `npm run dev` | Servidor + Vite em http://localhost:4747, com recarga automática. |
 | `npm run dev:client` | Só o Vite, em http://localhost:5173 (abra com `?mock=1`; `/api` é repassado para a porta 4747). |
 | `npm run demo` | `npm run dev` com o modo demonstração ligado. |
-| `npm run build` / `npm start` | Compila e roda a versão de produção. |
+| `npm start` | Roda os arquivos de produção já compilados em `dist/`. |
+| `npm run start:build` | Compila os arquivos de produção e inicia o servidor. |
+| `npm run build` | Compila os arquivos de produção sem iniciar o servidor. |
 | `npm test` | Testes (Vitest). |
 | `npm run typecheck` | Verificação de tipos de cliente, servidor e scripts. |
 | `claude plugin test mod/habblaud` | Testes do mod (sem sessão, conta nem rede); idem para `mod/habblaud-mensagens`. |
