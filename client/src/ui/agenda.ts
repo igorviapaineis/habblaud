@@ -111,7 +111,7 @@ export class Agenda implements UiComponent {
     this.started = true;
     void this.load();
     setInterval(() => {
-      if (document.visibilityState === 'visible') void this.load();
+      if (access().inbox && document.visibilityState === 'visible') void this.load();
     }, POLL_MS);
   }
 
@@ -190,6 +190,8 @@ export class Agenda implements UiComponent {
   private edit(item?: AgendaItem): void {
     const editor = new RoutineEditor(this.ctx, item);
     editor.onDone = (notice) => {
+      // Descartado enquanto salvava (perdeu o acesso): a janela não volta.
+      if (this.editor !== editor) return;
       this.editor = null;
       this.notice = notice ?? '';
       if (notice) this.ctx.announce(notice);

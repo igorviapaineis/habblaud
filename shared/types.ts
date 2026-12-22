@@ -954,6 +954,8 @@ export interface RoutineForm {
   /** A versão lida (referência opaca): salvar sobre outra é recusado. */
   base: string;
   title: string;
+  /** O título tem um trecho escondido por segurança: não pode ser editado aqui. */
+  titleLocked?: true;
   text: string;
   /** As instruções não podem ser editadas aqui (texto escondido ou grande demais). */
   textLocked?: true;

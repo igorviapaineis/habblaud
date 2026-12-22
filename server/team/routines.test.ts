@@ -42,6 +42,7 @@ function setup() {
     onGet: undefined as undefined | ((path: string) => void),
     down: new Set<string>(),
     issues: [] as Rec[],
+    goals: [] as Rec[],
   };
   let n = 0;
   const agents: Record<string, { name: string; companyId: string }> = { a1: { name: 'Ada', companyId: 'co' }, a2: { name: 'Bob', companyId: 'co' }, a3: { name: 'Cleo', companyId: 'outra' } };
@@ -64,7 +65,7 @@ function setup() {
         if (method === 'GET') {
           s.onGet?.(path);
           for (const d of s.down) if (path.includes(d)) return { status: 503, data: {} };
-          if (path.endsWith('/goals')) return ok(path.includes('/co/') ? [{ title: 'crescer', status: 'active', level: 'company' }] : []);
+          if (path.endsWith('/goals')) return ok(path.includes('/co/') ? [{ title: 'crescer', status: 'active', level: 'company', ownerAgentId: 'a2' }, ...s.goals] : []);
           if (path.includes('/issues?')) return ok(path.includes('/co/') ? s.issues.filter((i) => new RegExp(`status=[a-z_,]*${String(i.status)}`).test(path)) : []);
           if (path.endsWith('/routines')) return ok(s.routines.filter((r) => path.includes(`/${String(r.companyId)}/`)));
           const r = s.routines.find((x) => path === `/routines/${String(x.id)}`);
@@ -245,7 +246,8 @@ describe('editar rotina', () => {
     t.s.routines[0].title = String(t.s.routines[1].description);
     const other = (await t.inbox.agenda('ana@example.com')).body as AgendaList;
     const masked = other.items.find((i) => i.title !== 'do Bob')!.routine;
-    const base = ((await t.inbox.routine('ana@example.com', masked)).body as RoutineForm).base;
+    const { base, titleLocked } = (await t.inbox.routine('ana@example.com', masked)).body as RoutineForm;
+    expect(titleLocked).toBe(true);
     expect((await t.save('ana@example.com', { draft: 'e1', base, title: 'novo' }, masked)).status).toBe(409);
     expect((await t.save('ana@example.com', { draft: 'e1', base, active: false }, masked)).status).toBe(200);
     expect(t.writes()).toHaveLength(1);
@@ -312,7 +314,9 @@ describe('mural', () => {
       { status: 'blocked', title: 'pedida por mim ao Bob', assigneeAgentId: 'a2', createdByUserId: 'u-rui', updatedAt: '2026-01-02T00:00:00.000Z' },
       { status: 'blocked', title: 'da Carla', assigneeUserId: 'u-carla', updatedAt: '2026-01-03T00:00:00.000Z' },
     ];
+    t.s.goals = [{ title: 'meta do Bob', status: 'active', level: 'agent', ownerAgentId: 'a2' }];
     const v = (await t.inbox.board('rui@example.com')).body as BoardView;
+    expect(v.goals?.active.map((g) => g.title)).toEqual(['crescer']);
     expect(v.open?.todo).toBe(1);
     expect(v.blocked?.list.map((b) => b.title)).toEqual(['pedida por mim ao Bob', 'da Carla']);
     expect(((await t.inbox.board('dona@example.com')).body as BoardView).open?.todo).toBe(2);

@@ -87,8 +87,8 @@ export function scheduleLocked(routine: Rec): boolean {
 
 /** A mudança gravaria por cima de um trecho que a página não mostra inteiro? */
 export function hidden(input: RoutineInput, routine: Rec): boolean {
-  const name = str(routine.title) ?? '';
-  return (input.text !== undefined && !!routineForm(routine, undefined, undefined).textLocked) || (input.title !== undefined && maskSecrets(name) !== name);
+  const form = routineForm(routine, undefined, undefined);
+  return (input.text !== undefined && !!form.textLocked) || (input.title !== undefined && !!form.titleLocked);
 }
 
 /** A versão lida, sem mandar o id do Paperclip à página. */
@@ -103,6 +103,7 @@ export function routineForm(routine: Rec, agentId: string | undefined, agent: st
   return {
     base: revision(routine),
     title: maskSecrets(name),
+    ...(maskSecrets(name) !== name ? { titleLocked: true as const } : {}),
     text: safe.length > ROUTINE_TEXT_MAX ? `${safe.slice(0, ROUTINE_TEXT_MAX)}…` : safe,
     ...(locked ? { textLocked: true as const } : {}),
     ...(agentId ? { agentId } : {}),

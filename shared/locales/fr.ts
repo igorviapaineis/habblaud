@@ -4306,4 +4306,5 @@ export const FR: Readonly<Record<string, string>> = {
   "Esta rotina tem uma repetição especial, que só muda no Paperclip; o resto pode mudar aqui.": "Cette routine a une répétition particulière, modifiable uniquement dans Paperclip ; le reste peut changer ici.",
   "os horários desta rotina só mudam no Paperclip": "les horaires de cette routine ne se modifient que dans Paperclip",
   "esta rotina tem um trecho escondido por segurança ou longo demais; mude no Paperclip": "une partie de cette routine est masquée par sécurité ou trop longue ; modifiez-la dans Paperclip",
+  "Este título só muda no Paperclip: tem um trecho escondido por segurança. O resto pode mudar aqui.": "Ce titre ne se modifie que dans Paperclip : une partie est masquée par sécurité. Le reste peut être modifié ici.",
 };

@@ -1132,9 +1132,10 @@ export class TeamInbox {
           try {
             const lists = await Promise.all(companies.map(async (c) => recs(await this.get(mine.call, boardPaths(c.companyId, now)[part]))));
             if (part !== 'goals' && lists.some((l) => l.length >= BOARD_READ)) read.more.add(part);
-            // Quem tem a lista "agents" na ACL não vê aqui o que Recentes e Agenda escondem; o que não é de agente aparece.
-            read[part] = part === 'goals' ? lists.flat() : lists.flat().filter((raw) => {
-              const agentId = str(raw.assigneeAgentId);
+            // Quem tem a lista "agents" na ACL não vê aqui o que Recentes e Agenda escondem; o que não é de agente aparece,
+            // e meta da empresa ou de equipe também, mesmo com um agente como dono.
+            read[part] = lists.flat().filter((raw) => {
+              const agentId = str(raw.assigneeAgentId) ?? (raw.level === 'agent' || raw.level === 'task' ? str(raw.ownerAgentId) : undefined);
               return !agentId || raw.createdByUserId === mine.me || this.sees(email, this.deps.source.agentName(agentId));
             });
           } catch {

@@ -136,6 +136,7 @@ export class RoutineEditor {
     if (r) {
       this.base = r.base;
       this.title.value = r.title;
+      this.title.readOnly = !!r.titleLocked;
       this.text.value = r.text;
       this.text.readOnly = !!r.textLocked;
       this.on.setAttribute('aria-checked', String(r.active));
@@ -151,6 +152,7 @@ export class RoutineEditor {
     this.agent.value = known ? r!.agentId! : '';
     this.form.replaceChildren(
       h('div', { class: 'ui-routine__two' }, field(tr('Título'), this.title), field(tr('Agente'), this.agent)),
+      ...(r?.titleLocked ? [this.box(LOCK, true, tr('Este título só muda no Paperclip: tem um trecho escondido por segurança. O resto pode mudar aqui.'))] : []),
       field(tr('O que fazer a cada vez'), this.text),
       ...(r?.textLocked ? [this.box(LOCK, true, tr('Estas instruções só mudam no Paperclip: têm um trecho escondido por segurança ou são longas demais. O resto pode mudar aqui.'))] : []),
       ...(this.locked ? [this.lockedSchedule(r!)] : this.schedule()),
