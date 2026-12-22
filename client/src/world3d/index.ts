@@ -10,6 +10,7 @@ import {
   MeshBasicMaterial,
   MOUSE,
   NeutralToneMapping,
+  type Object3D,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -65,6 +66,7 @@ const ROOM = { azimuth: 0.62, elevation: 0.68 };
 const LOOK_Y = 0.75;
 /** Abaixo deste ângulo (rad), uma parede em pé tapa quem anda no corredor atrás dela. */
 const LOW = 0.58;
+const MAX_FAILED = 10;
 const SUN = 2.5;
 const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 /** Lado do mapa de sombras (px). */
@@ -109,13 +111,17 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   try {
     return build(canvas, store);
   } catch (err) {
-    // o canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção
     console.error('[world3d]', err);
-    const url = new URL(location.href);
-    url.searchParams.delete('3d');
-    location.replace(url);
+    leave3d();
     return null;
   }
+}
+
+/** O canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção. */
+function leave3d(): void {
+  const url = new URL(location.href);
+  url.searchParams.delete('3d');
+  location.replace(url);
 }
 
 function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debug: WorldDebug; stats: () => unknown } {
@@ -365,7 +371,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       if (old?.key === w.key) continue;
       if (performance.now() - started > BUILD_BUDGET) break;
       old?.model.dispose();
-      const model = new AreaModel({ name: w.room?.info.name ?? w.name ?? '', theme: w.room?.theme, layout: w.layout, season, extra: w.extra });
+      const model = new AreaModel({ name: w.room?.ghost ? '' : (w.room?.info.name ?? w.name ?? ''), theme: w.room?.theme, layout: w.layout, season, extra: w.extra });
       areas.set(w.id, { id: w.id, key: w.key, layout: w.layout, model, room: w.room, lit: old?.lit ?? 0 });
       model.update(at, low, 0, true);
       scene.add(model.root);
@@ -625,8 +631,9 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   };
 
   const caster = new Raycaster();
-  /** O primeiro pedaço à vista da área que o raio encontra. */
-  const nearest = (a: Area) => caster.intersectObject(a.model.root, true).find((h) => h.object.visible && h.object.parent?.visible);
+  const shown = (o: Object3D | null): boolean => !o || (o.visible && shown(o.parent));
+  /** O primeiro pedaço à vista da área que o raio encontra (o Raycaster não olha `visible`). */
+  const nearest = (a: Area) => caster.intersectObject(a.model.root, true).find((h) => shown(h.object));
   /**
    * A cabeça está atrás de um móvel ou de uma parede? (Monitor na frente do corpo não conta: ele ainda está à vista.)
    * ponytail: testa os triângulos da área da pessoa, então só no clique; para valer no cursor, pede uma BVH.
@@ -901,6 +908,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     raf = requestAnimationFrame(loop);
   };
 
+  /** Quadros seguidos com erro: um tropeço passa, mas tela parada volta para a vista de sempre. */
+  let failed = 0;
   const loop = (ts: number) => {
     const cap = frameCapFor({
       uiCap: frameCap,
@@ -917,8 +926,12 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (playback) worldNow += dt * 1000;
     try {
       frame(playback ? worldNow : Date.now(), dt, realDt);
+      failed = 0;
     } catch (err) {
       console.error('[world3d]', err);
+      if (++failed < MAX_FAILED) return;
+      pause(true);
+      leave3d();
     }
   };
 
