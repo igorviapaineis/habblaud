@@ -116,6 +116,9 @@ do meio (0.**3**.0).
 
 - **Clicar de novo no botão fecha a janela (modo equipe):** em Pendências, Recentes e Agenda, o segundo clique no botão
   fechava e abria de novo na mesma hora.
+- **Uma janela por vez (modo equipe):** clicar num agente de mão levantada abria a ficha dele e as Pendências, uma por
+  cima da outra. Agora abre só as Pendências; a ficha continua na lista da esquerda. Vale também para Mural, Agenda,
+  Recentes e Equipe: abrir uma delas fecha a ficha.
 - **Recentes e Agenda respeitam a lista `"agents"` da ACL (modo equipe):** quem tem a lista só vê as tarefas
   concluídas e as rotinas dos agentes dela (e as tarefas concluídas atribuídas a si ou criadas por si), como já
   acontecia nas Pendências. Antes as duas mostravam tudo da conta.

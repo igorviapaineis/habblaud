@@ -38,6 +38,7 @@ import { applyVisualMode } from './visual-mode';
 import { SettingsPopover } from './settings';
 import { Sidebar } from './sidebar';
 import { SoundControl } from './sound';
+import { closesCard } from './team-mode';
 import { TERMINAL_UNAVAILABLE_HINT, TerminalPanel } from './terminal';
 import { PtyPanel } from './pty';
 import { TimelapseLauncher } from './timelapse-launcher';
@@ -343,6 +344,8 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   // Modo equipe: no lugar da cidade dos projetos (lá as salas são setores, não pastas), "Equipe", só para o administrador.
   const teamTab = new Inbox(ctx, 'team');
   topbar.addPanelButton(teamTab.button);
+  // Vale para todo caminho: botão do topo, mão levantada e os botões da própria ficha.
+  for (const w of [inbox, board, agenda, recent, teamTab]) closesCard(w.el, () => selection && ctx.select(null));
   // Cidade dos projetos: um prédio por projeto; clicar mostra no escritório só as salas dele (o selo na barra desfaz).
   const projectCity = new ProjectCity(ctx);
   topbar.addPanelButton(projectCity.button);

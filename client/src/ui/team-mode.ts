@@ -23,6 +23,13 @@ export function ownPopover(button: HTMLButtonElement, el: HTMLElement): void {
   button.addEventListener('click', (e) => e.preventDefault());
 }
 
+/** Uma janela por vez: ao abrir, `el` fecha a ficha do agente ou da sala, que ficaria por baixo dela. */
+export function closesCard(el: EventTarget, close: () => void): void {
+  el.addEventListener('beforetoggle', (e) => {
+    if ((e as ToggleEvent).newState === 'open') close();
+  });
+}
+
 /** Janela presa embaixo do botão que a abriu, sem passar da borda esquerda da tela. */
 export function placeUnder(el: HTMLElement, button: HTMLElement): void {
   const r = button.getBoundingClientRect();

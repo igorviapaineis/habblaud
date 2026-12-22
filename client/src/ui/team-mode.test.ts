@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPerson, teamCounters } from './team-mode';
+import { closesCard, isPerson, teamCounters } from './team-mode';
 
 describe('modo equipe', () => {
   const base = { rooms: 2, agents: 3, working: 2, subagents: 0, waiting: 1, shells: 0 };
@@ -11,6 +11,17 @@ describe('modo equipe', () => {
       { id: 'person:u2', status: 'offline' as const },
     ];
     expect(teamCounters(base, agents)).toEqual({ ...base, agents: 2, working: 1 });
+  });
+
+  it('fecha a ficha quando a janela abre, e só quando abre', () => {
+    const el = new EventTarget();
+    let closed = 0;
+    closesCard(el, () => closed++);
+    const toggle = (newState: string) => el.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState }));
+    toggle('open');
+    expect(closed).toBe(1);
+    toggle('closed');
+    expect(closed).toBe(1);
   });
 
   it('reconhece a pessoa pelo id', () => {
