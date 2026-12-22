@@ -7,7 +7,7 @@
 - Servidor Node sem dependências de runtime, página em TypeScript puro, vitest. Paperclip 2026.1207.0 (rotas conferidas
   no código dessa versão).
 - Tudo no modo equipe; código novo em módulos próprios, com ganchos curtos nos arquivos do upstream (constituição, I).
-- Leituras e gravações usam a chave da própria pessoa, como hoje. Nada de pendência entra no snapshot (II).
+- Leituras e gravações usam a chave da própria pessoa, como hoje. Nada de pendência entra no snapshot (V).
 
 ## 1. Fila de decisão
 
@@ -18,8 +18,8 @@
 - Agente da revisão: a lista de issues do Paperclip devolve `executionState` nulo e não diz quem comentou por último;
   o agente sai da mesma regra do detalhe (`returnAssignee`, último comentário de agente, `createdByAgentId`), movida
   para `returnAgent(issue, comments)` e usada nos dois lugares. Uma leitura de issue e uma de comentários
-  (`order=desc&limit=20`) por revisão, até 4 ao mesmo tempo, em cache por `issueId` + data da atividade; falha deixa a
-  linha sem agente.
+  (`order=desc&limit=20`) por revisão, até 4 ao mesmo tempo, em cache por pessoa, `issueId` e data
+  da atividade (a chave de uma pessoa não responde pela outra); falha deixa a linha sem agente.
 - Esse agente vai só em `item.agent` e `item.agentId` (id do escritório). `Entry.agentId`, que alimenta `seesEntry` e
   `roleOn`, **não muda**. Se a lista `agents` da ACL esconde o agente da pessoa, o nome e o id não vão.
 - `why`: tabela fixa dos textos do Paperclip e dois padrões (`Blocks N task(s)...`); o resto passa como veio.
@@ -58,13 +58,16 @@
 **Rotinas (`server/team/routines.ts`, `client/src/ui/routine-editor.ts`)**
 
 - Rotas `POST /api/team/agenda` (criar), `GET` e `POST /api/team/agenda/:ref` (ler para editar, gravar). Mesma sequência
-  de `runRoutine`: origem, limite, papel, trava, releitura, registro da tentativa, conferência da chave, gravação.
+  de `runRoutine`: origem, limite, papel, trava, releitura, registro da tentativa, conferência da chave e do papel,
+  gravação. Na criação, chave e papel são conferidos antes de cada uma das duas chamadas.
 - Papel: `operator` ou mais sobre o agente atual e sobre o novo. O agente vem como id do escritório e é resolvido pela
   fonte, na mesma empresa.
-- **Criar** são duas chamadas, porque o `POST` não aceita horário: cria `paused`, depois um `PATCH` com `schedule` e
-  `status: active` na mesma revisão. Antes de criar, procura uma rotina pausada, sem nenhum gatilho, com o mesmo título
-  e agente, e a reaproveita: o reenvio termina a que ficou pela metade. O `draft` do clique trava a criação concorrente.
-- `routines()` passa a mostrar rotina sem nenhum gatilho em "Pausadas ou sem horário".
+- **Criar** são duas chamadas, porque o `POST` não aceita horário: cria `paused`, depois um `PATCH` com `schedule`,
+  `status: active` e o `baseRevisionId` que a criação devolveu. O servidor guarda, por pessoa e `draft` do formulário, o
+  id da rotina já criada: reenviar o mesmo formulário só repete o `PATCH`. Nada é reaproveitado por título e agente, que
+  poderia pegar a rotina de outra pessoa. O `draft` também trava a criação concorrente.
+- `routines()` passa a mostrar rotina sem nenhum gatilho em "Pausadas ou sem horário": a criação que ficou pela metade é
+  terminada por ali, com Editar.
 - **Editar** é um `PATCH` com `baseRevisionId`; 409 devolve "a rotina mudou". `schedule` só vai quando há no máximo um
   horário ligado **e** ele mudou, porque o Paperclip desliga os outros horários ao recebê-lo.
 - O servidor aceita só cron de cinco campos e fuso que o `Intl` conhece. O editor escreve diária, dias úteis, dias da
@@ -82,10 +85,10 @@
 
 | Princípio | Como fica |
 |---|---|
-| I. Fork pequeno | Módulos novos; ganchos em `world/api.ts`, `sim.ts`, `overlay.ts`, `social.ts`, `drawer.ts`, `ui/index.ts` |
-| II. Isolamento por usuário | Pendências, trabalho e mural por pedido próprio; mão levantada só na página |
-| III. Zero dependências | Nenhuma nova |
-| Dados verdadeiros | `shared/world/` e `server/world/` não mudam |
+| I. Upstream primeiro | Módulos novos; ganchos em `world/api.ts`, `sim.ts`, `overlay.ts`, `social.ts`, `drawer.ts`, `ui/index.ts` |
+| IV e V. Seguro por padrão; cada um vê só o que é dele | Pendências, trabalho e mural por pedido próprio; mão levantada só na página |
+| III. Zero dependência de runtime | Nenhuma nova |
+| Dados verdadeiros (Habblaud World) | `shared/world/` e `server/world/` não mudam |
 
 ## Fora, de propósito
 
