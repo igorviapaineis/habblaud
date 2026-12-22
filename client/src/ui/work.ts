@@ -45,6 +45,11 @@ export class WorkSection {
     );
   }
 
+  /** O servidor recusou este agente? A ficha também esconde "Ver execução", que segue a mesma regra. */
+  refuses(id: string): boolean {
+    return this.denied && this.id === id;
+  }
+
   render(a: AgentInfo, live: boolean): void {
     const on = live && !!access().inbox && a.id.startsWith('paperclip:') && !isPerson(a);
     if (!on || a.id !== this.id) {
@@ -71,7 +76,9 @@ export class WorkSection {
     const res = await fetch(`/api/team/work/${id}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as WorkView | null | undefined;
     if (mine !== this.seq) return;
-    this.denied = res?.status === 404 || res?.status === 403;
+    const denied = res?.status === 404 || res?.status === 403;
+    if (denied !== this.denied) this.ctx.invalidate();
+    this.denied = denied;
     setHidden(this.el, this.denied);
     if (this.denied) return;
     // Falhou agora: o que já estava na tela fica, com o aviso.
