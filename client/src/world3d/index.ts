@@ -11,7 +11,6 @@ import {
   MOUSE,
   NeutralToneMapping,
   PerspectiveCamera,
-  Plane,
   PlaneGeometry,
   PMREMGenerator,
   Raycaster,
@@ -64,6 +63,8 @@ const FOV = 30;
 const HOME = { azimuth: 0.22, elevation: 0.82 };
 const ROOM = { azimuth: 0.62, elevation: 0.68 };
 const LOOK_Y = 0.75;
+/** Abaixo deste ângulo (rad), uma parede em pé tapa quem anda no corredor atrás dela. */
+const LOW = 0.58;
 const SUN = 2.5;
 const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 /** Lado do mapa de sombras (px). */
@@ -105,7 +106,19 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   } catch {
     return null;
   }
+  try {
+    return build(canvas, store);
+  } catch (err) {
+    // o canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção
+    console.error('[world3d]', err);
+    const url = new URL(location.href);
+    url.searchParams.delete('3d');
+    location.replace(url);
+    return null;
+  }
+}
 
+function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debug: WorldDebug; stats: () => unknown } {
   let options: WorldOptions = { ...DEFAULT_WORLD_OPTIONS };
   /** Timelapse ligado: relógio próprio do mundo (`worldNow`), acelerado pelo fator de animação. */
   let playback: WorldPlayback | null = null;
@@ -213,6 +226,8 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   let awayAt = 0;
   let ambient: Ambient | null = null;
   let season: SeasonalTheme = 'none';
+  /** Câmera rente ao chão (ver LOW). */
+  let low = false;
   /** Hora fixa da URL (`?hora=`) ou da depuração. */
   const clock = { hourOverride: parseHourParam(location.search) };
 
@@ -308,7 +323,8 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 
   // ------------------------------------------------------------------ áreas do prédio
 
-  const present = () => [...sim.rooms.values()].filter((r) => r.present && !r.ghost);
+  /** Com as salas que mudaram de vaga e ainda esvaziam no endereço antigo (`ghost`): sem placa nem menu, como no 2D. */
+  const present = () => [...sim.rooms.values()].filter((r) => r.present);
 
   /** O que o prédio tem agora: áreas fixas, salas, corredor e a fachada dos lotes vazios. */
   const wanted = (): { id: string; key: string; layout: AreaLayout; room?: RoomState; extra?: FloorPatch[]; name?: string }[] => {
@@ -351,7 +367,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
       old?.model.dispose();
       const model = new AreaModel({ name: w.room?.info.name ?? w.name ?? '', theme: w.room?.theme, layout: w.layout, season, extra: w.extra });
       areas.set(w.id, { id: w.id, key: w.key, layout: w.layout, model, room: w.room, lit: old?.lit ?? 0 });
-      model.update(at, 0, true);
+      model.update(at, low, 0, true);
       scene.add(model.root);
     }
     for (const a of areas.values()) {
@@ -539,12 +555,14 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 
   const syncModels = (now: number, dt: number) => {
     const at = direction(azimuth(), 0);
+    low = Math.asin((camera.position.y - controls.target.y) / (distance() || 1)) < (low ? LOW + 0.04 : LOW);
     const far = distance() > 70;
     const football = sim.social.tvScreen();
     const arcade = sim.social.arcadeSeed();
     const tv: LiveState['tv'] = football ?? { mode: TV[Math.floor(now / 9000) % TV.length], seed: 5 };
     for (const a of areas.values()) {
-      a.model.update(at, dt);
+      a.model.update(at, low, dt);
+      a.model.doors(sim.stallBusy, dt);
       const { x, y, w } = a.layout.rect;
       a.model.leaves.forEach((leaf, i) => {
         const door = (leaf.id === 'entrance' ? sim.entrance : sim.elevators[i >> 1])?.door ?? 0;
@@ -565,7 +583,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
         arcade: { mode: arcade === null ? 'idle' : 'game', seed: arcade ?? 3 },
         board: a.room?.board ?? [],
       });
-      if (a.id.startsWith('shell:') || a.layout.kind === 'corridor') continue;
+      if (a.id.startsWith('shell:') || a.layout.kind === 'corridor' || a.room?.ghost) continue;
       toScreen(x + w / 2, WALL_H + 0.15, y + 2, pin);
       hud.area(a.id, a.room, pin.x, pin.y);
     }
@@ -607,7 +625,8 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   };
 
   const caster = new Raycaster();
-  const floorPlane = new Plane(new Vector3(0, 1, 0), 0);
+  /** O primeiro pedaço à vista da área que o raio encontra. */
+  const nearest = (a: Area) => caster.intersectObject(a.model.root, true).find((h) => h.object.visible && h.object.parent?.visible);
   /**
    * A cabeça está atrás de um móvel ou de uma parede? (Monitor na frente do corpo não conta: ele ainda está à vista.)
    * ponytail: testa os triângulos da área da pessoa, então só no clique; para valer no cursor, pede uma BVH.
@@ -619,18 +638,22 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     const to = p.clone().setY(a.body.top - 0.12).sub(camera.position);
     caster.set(camera.position, to.clone().normalize());
     caster.far = to.length() - 0.35;
-    const hit = caster.intersectObject(area.model.root, true).some((h) => h.object.visible && h.object.parent?.visible);
+    const hit = !!nearest(area);
     caster.far = Infinity;
     return hit;
   };
 
-  const floorAt = (x: number, y: number): { x: number; z: number } | null => {
-    caster.setFromCamera(new Vector2((x / viewW) * 2 - 1, 1 - (y / viewH) * 2), camera);
-    return caster.ray.intersectPlane(floorPlane, v);
-  };
+  const aim = (x: number, y: number) => caster.setFromCamera(new Vector2((x / viewW) * 2 - 1, 1 - (y / viewH) * 2), camera);
+  /** Sala do que está sob o cursor: piso, móvel, parede ou placa. */
   const roomIdAt = (x: number, y: number): string | null => {
-    const at = floorAt(x, y);
-    return (at && areaAt(at.x, at.z)?.room?.id) ?? null;
+    aim(x, y);
+    let best: Area | undefined;
+    let depth = Infinity;
+    for (const a of areas.values()) {
+      const d = nearest(a)?.distance ?? Infinity;
+      if (d < depth) [best, depth] = [a, d];
+    }
+    return best?.room && !best.room.ghost ? best.room.id : null;
   };
 
   const pick = (x: number, y: number, click = false): Hit => {
@@ -648,7 +671,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
       }
     }
     if (best) return { type: 'agent', id: best };
-    const room = roomIdAt(x, y);
+    const room = click ? roomIdAt(x, y) : null;
     return room ? { type: 'room', id: room } : null;
   };
 

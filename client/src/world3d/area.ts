@@ -10,7 +10,7 @@ import type { SeasonalTheme } from '../world/api';
 import { ENTRANCE_ROW } from '../world/layout/corridor';
 import type { AreaLayout, FloorPatch, TileRect, WallItemPlacement } from '../world/layout/types';
 import { seasonalRugColor, seasonalWallStyle } from '../world/render/seasonal';
-import { ARCADE_SCREEN, drawFurniture, furnitureCenter, furnitureYaw, SCREEN } from './furniture';
+import { ARCADE_SCREEN, drawFurniture, furnitureCenter, furnitureYaw, SCREEN, STALL_HINGE, stallDoor, stallLight } from './furniture';
 import { drawGarland, drawOverDoor, drawSeasonProp, seasonProp } from './season';
 import { paint, Palette, release, Shape } from './shape';
 import { type Ground, groundOf, patch, WALL_H, wallpaper } from './surface';
@@ -21,6 +21,7 @@ const STUB = 0.34;
 /** Meia parede: a outra metade é da área vizinha. */
 const THICK = 0.09;
 const DOOR_H = 2.12;
+const STALL_OPEN = 1.25;
 const ELEVATOR = { half: 0.78, h: 2.06 } as const;
 
 type Side = 'north' | 'south' | 'west' | 'east';
@@ -130,6 +131,7 @@ export class AreaModel {
   readonly palette = new Palette();
   /** O que se vê pelas janelas: segue a luz de fora, não a da sala. */
   readonly views = new Palette();
+  private readonly stalls: { id: string; node: Group; free: Group; busy: Group }[] = [];
   /** Abajures (x, z), para o halo da noite. */
   readonly lamps: { x: number; z: number }[] = [];
   private readonly walls: Wall[] = [];
@@ -261,6 +263,7 @@ export class AreaModel {
         if (prop) drawSeasonProp(this.solid, prop);
         else drawFurniture(this.solid, f, theme?.accent ?? '#c9713f', seed);
       });
+      if (f.kind === 'toilet_stall') this.stall(f.id, p.x, p.z);
       if (f.kind === 'floor_lamp') this.lamps.push(p);
       if (f.kind === 'desk' || f.kind === 'desk_back') this.show('desk', f.id, 32, 18, this.root, p.x, p.z, yaw, SCREEN, seed, layout.spots.find((x) => x.deskId === f.id)?.id);
       if (f.kind === 'arcade') this.show('arcade', f.id, 32, 24, this.root, p.x, p.z, yaw, ARCADE_SCREEN, seed);
@@ -565,6 +568,21 @@ export class AreaModel {
     wall.upper.add(s.build(this.palette, false));
   }
 
+  private stall(id: string, x: number, z: number): void {
+    const part = (draw: (s: Shape) => void) => {
+      const s = new Shape();
+      draw(s);
+      return s.build(this.palette, false);
+    };
+    const [free, busy] = [part((s) => stallLight(s, false)), part((s) => stallLight(s, true))];
+    const node = part(stallDoor);
+    node.add(free, busy);
+    node.position.set(x + STALL_HINGE.x, 0, z + STALL_HINGE.z);
+    node.rotation.y = STALL_OPEN;
+    this.root.add(node);
+    this.stalls.push({ id, node, free, busy });
+  }
+
   /** Porta de vidro da entrada, na ponta oeste do corredor: duas folhas que correm para os lados. */
   private entrance(): void {
     const [x, z] = [this.rect.x + 0.5, ENTRANCE_ROW + 0.5];
@@ -590,15 +608,29 @@ export class AreaModel {
     }
   }
 
-  /** `camera`: direção do alvo para a câmera, igual para o prédio todo; `instant` pula a animação das paredes. */
-  update(camera: { x: number; z: number }, dt: number, instant = false): void {
+  /**
+   * `camera`: direção do alvo para a câmera, igual para o prédio todo; `low`: câmera rente ao chão, quando a parede norte
+   * das salas do sul taparia quem anda no corredor; `instant` pula a animação das paredes.
+   */
+  update(camera: { x: number; z: number }, low: boolean, dt: number, instant = false): void {
     for (const w of this.walls) {
-      w.cut = !w.open || wallCut(NORMAL[w.side], camera, w.cut);
+      w.cut = !w.open || (low && w.side === 'north' && this.rect.y > 0) || wallCut(NORMAL[w.side], camera, w.cut);
       const goal = w.cut ? 0 : 1;
       w.k = instant ? goal : w.k + Math.sign(goal - w.k) * Math.min(Math.abs(goal - w.k), dt / 0.26);
       const e = w.k * w.k * (3 - 2 * w.k);
       w.upper.visible = e > 0.01;
       w.upper.scale.y = Math.max(0.01, e);
+    }
+  }
+
+  /** Reservados do banheiro: porta aberta quando livre, fechada com gente dentro. */
+  doors(busy: ReadonlySet<string>, dt: number): void {
+    for (const s of this.stalls) {
+      const shut = busy.has(s.id);
+      s.free.visible = !shut;
+      s.busy.visible = shut;
+      const goal = shut ? 0 : STALL_OPEN;
+      s.node.rotation.y += Math.sign(goal - s.node.rotation.y) * Math.min(Math.abs(goal - s.node.rotation.y), dt * 5);
     }
   }
 

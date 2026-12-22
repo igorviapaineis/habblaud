@@ -106,7 +106,7 @@ class RoomScene {
   private readonly paper: InstancedMesh | null = null;
   private readonly red: MeshBasicMaterial | null = null;
 
-  constructor(readonly fx: RoomFx, private readonly rect: TileRect) {
+  constructor(readonly fx: RoomFx, readonly rect: TileRect) {
     const { x, y, w, h } = rect;
     if (fx.kind === 'party') {
       this.paper = new InstancedMesh(new PlaneGeometry(0.1, 0.07), new MeshBasicMaterial({ side: DoubleSide }), PIECES);
@@ -193,7 +193,8 @@ export class Effects {
   /** Devolve se há algo se mexendo. */
   sync(sim: Sim, now: number, glow: Glow): boolean {
     for (const [id, r] of this.rooms) {
-      if (sim.roomFx.active.get(id) === r.fx && now < r.fx.end) continue;
+      // a sala pode mudar de vaga no meio da festa: a cena vai junto
+      if (sim.roomFx.active.get(id) === r.fx && now < r.fx.end && sim.rooms.get(id)?.layout.rect === r.rect) continue;
       r.dispose();
       this.rooms.delete(id);
     }

@@ -1,5 +1,5 @@
 // Contas da vista em 3D sem nada de desenho: enquadramento, paredes que abaixam e o lugar de cada agente no prédio.
-import { TILE } from '../art/api';
+import { FURNITURE, TILE } from '../art/api';
 import type { Character } from '../world/sim/character';
 import type { FurniturePlacement, SpotDef } from '../world/layout/types';
 import { furnitureCenter, SEAT_Y, YAW } from './furniture';
@@ -67,7 +67,9 @@ export function standOf(ch: Placed, spot?: SpotDef, chair?: FurniturePlacement):
     const c = furnitureCenter(chair);
     // um pouco à frente do centro, para as mãos chegarem ao teclado
     const lean = chair.kind.startsWith('office_chair') ? 0.22 : 0.04;
-    return { x: c.x + Math.sin(yaw) * lean, z: c.z + Math.cos(yaw) * lean, seat: SEAT_Y[chair.kind] ?? 0.45, yaw };
+    // banco e sofá têm vários lugares no mesmo móvel: cada um fica no seu
+    const x = FURNITURE[chair.kind].footprint.w > 1 ? spot.x / TILE : c.x;
+    return { x: x + Math.sin(yaw) * lean, z: c.z + Math.cos(yaw) * lean, seat: SEAT_Y[chair.kind] ?? 0.45, yaw };
   }
   return { x: (ch.x + ch.offX) / TILE, z: (ch.y + ch.offY) / TILE, seat: 0, yaw };
 }

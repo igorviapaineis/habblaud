@@ -27,7 +27,7 @@ export async function start(): Promise<void> {
   const store = new OfficeStore({ mock: params.has('mock') });
   const worldCanvas = document.getElementById('world') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
-  // Protótipo (?3d=1): uma sala em 3D no lugar da vista em pixel art; sem WebGL 2 ou com falha ao abrir, fica a de sempre.
+  // Teste (?3d=1): o escritório em 3D no lugar da vista em pixel art; sem WebGL 2 ou com falha ao abrir, fica a de sempre.
   const world: WorldApi = (params.has('3d') && (await import('./world3d').then((m) => m.createWorld3d(worldCanvas, store)).catch((err) => void console.error('[world3d]', err)))) || createWorld(worldCanvas, store);
   const city = cityHost({ world, worldCanvas, uiRoot, mock: store.mock, params, version: () => store.liveSnapshot?.meta.version ?? '' });
   createUI(uiRoot, store, world, city);

@@ -424,7 +424,6 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     const c = '#a9c4cf';
     for (const x of [-0.97, 0.97]) s.slab(0.05, 1.75, 1.8, c, x, 0.14, 0, 'gloss');
     for (const [x, w] of [[-0.72, 0.5], [0.72, 0.5]] as const) s.slab(w, 1.75, 0.05, c, x, 0.14, 0.9, 'gloss');
-    s.box(0.9, 1.68, 0.04, mix(c, '#ffffff', 0.35), 0, 0.17, 0.9, 'gloss').box(0.03, 0.12, 0.05, STEEL, 0.34, 0.95, 0.94, 'metal').slab(0.1, 0.035, 0.012, '#5fb074', 0.34, 1.14, 0.925, 'glow');
     s.slab(2, 0.05, 0.06, STEEL, 0, 1.9, 0.9, 'metal');
     for (const x of [-0.97, -0.47, 0.47, 0.97]) s.cyl(0.022, 0.022, 0.15, STEEL, x, 0, 0.9, 'metal', undefined, 6);
     s.box(0.42, 0.4, 0.2, '#ffffff', 0, 0.42, -0.78, 'gloss').cyl(0.2, 0.14, 0.4, '#ffffff', 0, 0, -0.42, 'gloss', { sz: 1.25 }, 18).cyl(0.215, 0.215, 0.04, '#eef2f5', 0, 0.4, -0.42, 'gloss', { sz: 1.25 }, 20).cyl(0.13, 0.13, 0.005, '#a9c9de', 0, 0.44, -0.4, 'gloss', { sz: 1.25 }, 16);
@@ -438,6 +437,12 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
   },
   floor_lamp: (s) => void s.cyl(0.17, 0.19, 0.035, '#6b4a38', 0, 0, 0, 'wood').cyl(0.016, 0.016, 1.45, '#b98a4a', 0, 0.03, 0, 'metal', undefined, 10).cyl(0.17, 0.27, 0.32, '#ffe6bd', 0, 1.4, 0, 'glow', undefined, 28),
 };
+
+/** Porta do reservado (peça à parte, que gira): dobradiça na origem, de frente para +Z. */
+export const STALL_HINGE = { x: -0.45, z: 0.9 } as const;
+export const stallDoor = (s: Shape): void => void s.box(0.9, 1.68, 0.04, '#c7d9e0', 0.45, 0.17, 0, 'gloss').box(0.03, 0.12, 0.05, STEEL, 0.79, 0.95, 0.04, 'metal');
+/** Luzinha de livre (verde) ou ocupado (vermelha). */
+export const stallLight = (s: Shape, busy: boolean): void => void s.slab(0.12, 0.045, 0.012, busy ? '#e0554f' : '#5fb074', 0.79, 1.14, 0.026, 'glow');
 
 /** Giro (em torno da vertical) de um móvel: quem encosta numa parede olha para o meio da sala. */
 export function furnitureYaw(f: Pick<FurniturePlacement, 'kind' | 'variant' | 'tx' | 'ty'>, rect: TileRect): number {

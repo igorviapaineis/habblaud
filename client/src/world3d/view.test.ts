@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TILE } from '../art/api';
 import { roomTheme } from '../art/theme';
+import { layoutLounge, layoutReception } from '../world/layout/core';
 import { layoutProjectRoom } from '../world/layout/room';
 import { furnitureCenter } from './furniture';
 import { inRect } from '../world/layout/geometry';
@@ -20,6 +21,15 @@ describe('lugar do agente no prédio em 3D', () => {
       expect(at.seat).toBeGreaterThan(0.3);
       expect(inRect(layout.rect, Math.floor(at.x), Math.floor(at.z))).toBe(true);
     }
+  });
+
+  it('no mesmo sofá ou banco, cada um fica no seu lugar', () => {
+    for (const area of [layoutLounge(), layoutReception()])
+      for (const f of area.furniture.filter((x) => x.kind === 'sofa' || x.kind === 'bench')) {
+        const xs = area.spots.filter((s) => s.seated && s.furnitureId === f.id).map((s) => standOf({ x: s.x, y: s.y, dir: s.dir, seated: true, offX: 0, offY: 0 }, s, f).x);
+        expect(xs.length).toBeGreaterThan(1);
+        xs.sort((a, b) => a - b).slice(1).forEach((x, i) => expect(x - xs[i]).toBeGreaterThan(0.6));
+      }
   });
 
   it('em pé, segue a posição da simulação', () => {
