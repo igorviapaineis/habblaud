@@ -1,6 +1,7 @@
 // Sombra de contato e luz das luminárias, calculadas por pixel no material de cada área (specs/013-3d-luz-e-sombra). A
 // luminária não é lâmpada da biblioteca: aquela custaria em todo pixel do prédio e atravessaria as paredes.
 import { Color, DataTexture, LinearFilter, type MeshStandardMaterial, RGFormat, UnsignedByteType, Vector2, Vector4 } from 'three';
+import { layerOf, type Pattern, patterns, PER_PERIOD } from './pattern';
 
 /** Caixa que faz sombra em volta, vista de cima (tiles), e a altura do topo. */
 export interface Block {
@@ -94,28 +95,94 @@ export const newPlace = () => ({
 });
 export type Place = ReturnType<typeof newPlace>;
 
+/** Força do relevo, de 0 a 1, para todos os materiais: de longe ele nem se vê, e pesaria em todo pixel da tela. */
+export const closeUp = { value: 0 };
+/** Pontos da tela por tile em que o relevo começa a aparecer e em que está inteiro. */
+export const reliefAt = (perTile: number): number => Math.min(1, Math.max(0, (perTile - 180) / 80));
+
+/** Partes do padrão que valem 1 na UV das peças: ela é guardada em inteiros. */
+export const UV_STEPS = 256;
+
+/**
+ * Como cada acabamento responde à luz. A posição na lista vai no quarto canal da cor do vértice: assim quase tudo divide um
+ * material só, e uma pessoa, que é uma malha única, mostra pele, pano e cabelo. `span` são os tiles que o padrão cobre;
+ * `tone`, quanto ele mexe na cor; `depth`, a altura do relevo (em milésimos de tile por ponto do padrão).
+ */
+export const FINISHES = {
+  matte: { rough: 0.75, metal: 0, pattern: 'paintwork', span: 0.8, tone: 0.06, depth: 0.5 },
+  gloss: { rough: 0.22, metal: 0, pattern: 'paintwork', span: 1.6, tone: 0, depth: 0 },
+  metal: { rough: 0.32, metal: 0.45, pattern: 'paintwork', span: 0.8, tone: 0.05, depth: 0 },
+  wood: { rough: 0.5, metal: 0, pattern: 'grain', span: 1.1, tone: 0.75, depth: 2.2 },
+  fabric: { rough: 0.95, metal: 0, pattern: 'weave', span: 0.34, tone: 0.3, depth: 1.1 },
+  cloth: { rough: 0.9, metal: 0, pattern: 'weave', span: 0.13, tone: 0.16, depth: 0.35 },
+  knit: { rough: 0.95, metal: 0, pattern: 'knit', span: 0.2, tone: 0.3, depth: 1.2 },
+  skin: { rough: 0.6, metal: 0, pattern: 'paintwork', span: 0.3, tone: 0.05, depth: 0.12 },
+  hair: { rough: 0.5, metal: 0, pattern: 'strands', span: 0.36, tone: 0.8, depth: 2 },
+  curly: { rough: 0.7, metal: 0, pattern: 'curls', span: 0.3, tone: 0.9, depth: 3 },
+  leaf: { rough: 0.6, metal: 0, pattern: 'paintwork', span: 0.5, tone: 0.12, depth: 0.5 },
+  glow: { rough: 1, metal: 0, pattern: 'paintwork', span: 1, tone: 0, depth: 0 },
+} as const satisfies Record<string, { rough: number; metal: number; pattern: Pattern; span: number; tone: number; depth: number }>;
+const KINDS = Object.keys(FINISHES) as (keyof typeof FINISHES)[];
+export const kindOf = (f: keyof typeof FINISHES): number => KINDS.indexOf(f);
+
+const table = (size: string, name: string, row: (f: (typeof FINISHES)[keyof typeof FINISHES]) => number[]) =>
+  `const ${size} ${name}[${KINDS.length}] = ${size}[${KINDS.length}](${KINDS.map((k) => `${size}(${row(FINISHES[k]).map((v) => v.toFixed(5)).join(', ')})`).join(', ')});`;
+
 const VERTEX = /* glsl */ `#include <project_vertex>
   vec4 placeAt = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     placeAt = instanceMatrix * placeAt;
   #endif
-  vPlace = (modelMatrix * placeAt).xyz;`;
+  vPlace = (modelMatrix * placeAt).xyz;
+  #ifdef USE_COLOR_ALPHA
+    vPattern = uv / ${UV_STEPS.toFixed(1)};
+  #endif`;
 
 const PARS = /* glsl */ `#include <common>
   varying vec3 vPlace;
+  uniform float placeClose;
+  #ifdef USE_COLOR_ALPHA
+    varying vec2 vPattern;
+    uniform sampler2DArray placePatterns;
+    // aspereza, metal, camada e tom
+    ${table('vec4', 'KIND', (f) => [f.rough, f.metal, layerOf(f.pattern), f.tone])}
+    // altura do relevo por período do padrão, já na escala da textura
+    ${table('float', 'DEPTH', (f) => [(f.depth / 1000) * PER_PERIOD])}
+  #endif
   uniform sampler2D placeHeights;
   uniform vec4 placeRect;
   uniform vec4 placeLamps[${LAMPS}];
   uniform vec2 placeRow;
   uniform vec3 placeGlow;`;
 
-/** O quarto canal da cor do vértice é a aspereza da peça; zero é metal (shape.ts). */
 const FINISH = /* glsl */ `#include <metalnessmap_fragment>
   #if defined(USE_COLOR_ALPHA) && defined(OPAQUE)
-    bool isMetal = vColor.a < 0.1;
-    roughnessFactor = isMetal ? 0.32 : vColor.a;
-    metalnessFactor = isMetal ? 0.45 : 0.0;
+    int kind = int(vColor.a * 255.0 + 0.5);
+    vec4 look = KIND[kind];
+    roughnessFactor = look.x;
+    metalnessFactor = look.y;
+    vec3 pattern = texture(placePatterns, vec3(vPattern, look.z)).rgb * 2.0 - 1.0;
+    diffuseColor.rgb *= 1.0 + pattern.b * look.w;
   #endif`;
+
+/** Inclina a normal pelo relevo: a mesma conta do `bumpMap` da biblioteca, mas com a inclinação já pronta na textura. */
+const RELIEF = /* glsl */ `if (placeClose > 0.0) {
+    #ifdef USE_NORMALMAP
+      vec3 smoothed = normal;
+      #include <normal_fragment_maps>
+      normal = normalize(mix(smoothed, normal, placeClose));
+    #endif
+  #if defined(USE_COLOR_ALPHA) && defined(OPAQUE)
+    vec2 slope = pattern.rg * (DEPTH[kind] * placeClose);
+    vec3 px = dFdx(-vViewPosition);
+    vec3 py = dFdy(-vViewPosition);
+    vec3 r1 = cross(py, normal);
+    vec3 r2 = cross(normal, px);
+    float det = dot(px, r1) * faceDirection;
+    vec3 grad = sign(det) * (dot(slope, dFdx(vPattern)) * r1 + dot(slope, dFdy(vPattern)) * r2);
+    normal = normalize(abs(det) * normal - grad);
+  #endif
+  }`;
 
 /**
  * Céu e preenchimento são contas de uma linha aqui, em vez de lâmpadas da biblioteca, que somariam o brilho de cada uma em
@@ -153,9 +220,9 @@ const LIGHT = /* glsl */ `#include <aomap_fragment>
 /** Liga um material ao lugar dele. */
 export function placeIn(m: MeshStandardMaterial, place: Place): void {
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, place);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n  varying vec3 vPlace;').replace('#include <project_vertex>', VERTEX);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', PARS).replace('#include <metalnessmap_fragment>', FINISH).replace('#include <aomap_fragment>', LIGHT);
+    Object.assign(shader.uniforms, place, { placePatterns: { value: patterns() }, placeClose: closeUp });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n  varying vec3 vPlace;\n  #ifdef USE_COLOR_ALPHA\n    varying vec2 vPattern;\n  #endif').replace('#include <project_vertex>', VERTEX);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', PARS).replace('#include <metalnessmap_fragment>', FINISH).replace('#include <normal_fragment_maps>', RELIEF).replace('#include <aomap_fragment>', LIGHT);
   };
   // o texto do programa é o mesmo em todo lugar: um só serve a todos
   m.customProgramCacheKey = () => 'place';

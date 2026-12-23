@@ -54,6 +54,7 @@ import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
 import { Person } from './person';
+import { closeUp, reliefAt } from './light';
 import { detail, paint } from './shape';
 import { WALL_H } from './surface';
 import { direction, fitDistance, standOf, type Vec } from './view';
@@ -528,6 +529,9 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
 
   const syncPeople = (now: number, dt: number) => {
     mark.visible = false;
+    // montar uma pessoa leva quase um quadro: entram aos poucos (ao menos uma por quadro), e a troca de roupa espera a vez
+    const until = performance.now() + BUILD_BUDGET;
+    let built = false;
     const seen = new Set<string>();
     for (const ch of sim.people()) {
       if (ch.inside || ch.alpha <= 0.05 || now < ch.hiddenUntil) continue;
@@ -536,16 +540,19 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       seen.add(ch.id);
       let a = actors.get(ch.id);
       const costume = seasonalCostume(season, ch.info.seed);
-      if (a && (a.body.look !== ch.appearance || a.body.costume !== costume)) {
-        dropActor(ch.id);
-        a = undefined;
-      }
-      if (!a) {
-        a = { ch, body: new Person(ch.appearance, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
-        a.blob.rotation.x = -Math.PI / 2;
-        a.blob.position.y = 0.035;
-        people.add(a.body.root, a.blob);
-        actors.set(ch.id, a);
+      if (!a || a.body.look !== ch.appearance || a.body.costume !== costume) {
+        if (!built || performance.now() < until) {
+          built = true;
+          dropActor(ch.id);
+          a = { ch, body: new Person(ch.appearance, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
+          a.blob.rotation.x = -Math.PI / 2;
+          a.blob.position.y = 0.035;
+          people.add(a.body.root, a.blob);
+          actors.set(ch.id, a);
+        } else {
+          motion = true;
+          if (!a) continue;
+        }
       }
       a.ch = ch;
       if (ch.pose === 'walk' || ch.pose === 'run') motion = true;
@@ -907,6 +914,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (selection?.type === 'agent' && !sim.chars.has(selection.id)) setSelection(null);
     if (selection?.type === 'room' && !sim.rooms.has(selection.id)) setSelection(null);
     detail.far = pxPerTile(d) < FAR;
+    closeUp.value = reliefAt(pxPerTile(d) * renderer.getPixelRatio());
     renderer.info.reset();
     renderer.render(scene, camera);
     hud.draw(now, dt, options, { agent: selection?.type === 'agent' ? selection.id : null, hover });

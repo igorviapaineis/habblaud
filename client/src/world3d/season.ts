@@ -5,6 +5,7 @@ import type { CharacterFrameRequest } from '../art/api';
 import { hash32 } from '../../../shared/hash';
 import type { SeasonalTheme } from '../world/api';
 import type { AreaLayout, FurniturePlacement } from '../world/layout/types';
+import { loft, tube } from './figure';
 import type { Shape } from './shape';
 
 export type Costume = NonNullable<CharacterFrameRequest['costume']>;
@@ -108,8 +109,9 @@ export function drawGarland(s: Shape, theme: SeasonalTheme, a: number, b: number
 /** Chapéu da fantasia, na cabeça (centro na origem, raio `r`). */
 export function drawHat(s: Shape, costume: Costume, r: number): void {
   if (costume === 'santa') {
-    s.add(new ConeGeometry(r * 0.98, 0.26, 16), '#c93945', 'fabric', 0, 0.19, -0.02, { rx: -0.3 }).add(new TorusGeometry(r * 0.98, 0.036, 7, 20), '#fff3d9', 'fabric', 0, 0.075, -0.008, { rx: Math.PI / 2 - 0.15 });
-    s.ball(0.045, '#fff3d9', 0, 0.31, -0.07, 'fabric', undefined, 9);
+    // gorro mole, com a ponta caída para o lado
+    s.add(tube([[0, 0.055, -0.01, r * 1.1, r * 1.12], [0, 0.13, -0.016, r * 1.03, r * 1.05], [0.004, 0.195, -0.022, r * 0.8, r * 0.82], [0.03, 0.25, -0.03, r * 0.52, r * 0.55], [0.085, 0.283, -0.04, r * 0.32, r * 0.34], [0.15, 0.27, -0.045, r * 0.2, r * 0.22], [0.195, 0.22, -0.045, r * 0.12, r * 0.12]], 18), '#c93945', 'fabric', 0, 0, 0);
+    s.add(new TorusGeometry(r * 1.07, 0.034, 9, 26), '#fff3d9', 'curly', 0, 0.075, -0.01, { rx: Math.PI / 2 - 0.1 }).ball(0.042, '#fff3d9', 0.205, 0.195, -0.045, 'curly', undefined, 12);
   } else if (costume === 'witch') {
     s.cyl(0.3, 0.3, 0.016, '#372641', 0, 0.1, -0.01, 'fabric', { rx: -0.1 }, 20).add(new ConeGeometry(r * 0.92, 0.36, 14), '#50336f', 'fabric', 0, 0.28, -0.03, { rx: -0.16 }).cyl(r * 0.9, r * 0.95, 0.045, '#e9a548', 0, 0.115, -0.012, 'fabric', { rx: -0.1 }, 16);
   } else if (costume === 'pumpkin') {
@@ -120,6 +122,22 @@ export function drawHat(s: Shape, costume: Costume, r: number): void {
 
 /** Capa do vampiro, no tronco. */
 export function drawCape(s: Shape): void {
-  s.add(new LatheGeometry([[0.27, -0.42], [0.22, 0.1], [0.19, 0.42]].map(([x, y]) => new Vector2(x, y)), 12, Math.PI * 0.55, Math.PI * 0.9), '#35283e', 'leaf', 0, 0, -0.02, { sz: 0.8 });
-  for (const e of [-1, 1]) s.slab(0.09, 0.16, 0.012, '#702743', e * 0.1, 0.44, -0.03, 'fabric', { ry: e * -0.7, rz: e * -0.25 });
+  /** Pano em volta das costas, com `reach` para cada lado, em cada altura: meia largura, recuo e dobras. */
+  const cloth = (rows: readonly (readonly [y: number, w: number, d: number, fold: number])[], reach: number, thick: number) =>
+    loft(
+      rows.map(([y, w, d, fold]) => {
+        const side = (out: number) =>
+          Array.from({ length: 15 }, (_, i): [number, number, number] => {
+            const q = reach * (i / 7 - 1);
+            const r = 1 + fold * Math.sin(i * 2.1);
+            return [Math.sin(q) * (w * r + out), y, -Math.cos(q) * (d * r + out) - 0.01];
+          });
+        return [...side(0), ...side(-thick).reverse()];
+      }),
+      undefined,
+      true,
+    );
+  s.add(cloth([[0.5, 0.075, 0.07, 0], [0.475, 0.12, 0.09, 0], [0.445, 0.215, 0.118, 0], [0.4, 0.262, 0.135, 0], [0.2, 0.272, 0.15, 0.015], [-0.1, 0.285, 0.18, 0.04], [-0.42, 0.31, 0.215, 0.07]], 1.55, 0.008), '#35283e', 'fabric', 0, 0, 0);
+  const collar = [[0.47, 0.085, 0.078, 0], [0.53, 0.115, 0.1, 0], [0.62, 0.165, 0.135, 0]] as const;
+  s.add(cloth(collar, 2.05, 0.006), '#35283e', 'fabric', 0, 0, 0).add(cloth(collar.map(([y, w, d]) => [y - 0.004, w - 0.007, d - 0.007, 0] as const), 1.98, 0.004), '#8c2a48', 'fabric', 0, 0, 0);
 }
