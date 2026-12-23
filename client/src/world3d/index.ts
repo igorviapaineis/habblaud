@@ -47,6 +47,7 @@ import { screenModeFor } from '../world/sim/behavior';
 import type { Character } from '../world/sim/character';
 import type { RoomState } from '../world/sim/room-state';
 import { Sim } from '../world/sim/sim';
+import { loadPrefs, safeLocalStorage, savePrefs } from '../ui/prefs';
 import { SoundCues } from '../world/sound-cues';
 import { AreaModel, type LiveState } from './area';
 import { Cars } from './cars';
@@ -106,6 +107,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     probe.dispose();
     probe.forceContextLoss();
   } catch {
+    turnOff();
     return null;
   }
   try {
@@ -120,10 +122,20 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 /** O endereço como a página abriu: a interface limpa os parâmetros ao seguir um link de agente ou entrega. */
 const OPENED = location.href;
 
-/** O canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção. */
+/** Desliga a opção das Configurações: as próximas visitas abrem direto na vista de sempre. */
+function turnOff(): void {
+  const storage = safeLocalStorage();
+  savePrefs(storage, { ...loadPrefs(storage), view3d: false });
+}
+
+/**
+ * O canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção. O `3d=0` garante a vista de sempre
+ * mesmo se a preferência não puder ser gravada (senão a página recarregaria sem parar).
+ */
 function leave3d(): void {
+  turnOff();
   const url = new URL(OPENED);
-  url.searchParams.delete('3d');
+  url.searchParams.set('3d', '0');
   location.replace(url);
 }
 
@@ -963,6 +975,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   };
 
   return {
+    view3d: true,
     select: (sel, o) => setSelection(sel, !!o?.focus),
     getSelection: () => selection,
     onSelect: on(selectCbs),

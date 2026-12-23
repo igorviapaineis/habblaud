@@ -60,6 +60,18 @@ sai da sala é visto andando pelo corredor até a copa, sem sumir no caminho.
 
 1. **Given** a página sem a opção, **When** ela abre, **Then** o escritório é o de hoje e nada do 3D é baixado.
 
+### User Story 6 - Ligar pelas Configurações (Priority: P1)
+
+A pessoa liga e desliga o 3D nas Configurações, sem precisar conhecer o endereço com `?3d=1`.
+
+**Acceptance Scenarios**:
+
+1. **Given** a vista de sempre, **When** a pessoa liga "Escritório em 3D (teste)", **Then** a página recarrega em 3D e
+   continua assim nas próximas visitas neste navegador.
+2. **Given** o 3D aberto pela opção ou pelo endereço, **When** ela desliga, **Then** a página recarrega na vista de sempre.
+3. **Given** a opção ligada e um 3D que falha ou um navegador sem suporte, **When** a página abre, **Then** aparece a vista
+   de sempre, sem recarregar em laço, e a opção fica desligada.
+
 ### Edge Cases
 
 - Prédio sem nenhuma sala: aparecem as áreas comuns e o jardim.
@@ -71,7 +83,7 @@ sai da sala é visto andando pelo corredor até a copa, sem sumir no caminho.
 
 ### Functional Requirements
 
-- **FR-001**: A opção MUST continuar a mesma da spec 011, desligada por padrão; sem ela nada muda nem é baixado.
+- **FR-001**: O 3D MUST vir desligado e abrir pela opção das Configurações ou por `?3d=1`; sem isso nada muda nem é baixado.
 - **FR-002**: Simulação, disposição, caminhos e regras de texto MUST ser as de hoje; só o desenho é outro.
 - **FR-003**: Os 46 tipos de móvel e item de parede e os 15 objetos de mão MUST ter modelo próprio.
 - **FR-004**: Todo agente que hoje aparece MUST aparecer no 3D no mesmo lugar, em qualquer área do prédio.
@@ -94,7 +106,7 @@ sai da sala é visto andando pelo corredor até a copa, sem sumir no caminho.
 
 ## Assumptions
 
-- É um teste: fica na branch, sem publicação, até a decisão.
+- É um teste: fica opcional, desligado por padrão, até a decisão. A escolha vale por navegador.
 - A cidade dos projetos e a visita a outros prédios continuam no visual de hoje; o pedido é o escritório.
 - **Aproximações aceitas de saída**: a montagem da sala anima em bloco, não móvel por móvel; o espelho do banheiro não
   mostra reflexo; teias e ícones sobre a cabeça usam o desenho de hoje por cima da cena.

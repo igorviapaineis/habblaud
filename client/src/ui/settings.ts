@@ -249,6 +249,12 @@ export class SettingsPopover implements UiComponent {
           tr('Escritório sempre a 10 quadros por segundo (5 com a janela sem foco), mesmo com gente andando, e cenário em resolução menor. Menos CPU e bateria; quem anda fica um pouco aos saltos.'),
           flip('powerSave'),
         ),
+        sw(
+          'view3d',
+          tr('Escritório em 3D (teste)'),
+          tr('Mostra o prédio em 3D, com câmera que gira e aproxima. Pesa mais no aparelho; se o navegador não conseguir, volta a vista de sempre. Ao mudar, a página será recarregada.'),
+          () => this.toggle3d(),
+        ),
         sw('carArrivals', tr('Chegada de carro'), tr('Alguns agentes chegam de carro pela rua; desligado, todos sobem pelo elevador.'), flip('carArrivals')),
         sw(
           'contextUsage',
@@ -331,7 +337,8 @@ export class SettingsPopover implements UiComponent {
     const p = this.ctx.prefs;
     this.visualMode.set(p.visualMode);
     for (const [key, r] of this.switches) {
-      const on = key === 'demo' ? !!this.ctx.store.liveSnapshot?.meta.demo : p[key];
+      // 3D: a vista que está na tela, que pode ter vindo do endereço (?3d=1) ou ter voltado para a de sempre.
+      const on = key === 'demo' ? !!this.ctx.store.liveSnapshot?.meta.demo : key === 'view3d' ? !!this.ctx.world.view3d : p[key];
       setAttr(r.btn, 'aria-checked', String(on));
       r.btn.disabled = key === 'demo' && this.demoBusy;
     }
@@ -359,6 +366,15 @@ export class SettingsPopover implements UiComponent {
           : tr('Avisa quando alguém precisa de você e a aba está em segundo plano.');
     setText(notif.hint, hint);
     notif.btn.disabled = state === 'unsupported';
+  }
+
+  /** Salva a vista escolhida e recarrega sem o ?3d= do endereço, que mandaria mais que a escolha. */
+  private toggle3d(): void {
+    this.ctx.updatePrefs({ view3d: !this.ctx.world.view3d });
+    const url = new URL(location.href);
+    url.searchParams.delete('3d');
+    history.replaceState(null, '', url);
+    location.reload();
   }
 
   private async toggleNotifications(): Promise<void> {

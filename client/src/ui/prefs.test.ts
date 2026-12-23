@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, loadPrefs, migrateLegacyKeys, PREFS_KEY, sanitizePrefs, savePrefs, worldOptionsFrom } from './prefs';
+import { DEFAULT_PREFS, loadPrefs, migrateLegacyKeys, opens3d, PREFS_KEY, sanitizePrefs, savePrefs, worldOptionsFrom } from './prefs';
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -42,6 +42,15 @@ describe('preferências', () => {
     expect(sanitizePrefs({}).contextUsage).toBe(true);
     expect(sanitizePrefs({ contextUsage: false }).contextUsage).toBe(false);
     expect(sanitizePrefs({ contextUsage: 'não' }).contextUsage).toBe(true);
+  });
+  it('escritório em 3D: desligado por padrão, e o endereço manda mais que a preferência', () => {
+    expect(DEFAULT_PREFS.view3d).toBe(false);
+    expect(sanitizePrefs({ view3d: 'sim' }).view3d).toBe(false);
+    const opens = (search: string, view3d: boolean) => opens3d(new URLSearchParams(search), sanitizePrefs({ view3d }));
+    expect([opens('', false), opens('', true)]).toEqual([false, true]);
+    expect([opens('?3d=1', false), opens('?3d', false)]).toEqual([true, true]);
+    // a volta do 3D com falha usa ?3d=0: não pode recarregar no 3D de novo
+    expect(opens('?3d=0', true)).toBe(false);
   });
   it('salva e carrega de volta', () => {
     const st = memoryStorage();
