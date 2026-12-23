@@ -3,7 +3,7 @@ import { nameKey } from '../../shared/appearance';
 import { NAME_POOL, nameFromType } from '../../shared/names';
 import { setQuiet } from '../log';
 import { subagentTypeOf } from '../sources/subagents';
-import { NameStore } from './names';
+import { lookOf, NameStore } from './names';
 import { Office } from './office';
 
 setQuiet(true);
@@ -116,6 +116,23 @@ describe('nome do subagente a partir do tipo', () => {
     addSub('s1:b', 'um-tipo-com-nome-exageradamente-comprido');
     expect(inPool(nameOf('s1:a'))).toBe(true);
     expect(inPool(nameOf('s1:b'))).toBe(true);
+  });
+});
+
+describe('lookOf', () => {
+  it('o corpo combina com o primeiro nome, esteja ele na lista ou não', () => {
+    const men = ['Augusto', 'Caio', 'Tomás', 'Otto', 'Bruno', 'Igor Silva', 'bruno.souza', 'Vitor', 'Coronel'];
+    const women = ['Helena', 'Clara', 'Marina', 'beatriz', 'Alice Souza', 'Ana, CFO', 'Lia', 'Bia'];
+    expect(men.map(lookOf)).toEqual(men.map(() => 'm'));
+    expect(women.map(lookOf)).toEqual(women.map(() => 'f'));
+  });
+
+  it('vale para quem chega com nome e para quem é renomeado', () => {
+    const { office } = makeOffice();
+    office.addMain({ id: 'pc:1', account: 'acc', sessionId: 'p1', cwd: '/p/b', role: 'x', startedAt: 1_000_000, status: 'idle', name: 'Augusto' });
+    expect(office.get('pc:1')!.look).toBe('m');
+    office.setIdentity('pc:1', { name: 'Helena' });
+    expect(office.get('pc:1')!.look).toBe('f');
   });
 });
 

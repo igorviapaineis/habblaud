@@ -3,8 +3,8 @@
 // com a sessão dona dele, para que um reinício não o entregue a outra sessão aberta.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { parseAppearanceParts, parseCharacterName, parseSeed, type AppearanceParts } from '../../shared/appearance';
-import { pickName, type PersonName } from '../../shared/names';
+import { nameKey, parseAppearanceParts, parseCharacterName, parseSeed, type AppearanceParts } from '../../shared/appearance';
+import { NAME_POOL, pickName, type PersonName } from '../../shared/names';
 import { errMsg, log } from '../log';
 import { tr } from '../../shared/i18n';
 import { normalizeCwd } from './rooms';
@@ -235,4 +235,14 @@ export class NameStore {
       log.warnOnce('names-write', tr('Não foi possível gravar {0} ({1}); os nomes valem só nesta execução.', [this.file, errMsg(err)]));
     }
   }
+}
+
+/**
+ * Corpo de quem chega com nome próprio (agente do Paperclip ou do OpenBot, pessoa logada): o do primeiro nome na lista, ou a
+ * terminação. Fica fora de shared/names.ts, que o servidor do Habblaud World copia tal e qual.
+ * ponytail: "a" no fim = mulher erra em Raquel e Luca; um mapa de exceções aqui, se aparecer alguém assim.
+ */
+export function lookOf(name: string): 'f' | 'm' {
+  const first = nameKey(/\p{L}+/u.exec(name.normalize('NFC'))?.[0] ?? '');
+  return NAME_POOL.find((p) => nameKey(p.name) === first)?.look ?? (/[aá]$/.test(first) ? 'f' : 'm');
 }

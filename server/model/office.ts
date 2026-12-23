@@ -32,7 +32,7 @@ import { describeGitHubEvent, githubEventKey, RoomEffects, type GitHubEvent } fr
 import { hash32 } from '../../shared/hash';
 import { nameFromType, uniqueName } from '../../shared/names';
 import { applyPermission } from '../permissions/registry';
-import type { NameStore, StoredCharacter } from './names';
+import { lookOf, type NameStore, type StoredCharacter } from './names';
 import { ROOM_NAME_MAX } from './room-aliases';
 import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
 import { tr } from '../../shared/i18n';
@@ -353,6 +353,7 @@ export class Office {
     if (!info) return;
     const name = info.name === ident.name ? info.name : uniqueName(ident.name, this.takenNames(id));
     if (name === info.name && (ident.role ?? info.role) === info.role) return;
+    if (name !== info.name) info.look = lookOf(ident.name);
     info.name = name;
     if (ident.role) info.role = ident.role;
     this.markDirty();
@@ -374,7 +375,7 @@ export class Office {
     // A mesma sessão retomada noutro processo (ex.: "Assumir aqui") mantém o nome, mesmo com o processo antigo
     // ainda saindo do escritório.
     const person = ident
-      ? { name: uniqueName(ident.name, this.takenNames(p.id)), look: hash32(ident.name) & 1 ? ('f' as const) : ('m' as const) }
+      ? { name: uniqueName(ident.name, this.takenNames(p.id)), look: lookOf(ident.name) }
       : (chosen ?? this.deps.names.assign(p.sessionId, this.takenNames(undefined, p.sessionId)));
     // A aparência também é da sessão (e não do processo): reaberta com --resume, a conversa volta com o mesmo visual.
     const saved = chosen || ident ? undefined : this.deps.names.appearance(p.sessionId);
