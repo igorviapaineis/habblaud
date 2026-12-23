@@ -68,8 +68,8 @@ const LOOK_Y = 0.75;
 /** Abaixo deste ângulo (rad), uma parede em pé tapa quem anda no corredor atrás dela. */
 const LOW = 0.58;
 const MAX_FAILED = 10;
-/** Placa de vídeo parada (s): o navegador costuma devolvê-la sozinho; passou disto, volta para a vista de sempre. */
-const MAX_LOST = 5;
+/** Placa de vídeo parada (ms): o navegador costuma devolvê-la sozinho; passou disto, volta para a vista de sempre. */
+const MAX_LOST = 5000;
 const SUN = 2.5;
 const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 /** Lado do mapa de sombras (px). */
@@ -120,13 +120,16 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   }
 }
 
+/** O endereço como a página abriu: um link de agente ou entrega que ainda não foi seguido vai junto na volta. */
+const OPENED = location.href;
+
 /**
  * O canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção. O `3d=0` garante a vista de sempre
  * mesmo se a preferência não puder ser gravada (senão a página recarregaria sem parar).
  */
 function leave3d(): void {
   forget3d(safeLocalStorage());
-  const url = new URL(location.href);
+  const url = new URL(OPENED);
   url.searchParams.set('3d', '0');
   location.replace(url);
 }
@@ -917,7 +920,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
 
   /** Quadros seguidos com erro: um tropeço passa, mas tela parada volta para a vista de sempre. */
   let failed = 0;
-  let lost = 0;
+  /** Quando a placa de vídeo parou (0 = funcionando). */
+  let lostAt = 0;
   const loop = (ts: number) => {
     const cap = frameCapFor({
       uiCap: frameCap,
@@ -928,8 +932,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     });
     schedule(cap);
     if (cap && !sleepsBetweenFrames(cap) && lastTs && ts - lastTs < 1000 / cap - 2) return;
-    const elapsed = lastTs ? Math.max(0, (ts - lastTs) / 1000) : 1 / 60;
-    const realDt = Math.min(0.25, elapsed);
+    const realDt = lastTs ? Math.min(0.25, Math.max(0, (ts - lastTs) / 1000)) : 1 / 60;
     lastTs = ts;
     const dt = realDt * (playback ? Math.max(0, playback.scale()) : 1);
     if (playback) worldNow += dt * 1000;
@@ -937,8 +940,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       frame(playback ? worldNow : Date.now(), dt, realDt);
       failed = 0;
       // sem a placa de vídeo, a biblioteca deixa de desenhar sem avisar
-      lost = renderer.getContext().isContextLost() ? lost + elapsed : 0;
-      if (lost < MAX_LOST) return;
+      lostAt = renderer.getContext().isContextLost() ? lostAt || ts : 0;
+      if (!lostAt || ts - lostAt < MAX_LOST) return;
     } catch (err) {
       console.error('[world3d]', err);
       if (++failed < MAX_FAILED) return;
@@ -960,6 +963,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (awayAt && Date.now() - awayAt > 5000) sim.fastForward(playback ? worldNow : Date.now());
     awayAt = 0;
     lastTs = 0;
+    lostAt = 0;
     raf = requestAnimationFrame(loop);
   };
   document.addEventListener('visibilitychange', () => pause(document.hidden || suspended), { signal });
