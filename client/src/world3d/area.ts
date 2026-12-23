@@ -11,6 +11,7 @@ import { ENTRANCE_ROW } from '../world/layout/corridor';
 import type { AreaLayout, FloorPatch, TileRect, WallItemPlacement } from '../world/layout/types';
 import { seasonalRugColor, seasonalWallStyle } from '../world/render/seasonal';
 import { ARCADE_SCREEN, drawFurniture, furnitureCenter, furnitureYaw, SCREEN, STALL_HINGE, stallDoor, stallLight } from './furniture';
+import { Foliage, leafy } from './foliage';
 import { drawGarland, drawOverDoor, drawSeasonProp, seasonProp } from './season';
 import { type Block, heightTexture } from './light';
 import { BOARD_PX, DESK_PX, drawDesktop, drawKanban } from './screens';
@@ -156,6 +157,8 @@ export class AreaModel {
   readonly leaves: { id: string; node: Group; x: number; z: number; dx: number; dz: number }[] = [];
   private readonly solid = new Shape();
   /** Revestimento do pé das quatro paredes, que nunca se mexe: vira uma malha por material. */
+  /** Material das folhas (só há no Natal). */
+  private leafy: MeshStandardMaterial | null = null;
   private readonly stubs = new Map<Ground, BufferGeometry[]>();
   private readonly coat = new Map<Ground, MeshStandardMaterial>();
   private readonly flat: { geo: BufferGeometry; into: Group }[] = [];
@@ -278,17 +281,31 @@ export class AreaModel {
       const p = furnitureCenter(f);
       const yaw = furnitureYaw(f, layout.rect);
       const seed = hash32(f.id);
+      const leaves = new Foliage();
       this.solid.at(p.x, 0, p.z, yaw, () => {
         const prop = seasonProp(season, f, layout);
-        if (prop) drawSeasonProp(this.solid, prop);
+        if (prop) drawSeasonProp(this.solid, prop, leaves, mulberry32(seed));
         else drawFurniture(this.solid, f, theme?.accent ?? '#c9713f', seed);
       });
+      const green = this.plant(leaves, this.root, p.x, p.z, yaw);
+      if (green) green.castShadow = true;
       if (f.kind === 'toilet_stall') this.stall(f.id, p.x, p.z);
       if (f.kind === 'floor_lamp') this.lamps.push(p);
       if (f.kind === 'desk' || f.kind === 'desk_back') this.show('desk', f.id, DESK_PX.w, DESK_PX.h, this.root, p.x, p.z, yaw, SCREEN, seed, layout.spots.find((x) => x.deskId === f.id)?.id);
       if (f.kind === 'arcade') this.show('arcade', f.id, 32, 24, this.root, p.x, p.z, yaw, ARCADE_SCREEN, seed);
     }
     this.solid.blocks = null;
+  }
+
+  /** Põe folhas desenhadas em volta da origem no lugar delas. */
+  private plant(leaves: Foliage, into: Group, x: number, z: number, yaw: number, y = 0): Mesh | null {
+    if (leaves.empty) return null;
+    const m = new Mesh(leaves.geometry(), (this.leafy ??= leafy(this.palette)));
+    m.position.set(x, y, z);
+    m.rotation.y = yaw;
+    m.receiveShadow = true;
+    into.add(m);
+    return m;
   }
 
   // ------------------------------------------------------------------ telas
@@ -447,7 +464,11 @@ export class AreaModel {
       put(high, () => high.box(s1 - s0, 0.08, 0.04, glass ? '#aab2be' : skirt, (s0 + s1) / 2, WALL_H - STUB - 0.08, 0.012, 'matte').slab(s1 - s0, 0.03, THICK + 0.01, top, (s0 + s1) / 2, WALL_H - STUB, -THICK / 2));
     }
     const { season } = this.info;
-    if (season !== 'none' && side === 'north') for (const { a, b } of spans) put(high, () => drawGarland(high, season, a + 0.1, b - 0.1, WALL_H - STUB));
+    if (season !== 'none' && side === 'north') {
+      const leaves = new Foliage();
+      for (const { a, b } of spans) put(high, () => drawGarland(high, season, a + 0.1, b - 0.1, WALL_H - STUB, leaves));
+      this.plant(leaves, upper, ox, oz, yaw);
+    }
     this.clad(tall, upper);
     // a parede não faz sombra: o sol "entra" como se ela estivesse sempre abaixada, em qualquer ângulo da câmera
     upper.add(high.build(this.palette, false));
@@ -595,7 +616,11 @@ export class AreaModel {
           s.slab(half * 2, h, 0.04, '#b9a88f', 0, 0, -1.5, 'metal').slab(0.04, h, 1.4, '#cdbfa8', -half, 0, -0.8, 'metal').slab(0.04, h, 1.4, '#cdbfa8', half, 0, -0.8, 'metal');
           s.slab(half * 2, 0.02, 1.42, '#6f6a63', 0, 0.002, -0.79).slab(half * 1.2, 0.03, 0.3, '#fff0cf', 0, h - 0.05, -1.2, 'glow').box(half * 2 + 0.12, 0.08, 1.5, '#8d95a1', 0, h, -0.83, 'matte').box(half * 1.8, 0.04, 0.05, '#e3e7ec', 0, 0.95, -1.44, 'metal');
           s.box(0.13, 0.3, 0.03, '#3a3f4a', half + 0.26, 1.02, 0.02, 'gloss').ball(0.028, '#ffb84d', half + 0.26, 1.22, 0.04, 'glow', undefined, 8).ball(0.028, '#ffb84d', half + 0.26, 1.12, 0.04, 'glow', undefined, 8);
-          if (season !== 'none') drawOverDoor(s, season, h + 0.3);
+          if (season !== 'none') {
+            const leaves = new Foliage();
+            drawOverDoor(s, season, h + 0.3, leaves);
+            this.plant(leaves, wall.upper, x, z, yaw, -STUB);
+          }
           for (const e of [-1, 1]) {
             const leaf = new Shape();
             leaf.at(0, -STUB, 0, yaw, () => void leaf.slab(half - 0.05, h - 0.03, 0.03, '#d5dae1', 0, 0.02, 0, 'metal').slab(0.012, h - 0.03, 0.034, '#8d95a1', (-e * (half - 0.06)) / 2, 0.02, 0, 'metal'));

@@ -58,6 +58,10 @@ export class Foliage {
     return this;
   }
 
+  get empty(): boolean {
+    return !this.pos.length;
+  }
+
   geometry(): BufferGeometry {
     const g = new BufferGeometry();
     for (const [name, list, size] of [['position', this.pos, 3], ['normal', this.normal, 3], ['uv', this.uv, 2], ['color', this.color, 3]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(list), size));
@@ -94,16 +98,13 @@ export function tree(s: Shape, f: Foliage, rnd: () => number): void {
   }
 }
 
-/** Pinheiro: rodas de ramos caídos, menores para cima. */
-export function pine(s: Shape, f: Foliage, rnd: () => number): void {
-  s.cyl(0.025, 0.12, 2.75, '#6b5442', 0, 0, 0, 'wood', undefined, 8);
-  const tint = shade(rnd, '#e6f2dc', 0.14).multiplyScalar(1.45);
-  const rings = 9;
+/** Rodas de ramos caídos em volta do eixo, menores para cima, da altura `low` até `low + tall`. Devolve a ponta de cada ramo. */
+function boughs(f: Foliage, rnd: () => number, low: number, tall: number, spread: number, rings: number, most: number, tint: Color): Vector3[] {
+  const tips: Vector3[] = [];
   for (let i = 0; i < rings; i++) {
     const t = i / (rings - 1);
-    const y = 0.42 + t * 2.3;
-    const len = 1.12 * (1 - t) ** 0.85 + 0.2;
-    const n = Math.round(9 - t * 4);
+    const len = spread * ((1 - t) ** 0.85 + 0.18);
+    const n = Math.round(most - t * (most - 5));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * 6.283 + i * 1.1 + rnd() * 0.35;
       const l = len * (0.86 + rnd() * 0.24);
@@ -115,12 +116,39 @@ export function pine(s: Shape, f: Foliage, rnd: () => number): void {
       if (face.y < 0) face.negate();
       const basis = new Quaternion().setFromUnitVectors(v(0, 0, 1), face);
       const flat = along.clone().applyQuaternion(basis.invert());
-      const at = along.clone().multiplyScalar(l * 0.5).add(v(0, y, 0));
+      const from = v(0, low + t * tall, 0);
       const out = v(Math.cos(a) * 0.8, 0.6, Math.sin(a) * 0.8).normalize();
-      f.card('pine', at, face, Math.atan2(-flat.x, flat.y), l * 0.86, l, out, tint.clone().multiplyScalar(0.72 + t * 0.4 + rnd() * 0.12));
+      f.card('pine', along.clone().multiplyScalar(l * 0.5).add(from), face, Math.atan2(-flat.x, flat.y), l * 0.86, l, out, tint.clone().multiplyScalar(0.72 + t * 0.4 + rnd() * 0.12));
+      tips.push(along.multiplyScalar(l * 0.88).add(from));
     }
   }
-  for (const a of [0, 1.05, 2.1]) f.card('pine', v(0, 2.86, 0), v(Math.cos(a), 0, Math.sin(a)), 0, 0.42, 0.62, UP, tint);
+  const k = tall / 2.3;
+  for (const a of [0, 1.05, 2.1]) f.card('pine', v(0, low + tall + 0.14 * k, 0), v(Math.cos(a), 0, Math.sin(a)), 0, 0.42 * k, 0.62 * k, UP, tint);
+  return tips;
+}
+
+/** Pinheiro da rua, com uns 3 tiles. */
+export function pine(s: Shape, f: Foliage, rnd: () => number): void {
+  s.cyl(0.025, 0.12, 2.75, '#6b5442', 0, 0, 0, 'wood', undefined, 8);
+  boughs(f, rnd, 0.42, 2.3, 1.12, 9, 9, shade(rnd, '#e6f2dc', 0.14).multiplyScalar(1.45));
+}
+
+/** Pinheiro de Natal, da altura da parede. Devolve a ponta dos ramos, para pendurar os enfeites. */
+export function fir(s: Shape, f: Foliage, rnd: () => number): Vector3[] {
+  s.cyl(0.008, 0.045, 1.6, '#4a3b2c', 0, 0.12, 0, 'wood', undefined, 8);
+  return boughs(f, rnd, 0.4, 1.32, 0.58, 13, 12, new Color('#cfe8c4').multiplyScalar(1.35));
+}
+
+/** Galhos de pinheiro ao longo de um cordão que passa por `path`: festão e guirlanda. */
+export function sprigs(f: Foliage, rnd: () => number, path: (u: number) => Vector3, n: number, size: number): void {
+  const tint = new Color('#cfe8c4').multiplyScalar(1.25);
+  for (let i = 0; i < n; i++) {
+    const at = path((i + 0.5) / n);
+    const a = i * 2.39996;
+    // para cima, para a frente e para baixo, nunca para dentro da parede
+    const out = v((rnd() - 0.5) * 0.7, Math.sin(a) * 0.8, 0.45 + rnd() * 0.5).normalize();
+    f.card('pine', at.clone().addScaledVector(out, size * 0.2), out, rnd() * 6.283, size, size, out.clone().addScaledVector(UP, 0.4).normalize(), tint.clone().multiplyScalar(0.8 + rnd() * 0.35));
+  }
 }
 
 /** Arbusto com algumas flores. */
