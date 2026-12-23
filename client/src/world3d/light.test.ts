@@ -1,0 +1,119 @@
+import { Mesh, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { TILE } from '../art/api';
+import { layoutExterior } from '../world/layout/exterior';
+import { heightMap, TALL } from './light';
+import { bevelBox, levels, Shape, simplify } from './shape';
+
+describe('caixa chanfrada', () => {
+  const g = bevelBox(1, 0.5, 2, 0.05);
+  const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
+
+  it('tem o tamanho pedido e 44 triângulos', () => {
+    g.computeBoundingBox();
+    expect(g.boundingBox!.getSize(new Vector3()).toArray()).toEqual([1, 0.5, 2].map((v) => expect.closeTo(v, 5)));
+    expect(p.count / 3).toBe(44);
+  });
+
+  it('todas as faces e normais apontam para fora', () => {
+    for (let i = 0; i < p.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(p, i + k));
+      const face = b.clone().sub(a).cross(c.clone().sub(a));
+      expect(face.length()).toBeGreaterThan(0);
+      expect(face.dot(a)).toBeGreaterThan(0);
+      for (let k = 0; k < 3; k++) expect(new Vector3().fromBufferAttribute(n, i + k).dot(face)).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('acabamentos no mesmo material', () => {
+  it('fosco, brilhante e metal viram uma malha, com a aspereza no quarto canal da cor', () => {
+    const s = new Shape();
+    s.slab(1, 1, 1, '#ffffff', 0, 0, 0, 'matte').slab(1, 1, 1, '#ffffff', 2, 0, 0, 'gloss').slab(1, 1, 1, '#ffffff', 4, 0, 0, 'metal').slab(1, 1, 1, '#ffffff', 6, 0, 0, 'wood');
+    const out = s.geometries();
+    expect([...out.keys()]).toEqual(['matte', 'wood']);
+    const c = out.get('matte')!.getAttribute('color');
+    expect([0, 36, 72].map((i) => c.getW(i))).toEqual([0.75, 0.22, 0].map((v) => expect.closeTo(v, 2)));
+  });
+});
+
+describe('malha simplificada', () => {
+  it('some com o que cabe numa célula e mantém o que é grande', () => {
+    const small = [0, 0, 0, 0.01, 0, 0, 0, 0.01, 0];
+    const big = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+    expect(simplify(small, 0.05).length).toBe(0);
+    expect(simplify(big, 0.05).length).toBe(6);
+    expect(simplify([...small, ...big], 0.05).length).toBe(6);
+  });
+
+  it('haste fina e comprida continua lá', () => {
+    const pole = (h: number) => [0, 0, 0, 0.01, 0, 0, 0, h, 0];
+    expect(simplify(pole(2), 0.05).length).toBe(6);
+    expect(simplify(pole(0.2), 0.05).length).toBe(0);
+  });
+
+  it('não junta vértices de ossos diferentes', () => {
+    const p = [0, 0, 0, 0, 0, 0, 0.2, 0, 0];
+    expect(simplify(p, 0.05).length).toBe(0);
+    expect(simplify(p, 0.05, (i) => i).length).toBe(6);
+  });
+
+  it('fica depois da completa, que é o que se desenha de perto', () => {
+    const s = new Shape();
+    s.ball(0.02, '#ffffff', 0, 0, 0).box(1, 1, 1, '#ffffff', 0, 0, 0);
+    const g = [...s.geometries().values()][0];
+    const before = Array.from(g.getAttribute('position').array);
+    const mesh = levels(new Mesh(g));
+    const { fine, coarse } = g.userData;
+    expect(g.drawRange).toEqual({ start: 0, count: fine });
+    expect(Array.from(g.getAttribute('position').array).slice(0, before.length)).toEqual(before);
+    expect(coarse).toBeGreaterThan(0);
+    expect(coarse).toBeLessThan(fine);
+    for (const a of Object.values(g.attributes)) expect(a.count).toBe(fine + coarse);
+    (mesh.onBeforeShadow as () => void)();
+    expect(g.drawRange).toEqual({ start: fine, count: coarse });
+    (mesh.onBeforeRender as () => void)();
+    expect(g.drawRange).toEqual({ start: 0, count: fine });
+  });
+});
+
+describe('postes', () => {
+  it('ficam em fila, com o mesmo espaço entre eles: a conta da luz usa só o primeiro e o passo', () => {
+    const lamps = layoutExterior(10).props.filter((p) => p.kind === 'lamp');
+    const step = lamps[1].x - lamps[0].x;
+    expect(step).toBeGreaterThan(TILE);
+    lamps.forEach((l, i) => expect([l.x, l.y]).toEqual([lamps[0].x + i * step, lamps[0].y]));
+  });
+});
+
+describe('mapa de alturas', () => {
+  const map = heightMap(10, 20, 4, 3, [{ x0: 11, x1: 12, z0: 21, z1: 22, top: 1 }]);
+  const at = (x: number, z: number, channel = 1) => (map.data[(Math.floor((z - 20) * 10) * map.w + Math.floor((x - 10) * 10)) * 2 + channel] / 255) * TALL;
+
+  it('cobre a área, com o móvel no lugar dele', () => {
+    expect([map.w, map.h]).toEqual([40, 30]);
+    expect(at(11.5, 21.5, 0)).toBeCloseTo(1, 1);
+    expect(at(13.5, 22.5)).toBe(0);
+  });
+
+  it('a penumbra passa da borda do móvel e diminui com a distância', () => {
+    expect(at(12.1, 21.5)).toBeGreaterThan(at(12.3, 21.5));
+    expect(at(12.3, 21.5)).toBeGreaterThan(0);
+    expect(at(12.3, 21.5, 0)).toBe(0);
+  });
+
+  it('o lado de fora da parede não escurece', () => {
+    const block = [{ x0: 0, x1: 4, z0: 0, z1: 4, top: 1 }];
+    const [open, shut] = [heightMap(-1, -1, 6, 6, block), heightMap(-1, -1, 6, 6, block, 1)];
+    const outside = (30 * 60 + 8) * 2 + 1;
+    expect(open.data[outside]).toBeGreaterThan(0);
+    expect(shut.data[outside]).toBe(0);
+    expect(shut.data[(30 * 60 + 12) * 2 + 1]).toBe(open.data[(30 * 60 + 12) * 2 + 1]);
+  });
+
+  it('peça mais alta que o limite satura, e fora da área não quebra', () => {
+    const tall = heightMap(0, 0, 1, 1, [{ x0: -5, x1: 5, z0: -5, z1: 5, top: 9 }]);
+    expect(Math.max(...tall.data)).toBe(255);
+    expect(heightMap(0, 0, 1, 1, [{ x0: 8, x1: 9, z0: 8, z1: 9, top: 1 }]).data.every((v) => v === 0)).toBe(true);
+  });
+});

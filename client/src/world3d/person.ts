@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Appearance, HeldItem, Pose } from '../art/api';
 import { mix } from '../art/core/color';
 import { type Costume, drawCape, drawHat } from './season';
-import { Palette, release, Shape } from './shape';
+import { levels, Palette, release, Shape } from './shape';
 
 const HIP = 0.8;
 const THIGH = 0.37;
@@ -448,7 +448,7 @@ export class Person {
         at.setFromMatrixPosition(bone.matrixWorld);
         pieces.push(g.translate(at.x, at.y, at.z));
       }
-    this.mesh = new SkinnedMesh(mergeGeometries(pieces)!, this.palette.get('matte'));
+    this.mesh = levels(new SkinnedMesh(mergeGeometries(pieces)!, this.palette.get('matte')), 0.07);
     for (const g of pieces) g.dispose();
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.add(this.body);
@@ -458,9 +458,10 @@ export class Person {
     this.root.add(this.mesh);
   }
 
-  /** Luz do lugar onde a pessoa está. */
-  tint(c: Color): void {
+  /** Luz do lugar onde a pessoa está: o tom, a sombra dos móveis em volta e as luminárias de `from`. */
+  light(c: Color, from?: Palette): void {
     this.palette.tint(c);
+    if (from) this.palette.follow(from);
   }
 
   /** De longe, a sombra vira só a mancha no chão. */

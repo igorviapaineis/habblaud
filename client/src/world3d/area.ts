@@ -1,6 +1,6 @@
 // Uma área do prédio em 3D (sala, recepção, banheiros, copa, lounge ou corredor), montada do mesmo AreaLayout da vista em
 // pixel art e nas mesmas coordenadas: 1 unidade = 1 tile do prédio, x para leste e z para o sul. Não decide nada: só desenha.
-import { type BufferGeometry, CanvasTexture, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
+import { type BufferGeometry, CanvasTexture, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, type Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawBoard, drawScreen, furnitureSprites } from '../art';
 import { FURNITURE, TILE, type RoomTheme, type ScreenMode, type WallStyle } from '../art/api';
@@ -12,6 +12,7 @@ import type { AreaLayout, FloorPatch, TileRect, WallItemPlacement } from '../wor
 import { seasonalRugColor, seasonalWallStyle } from '../world/render/seasonal';
 import { ARCADE_SCREEN, drawFurniture, furnitureCenter, furnitureYaw, SCREEN, STALL_HINGE, stallDoor, stallLight } from './furniture';
 import { drawGarland, drawOverDoor, drawSeasonProp, seasonProp } from './season';
+import { type Block, heightTexture } from './light';
 import { paint, Palette, release, Shape } from './shape';
 import { type Ground, groundOf, patch, WALL_H, wallpaper } from './surface';
 import { wallCut } from './view';
@@ -136,7 +137,7 @@ export class AreaModel {
   readonly lamps: { x: number; z: number }[] = [];
   private readonly walls: Wall[] = [];
   private readonly live: Live[] = [];
-  private readonly owned: (Material | CanvasTexture)[] = [];
+  private readonly owned: (Material | Texture)[] = [];
   /** Folhas de porta que correm: elevador (0 e 1) e a entrada do corredor. */
   readonly leaves: { id: string; node: Group; x: number; z: number; dx: number; dz: number }[] = [];
   private readonly solid = new Shape();
@@ -144,6 +145,8 @@ export class AreaModel {
   private atlas: { ctx: CanvasRenderingContext2D; tex: CanvasTexture; x: number; y: number; row: number } | null = null;
   private drawnAt = -1e9;
   private readonly rect: TileRect;
+  /** O que faz sombra de contato: móveis e o pé das paredes. */
+  private readonly blocks: Block[] = [];
 
   constructor(private readonly info: AreaInfo) {
     this.rect = info.layout.rect;
@@ -154,6 +157,7 @@ export class AreaModel {
     if (info.layout.kind === 'corridor' && !info.layout.id.startsWith('shell')) this.entrance();
     this.root.add(this.solid.build(this.palette));
     this.screens();
+    this.contact();
   }
 
   // ------------------------------------------------------------------ piso
@@ -195,7 +199,6 @@ export class AreaModel {
       m.receiveShadow = true;
       this.root.add(m);
     }
-    this.contact(top);
     layout.rugs.forEach((r, i) => {
       const [x, z, w, d] = [r.x / TILE, r.y / TILE, r.w / TILE, r.h / TILE];
       const band = (inset: number, color: string, y: number) => this.solid.slab(w - inset * 2, 0.004, d - inset * 2, color, x + w / 2, y, z + d / 2, 'fabric');
@@ -211,49 +214,46 @@ export class AreaModel {
     });
   }
 
-  /** Sombra de contato dos móveis e das paredes, desfocada, numa textura pequena por cima do piso. */
-  private contact(top: number): void {
-    const { rect } = this;
+  /** Sombra de contato: o mapa de alturas do que está na área, lido pelos materiais dela e de quem anda por ela. */
+  private contact(): void {
+    const { x, y, w, h } = this.rect;
     const { layout } = this.info;
-    const px = layout.kind === 'corridor' ? 12 : 24;
-    const h = this.bottom() - top;
-    const map = paint(rect.w * px, h * px, (c) => {
-      c.scale(px, px);
-      c.translate(-rect.x, -top);
-      // um retângulo fora do quadro que só projeta a sombra desfocada
-      const soft = (x: number, z: number, w: number, d: number, blur: number, alpha: number) => {
-        c.shadowColor = `rgba(45,24,12,${alpha})`;
-        c.shadowBlur = blur * px;
-        c.shadowOffsetX = 1000 * px;
-        c.fillStyle = '#000';
-        c.fillRect(x - 1000, z, w, d);
-      };
-      for (const f of layout.furniture) {
-        if (f.kind === 'glass_partition') continue;
-        const p = furnitureCenter(f);
-        const fp = FURNITURE[f.kind].footprint;
-        const [w, d] = [Math.max(0.5, fp.w * 0.92), Math.max(0.5, fp.h * 0.85)];
-        soft(p.x - w / 2, p.z - d / 2, w, d, 0.32, 0.5);
+    // corredor, recepção e copa são abertos de um lado ou dos dois: ali a área vai até o fim
+    const north = layout.walls.some((i) => i.kind === 'face') ? this.line('north') : y;
+    const south = layout.walls.some((i) => i.kind === 'south') ? this.line('south') : y + h;
+    // a parede entra só com a altura do que sobra dela abaixada, para o topo do toco não escurecer
+    const wall = (x0: number, x1: number, z0: number, z1: number) => this.blocks.push({ x0, x1, z0, z1, top: STUB });
+    const deep = 0.4;
+    for (const item of layout.walls) {
+      if (item.style.pattern === 'glass') continue;
+      const [a, b] = [item.x / TILE, (item.x + item.w) / TILE];
+      if (item.kind === 'cap') {
+        const west = a === x;
+        const at = this.line(west ? 'west' : 'east');
+        wall(west ? at - deep : at, west ? at : at + deep, north, south);
+        continue;
       }
-      for (const w of layout.walls) {
-        if (w.kind === 'face') soft(w.x / TILE, top - 1, w.w / TILE, 1, 0.55, 0.55);
-        else if (w.kind === 'south') soft(w.x / TILE, w.y / TILE, w.w / TILE, 1, 0.55, 0.55);
-        else soft(w.x / TILE - (w.x / TILE === rect.x ? 1 : -0.4), w.y / TILE, 1.1, w.h / TILE, 0.55, 0.5);
+      const side = item.kind === 'south' ? 'south' : 'north';
+      const at = this.line(side);
+      let from = a;
+      for (const d of [...(item.doorways ?? [])].sort((p, q) => p.x - q.x)) {
+        wall(from, d.x / TILE, side === 'south' ? at : at - deep, side === 'south' ? at + deep : at);
+        from = (d.x + d.w) / TILE;
       }
-    });
+      wall(from, b, side === 'south' ? at : at - deep, side === 'south' ? at + deep : at);
+    }
+    // uma volta de folga além das paredes, zerada: fora do mapa vale a borda
+    const rect = [x - 1, north - 1, w + 2, south - north + 2] as const;
+    const map = heightTexture(...rect, this.blocks, 0.9);
     this.owned.push(map);
-    const m = new Mesh(patch(rect.x, top, rect.w, h, 1, '#ffffff', 0.006), new MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
-    const uv = m.geometry.getAttribute('uv');
-    const p = m.geometry.getAttribute('position');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) - rect.x) / rect.w, 1 - (p.getZ(i) - top) / h);
-    this.owned.push(m.material);
-    this.root.add(m);
+    this.palette.heights(map, ...rect);
   }
 
   // ------------------------------------------------------------------ móveis
 
   private furniture(): void {
     const { layout, theme, season } = this.info;
+    this.solid.blocks = this.blocks;
     for (const f of layout.furniture) {
       const p = furnitureCenter(f);
       const yaw = furnitureYaw(f, layout.rect);
@@ -268,6 +268,7 @@ export class AreaModel {
       if (f.kind === 'desk' || f.kind === 'desk_back') this.show('desk', f.id, 32, 18, this.root, p.x, p.z, yaw, SCREEN, seed, layout.spots.find((x) => x.deskId === f.id)?.id);
       if (f.kind === 'arcade') this.show('arcade', f.id, 32, 24, this.root, p.x, p.z, yaw, ARCADE_SCREEN, seed);
     }
+    this.solid.blocks = null;
   }
 
   // ------------------------------------------------------------------ telas
