@@ -10,7 +10,7 @@ import { loadPrefs, migrateLegacyKeys, safeLocalStorage } from './ui/prefs';
 import { setCoreLayout } from './world/constants';
 import { getLocale, tr } from '../../shared/i18n';
 
-export function start(): void {
+export async function start(): Promise<void> {
   // Antes de tudo: o mundo (carteiras) e a UI (preferências) leem o localStorage ao serem criados.
   migrateLegacyKeys(safeLocalStorage());
   // O formato do núcleo define a coluna de cada sala: fica fixo até recarregar a página.
@@ -27,7 +27,8 @@ export function start(): void {
   const store = new OfficeStore({ mock: params.has('mock') });
   const worldCanvas = document.getElementById('world') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
-  const world = createWorld(worldCanvas, store);
+  // Teste (?3d=1): o escritório em 3D no lugar da vista em pixel art; sem WebGL 2 ou com falha ao abrir, fica a de sempre.
+  const world: WorldApi = (params.has('3d') && (await import('./world3d').then((m) => m.createWorld3d(worldCanvas, store)).catch((err) => void console.error('[world3d]', err)))) || createWorld(worldCanvas, store);
   const city = cityHost({ world, worldCanvas, uiRoot, mock: store.mock, params, version: () => store.liveSnapshot?.meta.version ?? '' });
   createUI(uiRoot, store, world, city);
   // O que esta página pode fazer (porta local ou remota com login) chega antes do primeiro snapshot (ou desiste em
