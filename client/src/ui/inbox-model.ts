@@ -60,3 +60,10 @@ export function following(queue: readonly InboxItem[], ref: string): InboxItem[]
 export function issueCode(href: string): string | undefined {
   return /^\/[A-Za-z][A-Za-z0-9]*\/issues\/([A-Za-z][A-Za-z0-9]*-\d+)(?:[/?#].*)?$/.exec(href)?.[1].toUpperCase();
 }
+
+/** Link interno do Paperclip como texto: "Tabela de preços (ABC-1)", ou só o código; undefined = não é um. */
+export function issueLabel({ text, href }: { text: string; href: string }): string | undefined {
+  const code = issueCode(href);
+  if (!code) return undefined;
+  return !text || text.toUpperCase().includes(code) ? code : `${text} (${code})`;
+}

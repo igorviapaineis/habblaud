@@ -771,6 +771,7 @@ class AgentView {
     const next = this.ctx.nextRoutine?.(this.id);
     setText(this.routine, next?.next ? tr('Próxima rotina: {0} · {1}', [formatDateTime(next.next), next.title]) : '');
     setHidden(this.routine, !next?.next);
+    setHidden(this.termBtn, this.isRun() && this.work.refuses(this.id));
     if (this.isRun()) {
       const open = !!this.ctx.isRunOpen?.(this.id);
       setHidden(this.termWhy, true);

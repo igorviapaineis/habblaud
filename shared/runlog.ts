@@ -117,6 +117,17 @@ export function readRunLog(content: string, opts: { final?: boolean; now?: numbe
   return { events, consumed: take ? read[take - 1].end : 0 };
 }
 
+/** Os eventos como vão à tela: sem as notas e com o texto seguido inteiro, para uma tabela não sair partida em blocos. */
+export function shownRunEvents(list: readonly RunEvent[]): RunEvent[] {
+  const out: RunEvent[] = [];
+  for (const e of list) {
+    const last = out.at(-1);
+    if (e.kind === 'text' && last?.kind === 'text') out[out.length - 1] = { kind: 'text', text: last.text + e.text };
+    else out.push(e);
+  }
+  return out.filter((e) => e.kind !== 'note');
+}
+
 /** Junta eventos novos à lista: texto seguido vira um só e a ferramenta é atualizada pelo id. Guarda o final. */
 export function mergeRunEvents(list: RunEvent[], more: RunEvent[]): RunEvent[] {
   for (const e of more) {

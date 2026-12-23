@@ -28,6 +28,10 @@ do meio (0.**3**.0).
 - **Pendência legível sem sair do escritório (modo equipe):** tabelas, títulos, citações e código aparecem formatados;
   link para outra tarefa abre a pendência dela ou fica só o código; os motivos do Paperclip aparecem no idioma do
   escritório. "Abrir no Paperclip" só aparece para quem administra a conta.
+- **Execução legível (modo equipe):** em "Ver execução", o texto do agente aparece com títulos, listas, tabelas e links,
+  como nas Pendências, no lugar dos asteriscos e barras.
+- **Execução segue a lista de agentes (modo equipe):** quem tem a lista `"agents"` na ACL só abre "Ver execução" dos
+  agentes dela, como já era em Recentes, Agenda e nas tarefas da ficha.
 - **Mural da empresa (modo equipe):** para quem administra a conta, um botão no topo mostra as metas ativas, quantas
   tarefas há em cada situação e o que está travado, do mais antigo para o mais novo. Clicar numa travada leva ao agente.
   A sala da Diretoria também abre o mural. O que não deu para ler aparece como não lido, nunca como zero.

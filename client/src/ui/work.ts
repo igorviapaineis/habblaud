@@ -45,6 +45,11 @@ export class WorkSection {
     );
   }
 
+  /** O servidor recusou este agente? A ficha também esconde "Ver execução", que segue a mesma regra. */
+  refuses(id: string): boolean {
+    return this.denied && this.id === id;
+  }
+
   render(a: AgentInfo, live: boolean): void {
     const on = live && !!access().inbox && a.id.startsWith('paperclip:') && !isPerson(a);
     if (!on || a.id !== this.id) {
@@ -69,11 +74,15 @@ export class WorkSection {
   private async load(id: string): Promise<void> {
     const mine = ++this.seq;
     const res = await fetch(`/api/team/work/${id}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as WorkView | null | undefined;
+    const data = (await res?.json().catch(() => null)) as (WorkView & { error?: string }) | null | undefined;
     if (mine !== this.seq) return;
-    this.denied = res?.status === 404 || res?.status === 403;
+    // 404 é a lista "agents"; 403 é a chave do Paperclip, que a pessoa resolve em "Ver execução". Falha passageira não muda.
+    const denied = res?.status === 404 || (this.denied && !res?.ok);
+    if (denied !== this.denied) this.ctx.invalidate();
+    this.denied = denied;
     setHidden(this.el, this.denied);
     if (this.denied) return;
+    if (res?.status === 403) return this.show(null, data?.error ?? tr('Não deu para ler as tarefas agora.'));
     // Falhou agora: o que já estava na tela fica, com o aviso.
     if (!res?.ok || !data || !Array.isArray(data.open)) {
       setText(this.note, tr('Não deu para ler as tarefas agora.'));

@@ -200,6 +200,11 @@ describe('agenda e execução', () => {
     expect((await t.inbox.runLog('ana@example.com', 'paperclip:a2', null, 0)).status).toBe(404);
     expect((await t.inbox.runLog('fora@example.com', 'paperclip:a1', null, 0)).status).toBe(404);
     expect((await t.inbox.runLog('sem@example.com', 'paperclip:a1', null, 0)).body).toMatchObject({ linked: false });
+    // Com a lista "agents", só a execução dos agentes dela.
+    expect((await t.inbox.runLog('lia@example.com', 'paperclip:a1', null, 0)).status).toBe(200);
+    const refused = await t.inbox.runLog('rui@example.com', 'paperclip:a1', null, 0);
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused.body)).not.toContain('nova');
   });
 
   it('o trabalho do agente vai só a quem o vê, com a chave da pessoa', async () => {

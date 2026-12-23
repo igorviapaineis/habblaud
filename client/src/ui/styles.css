@@ -12761,6 +12761,10 @@ button.ui-board__stuck:hover {
   overflow-wrap: anywhere;
 }
 
+.ui-run__text > * + * {
+  margin-top: 8px;
+}
+
 .ui-run__result {
   font-weight: 600;
 }
