@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { nameKey } from '../../shared/appearance';
-import { lookOf, NAME_POOL, nameFromType } from '../../shared/names';
+import { NAME_POOL, nameFromType } from '../../shared/names';
 import { setQuiet } from '../log';
 import { subagentTypeOf } from '../sources/subagents';
-import { NameStore } from './names';
+import { lookOf, NameStore } from './names';
 import { Office } from './office';
 
 setQuiet(true);
@@ -121,8 +121,8 @@ describe('nome do subagente a partir do tipo', () => {
 
 describe('lookOf', () => {
   it('o corpo combina com o primeiro nome, esteja ele na lista ou não', () => {
-    const men = ['Augusto', 'Caio', 'Tomás', 'Otto', 'Bruno', 'Igor Silva', 'Vitor', 'Coronel'];
-    const women = ['Helena', 'Clara', 'Marina', 'beatriz', 'Alice Souza', 'Lia', 'Bia'];
+    const men = ['Augusto', 'Caio', 'Tomás', 'Otto', 'Bruno', 'Igor Silva', 'bruno.souza', 'Vitor', 'Coronel'];
+    const women = ['Helena', 'Clara', 'Marina', 'beatriz', 'Alice Souza', 'Ana, CFO', 'Lia', 'Bia'];
     expect(men.map(lookOf)).toEqual(men.map(() => 'm'));
     expect(women.map(lookOf)).toEqual(women.map(() => 'f'));
   });

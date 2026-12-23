@@ -53,17 +53,6 @@ export function uniqueName(base: string, used: ReadonlySet<string>): string {
   }
 }
 
-const pooled = (name: string): PersonName | undefined => NAME_POOL.find((p) => nameKey(p.name) === nameKey(name));
-
-/**
- * Corpo de quem chega com nome próprio (agente do Paperclip, pessoa logada): o do primeiro nome na lista, ou a terminação.
- * ponytail: "a" no fim = mulher erra em Raquel e Luca; pôr o nome na lista mudaria os sorteios de todo o escritório.
- */
-export function lookOf(name: string): 'f' | 'm' {
-  const first = name.trim().split(/\s+/)[0];
-  return pooled(first)?.look ?? (/[aá]$/.test(nameKey(first)) ? 'f' : 'm');
-}
-
 function capitalize(word: string): string {
   const letters = [...word];
   return letters[0].toLocaleUpperCase('pt-BR') + letters.slice(1).join('');
@@ -79,5 +68,7 @@ export function nameFromType(type: string): PersonName | null {
   if (!words.length) return null;
   const name = words.map(capitalize).join(' ');
   if (parseCharacterName(name) !== name) return null;
-  return { name, look: pooled(name)?.look ?? NAME_POOL[hash32(nameKey(name)) % NAME_POOL.length].look };
+  const key = nameKey(name);
+  const pooled = NAME_POOL.find((p) => nameKey(p.name) === key);
+  return { name, look: pooled?.look ?? NAME_POOL[hash32(key) % NAME_POOL.length].look };
 }
