@@ -1,4 +1,4 @@
-// O escritório inteiro em 3D (`?3d=1`), no lugar da vista em pixel art. A simulação é a mesma (world/sim); aqui ficam só o
+// O escritório inteiro em 3D (a vista padrão), no lugar da vista em pixel art. A simulação é a mesma (world/sim); aqui ficam só o
 // desenho, a câmera e a entrada, pelo mesmo contrato WorldApi que a interface já usa (specs/012-escritorio-3d).
 import {
   Color,
@@ -47,7 +47,7 @@ import { screenModeFor } from '../world/sim/behavior';
 import type { Character } from '../world/sim/character';
 import type { RoomState } from '../world/sim/room-state';
 import { Sim } from '../world/sim/sim';
-import { loadPrefs, safeLocalStorage, savePrefs } from '../ui/prefs';
+import { forget3d, safeLocalStorage } from '../ui/prefs';
 import { SoundCues } from '../world/sound-cues';
 import { AreaModel, type LiveState } from './area';
 import { Cars } from './cars';
@@ -68,6 +68,8 @@ const LOOK_Y = 0.75;
 /** Abaixo deste ângulo (rad), uma parede em pé tapa quem anda no corredor atrás dela. */
 const LOW = 0.58;
 const MAX_FAILED = 10;
+/** Placa de vídeo parada (s): o navegador costuma devolvê-la sozinho; passou disto, volta para a vista de sempre. */
+const MAX_LOST = 5;
 const SUN = 2.5;
 const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 /** Lado do mapa de sombras (px). */
@@ -107,7 +109,6 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     probe.dispose();
     probe.forceContextLoss();
   } catch {
-    turnOff();
     return null;
   }
   try {
@@ -122,18 +123,12 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 /** O endereço como a página abriu: a interface limpa os parâmetros ao seguir um link de agente ou entrega. */
 const OPENED = location.href;
 
-/** Desliga a opção das Configurações: as próximas visitas abrem direto na vista de sempre. */
-function turnOff(): void {
-  const storage = safeLocalStorage();
-  savePrefs(storage, { ...loadPrefs(storage), view3d: false });
-}
-
 /**
  * O canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção. O `3d=0` garante a vista de sempre
  * mesmo se a preferência não puder ser gravada (senão a página recarregaria sem parar).
  */
 function leave3d(): void {
-  turnOff();
+  forget3d(safeLocalStorage());
   const url = new URL(OPENED);
   url.searchParams.set('3d', '0');
   location.replace(url);
@@ -925,6 +920,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
 
   /** Quadros seguidos com erro: um tropeço passa, mas tela parada volta para a vista de sempre. */
   let failed = 0;
+  let lost = 0;
   const loop = (ts: number) => {
     const cap = frameCapFor({
       uiCap: frameCap,
@@ -942,12 +938,15 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     try {
       frame(playback ? worldNow : Date.now(), dt, realDt);
       failed = 0;
+      // sem a placa de vídeo, a biblioteca deixa de desenhar sem avisar
+      lost = renderer.getContext().isContextLost() ? lost + realDt : 0;
+      if (lost < MAX_LOST) return;
     } catch (err) {
       console.error('[world3d]', err);
       if (++failed < MAX_FAILED) return;
-      pause(true);
-      leave3d();
     }
+    pause(true);
+    leave3d();
   };
 
   /** Aba escondida ou cidade aberta: para, e na volta a simulação recupera o tempo que passou. */

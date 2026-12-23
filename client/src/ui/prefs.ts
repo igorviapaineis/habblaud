@@ -20,7 +20,7 @@ export interface UiPrefs {
   coreLayout: CoreLayout;
   /** Economia de energia: escritório desenhado em densidade 1 (desligada por padrão). */
   powerSave: boolean;
-  /** Escritório em 3D no lugar da vista em pixel art (vale ao recarregar a página; desligado por padrão). */
+  /** Escritório em 3D no lugar da vista em pixel art (vale ao recarregar a página; ligado por padrão). */
   view3d: boolean;
   carArrivals: boolean;
   /** Sons sintetizados (interruptor geral; desligado por padrão). */
@@ -54,7 +54,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   theme: 'auto',
   coreLayout: 'full',
   powerSave: false,
-  view3d: false,
+  view3d: true,
   carArrivals: true,
   sound: false,
   sounds: DEFAULT_SOUND_SETTINGS,
@@ -146,6 +146,12 @@ export function worldOptionsFrom(p: UiPrefs): Partial<WorldOptions> {
 export function opens3d(params: URLSearchParams, prefs: UiPrefs): boolean {
   const v = params.get('3d');
   return v === null ? prefs.view3d : v !== '0';
+}
+
+/** O 3D não abriu ou parou: desliga a opção, e as próximas visitas abrem direto na vista de sempre. */
+export function forget3d(storage: StorageLike | null): void {
+  const prefs = loadPrefs(storage);
+  if (prefs.view3d) savePrefs(storage, { ...prefs, view3d: false });
 }
 
 /** localStorage com proteção contra navegadores que lançam exceção ao acessá-lo. */

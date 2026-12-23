@@ -251,8 +251,8 @@ export class SettingsPopover implements UiComponent {
         ),
         sw(
           'view3d',
-          tr('Escritório em 3D (teste)'),
-          tr('Mostra o prédio em 3D, com câmera que gira e aproxima. Pesa mais no aparelho; se o navegador não conseguir, volta a vista de sempre. Ao mudar, a página será recarregada.'),
+          tr('Escritório em 3D'),
+          tr('Mostra o prédio em 3D, com câmera que gira e aproxima. Desligado, fica a vista em pixel art, mais leve; se o navegador não der conta do 3D, ela volta sozinha. Ao mudar, a página será recarregada.'),
           () => this.toggle3d(),
         ),
         sw('carArrivals', tr('Chegada de carro'), tr('Alguns agentes chegam de carro pela rua; desligado, todos sobem pelo elevador.'), flip('carArrivals')),

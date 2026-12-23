@@ -4,7 +4,7 @@
 **Created**: 2026-12-22
 **Status**: Draft
 **Input**: depois de ver o protótipo de uma sala (spec 011), o dono pediu o escritório todo em 3D para testar e ver como
-fica. Continua sendo um teste, atrás da mesma opção desligada por padrão.
+fica. Depois de ver o resultado em produção, pediu um botão nas Configurações e, em seguida, o 3D ligado por padrão.
 
 ## User Scenarios & Testing
 
@@ -66,13 +66,13 @@ A pessoa liga e desliga o 3D nas Configurações, sem precisar conhecer o endere
 
 **Acceptance Scenarios**:
 
-1. **Given** a vista de sempre, **When** a pessoa liga "Escritório em 3D (teste)", **Then** a página recarrega em 3D e
+1. **Given** a vista de sempre, **When** a pessoa liga "Escritório em 3D", **Then** a página recarrega em 3D e
    continua assim nas próximas visitas neste navegador.
 2. **Given** o 3D aberto pela opção ou pelo endereço, **When** ela desliga, **Then** a página recarrega na vista de sempre.
-3. **Given** a opção ligada e um 3D que falha ou um navegador sem suporte, **When** a página abre, **Then** aparece a vista
-   de sempre, sem recarregar em laço, e a opção fica desligada.
-4. **Given** a opção ligada e o 3D que não pôde ser baixado, **Then** aparece a vista de sempre e a opção continua ligada
-   para a próxima visita.
+3. **Given** a opção ligada e um 3D que falha, para de desenhar ou não pode ser baixado, ou um navegador sem suporte,
+   **Then** aparece a vista de sempre, sem recarregar em laço. A opção fica desligada, menos quando só o download falhou:
+   aí a próxima visita tenta de novo.
+4. **Given** alguém que nunca mexeu na opção, **When** abre a página, **Then** vê o escritório em 3D.
 5. **Given** um navegador que não deixa gravar preferências, **When** a pessoa liga ou desliga, **Then** a vista muda mesmo
    assim, só naquele endereço.
 
@@ -87,7 +87,7 @@ A pessoa liga e desliga o 3D nas Configurações, sem precisar conhecer o endere
 
 ### Functional Requirements
 
-- **FR-001**: O 3D MUST vir desligado e abrir pela opção das Configurações ou por `?3d=1`; sem isso nada muda nem é baixado.
+- **FR-001**: O 3D MUST vir ligado e poder ser desligado nas Configurações ou por `?3d=0`; desligado, nada do 3D é baixado.
 - **FR-002**: Simulação, disposição, caminhos e regras de texto MUST ser as de hoje; só o desenho é outro.
 - **FR-003**: Os 46 tipos de móvel e item de parede e os 15 objetos de mão MUST ter modelo próprio.
 - **FR-004**: Todo agente que hoje aparece MUST aparecer no 3D no mesmo lugar, em qualquer área do prédio.
@@ -110,7 +110,7 @@ A pessoa liga e desliga o 3D nas Configurações, sem precisar conhecer o endere
 
 ## Assumptions
 
-- É um teste: fica opcional, desligado por padrão, até a decisão. A escolha vale por navegador.
+- Ligado por padrão por decisão do dono (2026-12-22). A escolha vale por navegador.
 - A cidade dos projetos e a visita a outros prédios continuam no visual de hoje; o pedido é o escritório.
 - **Aproximações aceitas de saída**: a montagem da sala anima em bloco, não móvel por móvel; o espelho do banheiro não
   mostra reflexo; teias e ícones sobre a cabeça usam o desenho de hoje por cima da cena.

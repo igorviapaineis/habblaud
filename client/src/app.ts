@@ -6,7 +6,7 @@ import { createWorld, type WorldApi } from './world';
 import { createUI } from './ui';
 import type { CitySceneHost } from './ui/world/scene-switch';
 import type { CityScene } from './world/city';
-import { loadPrefs, migrateLegacyKeys, opens3d, safeLocalStorage } from './ui/prefs';
+import { forget3d, loadPrefs, migrateLegacyKeys, opens3d, safeLocalStorage } from './ui/prefs';
 import { setCoreLayout } from './world/constants';
 import { getLocale, tr } from '../../shared/i18n';
 
@@ -28,9 +28,14 @@ export async function start(): Promise<void> {
   const store = new OfficeStore({ mock: params.has('mock') });
   const worldCanvas = document.getElementById('world') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
-  // Escritório em 3D (Configurações ou ?3d=1) no lugar da vista em pixel art; sem WebGL 2 ou com falha ao abrir, fica a de sempre.
-  // Falha ao baixar o 3D não desliga a opção: costuma ser a rede, e a próxima visita tenta de novo.
-  const world: WorldApi = (opens3d(params, prefs) && (await import('./world3d').then((m) => m.createWorld3d(worldCanvas, store)).catch((err) => void console.error('[world3d]', err)))) || createWorld(worldCanvas, store);
+  // Escritório em 3D, ou a vista em pixel art (Configurações ou ?3d=0). Sem WebGL 2, a opção se desliga; se só o arquivo
+  // do 3D não baixou (rede), fica a pixel art desta vez e a próxima visita tenta de novo.
+  let world: WorldApi | null = null;
+  if (opens3d(params, prefs)) {
+    const m = await import('./world3d').catch((err) => void console.error('[world3d]', err));
+    if (m && !(world = m.createWorld3d(worldCanvas, store))) forget3d(safeLocalStorage());
+  }
+  world ??= createWorld(worldCanvas, store);
   const city = cityHost({ world, worldCanvas, uiRoot, mock: store.mock, params, version: () => store.liveSnapshot?.meta.version ?? '' });
   createUI(uiRoot, store, world, city);
   // O que esta página pode fazer (porta local ou remota com login) chega antes do primeiro snapshot (ou desiste em
