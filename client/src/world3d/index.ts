@@ -117,9 +117,12 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   }
 }
 
+/** O endereço como a página abriu: a interface limpa os parâmetros ao seguir um link de agente ou entrega. */
+const OPENED = location.href;
+
 /** O canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção. */
 function leave3d(): void {
-  const url = new URL(location.href);
+  const url = new URL(OPENED);
   url.searchParams.delete('3d');
   location.replace(url);
 }
