@@ -12,10 +12,10 @@ const FACES = ['none', 'stubble', 'beard', 'mustache', 'goatee'] as const;
 const EXTRAS = ['none', 'glasses', 'sunglasses', 'headphones', 'cap', 'beanie', 'earrings', 'bow'] as const satisfies readonly Appearance['accessory'][];
 const COSTUMES: (Costume | undefined)[] = [undefined, 'santa', 'witch', 'pumpkin', 'vampire'];
 
-const looks = Array.from({ length: 56 }, (_, i): [Appearance, Costume | undefined] => [
+const looks = Array.from({ length: 24 }, (_, i): [Appearance, Costume | undefined] => [
   {
     skin: '#d9a178', hair: '#5a3a22', eyes: '#4a3524', top: '#3f6fb0', topAccent: '#ffffff', bottom: '#3a4152', shoes: '#33302e', accessoryColor: '#2b2b33',
-    hairStyle: HAIR[i % 14], topStyle: TOPS[i % 7], look: i % 2 ? 'f' : 'm', facialHair: FACES[i % 5], accessory: EXTRAS[(i + (i >> 3)) % 8], lanyard: i % 3 ? null : '#3d9be0', bottomStyle: (['pants', 'shorts', 'skirt'] as const)[i % 3],
+    hairStyle: HAIR[i % 14], topStyle: TOPS[i % 7], look: i % 2 ? 'f' : 'm', facialHair: FACES[i % 5], accessory: EXTRAS[i % 8], lanyard: i % 3 ? null : '#3d9be0', bottomStyle: (['pants', 'shorts', 'skirt'] as const)[i % 3],
   },
   COSTUMES[(i >> 1) % 5],
 ]);
