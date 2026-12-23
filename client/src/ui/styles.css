@@ -13307,3 +13307,32 @@ button.ui-board__stuck:hover {
 .ui-root[data-visual-mode='light'] .ui-away__code {
   color: var(--ui-text-info);
 }
+
+/* A página enquanto os arquivos do escritório em 3D chegam (app.ts). */
+.ui-loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--ui-muted);
+}
+
+/* O 3D parou e há texto por mandar: a troca para a pixel art espera (world3d/index.ts). */
+.ui-stopped {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  height: auto;
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  white-space: normal;
+}
+
+.ui-stopped,
+.ui-stopped:hover {
+  background: var(--ui-bg-solid);
+}

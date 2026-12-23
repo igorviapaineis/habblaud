@@ -1,5 +1,5 @@
-// Montagem dos modelos da vista em 3D: formas simples pintadas por vértice e juntadas por acabamento. Uma área inteira
-// de móveis vira uma malha por acabamento (poucas chamadas de desenho), e nenhum modelo vem de arquivo.
+// Montagem dos modelos da vista em 3D: formas pintadas por vértice e móveis prontos (assets.ts), juntados por acabamento. Uma
+// área inteira vira uma malha por acabamento (poucas chamadas de desenho).
 import {
   BoxGeometry,
   BufferAttribute,
@@ -21,9 +21,11 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
-import { type Block, FINISHES, kindOf, newPlace, placeIn, UV_STEPS } from './light';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { kitOf } from './assets';
+import { type Block, type Extra, FINISHES, kindOf, newPlace, placeIn, UV_STEPS } from './light';
 
-export type Finish = keyof typeof FINISHES | 'glass';
+export type Finish = keyof typeof FINISHES | 'glass' | 'prop';
 
 export interface Turn {
   rx?: number;
@@ -49,7 +51,7 @@ export function paint(w: number, h: number, draw: (ctx: CanvasRenderingContext2D
 
 const GLOW = 1.1;
 /** Os que têm material próprio; o resto divide o fosco, e o acabamento vai em cada vértice (light.ts). */
-const APART = new Set<Finish>(['leaf', 'glow', 'glass']);
+const APART = new Set<Finish>(['leaf', 'glow', 'glass', 'prop']);
 const shared = (kind: Finish): Finish => (APART.has(kind) ? kind : 'matte');
 
 /** Caixa de quinas chanfradas, com normais macias: parece arredondada com 44 triângulos (a da biblioteca tem 108). */
@@ -87,6 +89,43 @@ export function bevelBox(w: number, h: number, d: number, r: number): BufferGeom
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
+  return g;
+}
+
+/** Caixa de quinas bem redondas com normais macias, para estofado. */
+export function softBox(w: number, h: number, d: number, { r = Math.min(w, h, d) * 0.42, puff = 0, warp }: { r?: number; puff?: number; warp?: (v: Vector3) => void } = {}): BufferGeometry {
+  // cada lado tem dois passos na quina e três no meio
+  const N = 7;
+  const box = new BoxGeometry(w, h, d, N, N, N);
+  box.deleteAttribute('uv');
+  box.deleteAttribute('normal');
+  const g = mergeVertices(box);
+  box.dispose();
+  const p = g.getAttribute('position');
+  const half = [w / 2, h / 2, d / 2];
+  const [v, core] = [new Vector3(), new Vector3()];
+  for (let i = 0; i < p.count; i++) {
+    const at = [0, 1, 2].map((k) => {
+      const step = Math.round((p.getComponent(i, k) / half[k] / 2 + 0.5) * N);
+      const edge = Math.min(step, N - step);
+      const s = step * 2 < N ? -1 : 1;
+      return s * (edge < 2 ? half[k] - (r * edge) / 2 : ((half[k] - r) * (N - edge * 2)) / (N - 4));
+    });
+    core.set(...(at.map((a, k) => Math.max(r - half[k], Math.min(half[k] - r, a))) as [number, number, number]));
+    v.set(at[0], at[1], at[2]).sub(core);
+    if (v.lengthSq() > 1e-9) v.setLength(r);
+    v.add(core);
+    if (puff) {
+      const bulge = (a: number, b: number) => Math.cos((Math.PI / 2) * a) * Math.cos((Math.PI / 2) * b) * puff;
+      const [a, b, c] = [v.x / half[0], v.y / half[1], v.z / half[2]];
+      v.x += Math.sign(a) * (Math.abs(a) > 0.98 ? bulge(b, c) * 0.5 : 0);
+      v.y += b * bulge(a, c);
+      v.z += c * bulge(a, b);
+    }
+    warp?.(v);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
   return g;
 }
 
@@ -133,7 +172,10 @@ function finish(kind: Finish): MeshStandardMaterial {
   let m = finishes.get(kind);
   if (m) return m;
   m = new MeshStandardMaterial({ vertexColors: true });
-  if (kind === 'leaf') m.side = DoubleSide;
+  if (kind === 'prop') {
+    const { map, normalMap, roughnessMap, metalnessMap } = kitOf().propMaterial;
+    Object.assign(m, { map, normalMap, roughnessMap, metalnessMap, metalness: 1, side: DoubleSide });
+  } else if (kind === 'leaf') m.side = DoubleSide;
   else if (kind === 'glow') {
     m.emissive = new Color('#ffcf8a');
     m.emissiveIntensity = GLOW;
@@ -163,6 +205,8 @@ export class Palette {
     if (!m) {
       this.mats.set(kind, (m = finish(kind).clone()));
       m.color.copy(this.light);
+      // o móvel pronto traz as próprias texturas: não usa as camadas de padrão
+      if (kind === 'prop') m.defines = { ...m.defines, READY: '' };
       placeIn(m, this.place);
     }
     return m;
@@ -186,9 +230,9 @@ export class Palette {
   }
 
   /** Material feito só para esta área (piso, papel de parede): segue a mesma luz. */
-  add(m: MeshStandardMaterial): MeshStandardMaterial {
+  add(m: MeshStandardMaterial, extra?: Extra): MeshStandardMaterial {
     m.color.copy(this.light);
-    placeIn(m, this.place);
+    placeIn(m, this.place, extra);
     this.own.push(m);
     return m;
   }
@@ -230,6 +274,11 @@ const ground = new Color();
 const spot = new Vector3();
 /** Muda a cor da peça ponto a ponto (`userData.shade`), nas medidas dela antes de girar: bochecha corada, raiz do cabelo. */
 export type Shade = (at: Vector3, c: Color) => void;
+/** As madeiras foram escolhidas para a pixel art: na foto, o mesmo tom sai alaranjado demais. */
+const sober = (c: Color) => {
+  const { h, s, l } = c.getHSL({ h: 0, s: 0, l: 0 });
+  c.setHSL(h + 0.012, s * 0.68, l);
+};
 const fractOf = (x: number) => x - Math.floor(x);
 
 export class Shape {
@@ -256,7 +305,7 @@ export class Shape {
       geo.dispose();
     }
     const scale = new Vector3(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1);
-    if (kind !== 'glass') g.setAttribute('uv', new BufferAttribute(lay(g, scale, FINISHES[kind].span, fractOf(this.count++ * 0.382)), 2));
+    if (kind !== 'glass') g.setAttribute('uv', new BufferAttribute(lay(g, scale, FINISHES[kind as keyof typeof FINISHES].span, fractOf(this.count++ * 0.382)), 2));
     const m = new Matrix4().compose(
       new Vector3(x, y, z),
       new Quaternion().setFromEuler(new Euler(t.rx ?? 0, t.ry ?? 0, t.rz ?? 0)),
@@ -265,6 +314,7 @@ export class Shape {
     const n = g.getAttribute('position').count;
     const rgb = new Float32Array(n * 3);
     ground.set(color);
+    if (kind === 'wood') sober(ground);
     const shade = g.userData.shade as Shade | undefined;
     const where = g.getAttribute('position');
     for (let i = 0; i < n; i++) {
@@ -274,7 +324,7 @@ export class Shape {
     g.setAttribute('color', new BufferAttribute(rgb, 3));
     g.applyMatrix4(m.premultiply(this.base));
     // o vidro é transparente: ali o quarto canal continua sendo a opacidade
-    g.userData.kind = kind === 'glass' ? 255 : kindOf(kind);
+    g.userData.kind = kind === 'glass' ? 255 : kindOf(kind as keyof typeof FINISHES);
     if (this.blocks && !APART.has(kind)) {
       g.computeBoundingBox();
       const { min, max } = g.boundingBox!;
@@ -285,6 +335,37 @@ export class Shape {
     if (list) list.push(g);
     else this.parts.set(shared(kind), [g]);
     return this;
+  }
+
+  /** Móvel pronto (assets.ts), com a base no chão e a frente para +Z; `color` tinge a foto. */
+  prop(name: string, x: number, y: number, z: number, t: Turn = {}, color = '#ffffff'): this {
+    const src = kitOf().props.get(name)!;
+    const g = src.toNonIndexed();
+    const m = new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(t.rx ?? 0, t.ry ?? 0, t.rz ?? 0)), new Vector3(t.sx ?? 1, t.sy ?? t.sx ?? 1, t.sz ?? t.sx ?? 1));
+    const p = g.getAttribute('position');
+    g.setAttribute('color', new BufferAttribute(new Float32Array(p.count * 3), 3));
+    ground.set(color);
+    for (let i = 0; i < p.count; i++) ground.toArray(g.getAttribute('color').array, i * 3);
+    g.applyMatrix4(m.premultiply(this.base));
+    g.userData.kind = 255;
+    if (this.blocks) {
+      // só o pé encosta no chão: a copa da planta não faz sombra de contato
+      const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, top: 0.5 };
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) > 0.3) continue;
+        Object.assign(b, { x0: Math.min(b.x0, p.getX(i)), x1: Math.max(b.x1, p.getX(i)), z0: Math.min(b.z0, p.getZ(i)), z1: Math.max(b.z1, p.getZ(i)) });
+      }
+      if (b.x1 > b.x0) this.blocks.push(b);
+    }
+    const list = this.parts.get('prop');
+    if (list) list.push(g);
+    else this.parts.set('prop', [g]);
+    return this;
+  }
+
+  /** Almofada: caixa de quinas bem redondas, estufada `puff` no meio; `warp` curva a peça. `y` é a base. */
+  soft(w: number, h: number, d: number, color: string, x: number, y: number, z: number, kind: Finish = 'fabric', t?: Turn, o?: { r?: number; puff?: number; warp?: (v: Vector3) => void }): this {
+    return this.add(softBox(w, h, d, o), color, kind, x, y + h / 2, z, t);
   }
 
   /** Caixa de cantos arredondados (vivos no que é fino, onde a curva nem se vê); `y` é a base. */
@@ -318,18 +399,17 @@ export class Shape {
       const pos = new Float32Array(n * 3);
       const normal = new Int8Array(n * 4);
       const rgba = new Uint8Array(n * 4);
-      const uv = kind === 'glass' ? null : new Int16Array(n * 2);
-      // peças que dobram já trazem os ossos de cada ponto (figure.ts)
-      const bones = list.every((g) => g.getAttribute('skinIndex')) ? [new Uint8Array(n * 4), new Uint8Array(n * 4)] : null;
+      // o móvel pronto guarda a UV do atlas (0 a 1); o resto, em períodos do padrão
+      const atlas = kind === 'prop';
+      const uv = kind === 'glass' ? null : atlas ? new Uint16Array(n * 2) : new Int16Array(n * 2);
       let at = 0;
       for (const g of list) {
         const p = g.getAttribute('position');
         const nn = g.getAttribute('normal');
         const c = g.getAttribute('color');
         pos.set(p.array, at * 3);
-        uv?.set(g.getAttribute('uv').array, at * 2);
-        bones?.[0].set(g.getAttribute('skinIndex').array, at * 4);
-        bones?.[1].set(g.getAttribute('skinWeight').array, at * 4);
+        if (atlas) uv!.set(Array.from(g.getAttribute('uv').array, (v) => Math.round(v * 65535)), at * 2);
+        else uv?.set(g.getAttribute('uv').array, at * 2);
         for (let i = 0; i < p.count; i++) {
           const o = (at + i) * 4;
           for (let k = 0; k < 3; k++) {
@@ -345,11 +425,7 @@ export class Shape {
       g.setAttribute('position', new BufferAttribute(pos, 3));
       g.setAttribute('normal', new BufferAttribute(normal, 4, true));
       g.setAttribute('color', new BufferAttribute(rgba, 4, true));
-      if (uv) g.setAttribute('uv', new BufferAttribute(uv, 2));
-      if (bones) {
-        g.setAttribute('skinIndex', new BufferAttribute(bones[0], 4));
-        g.setAttribute('skinWeight', new BufferAttribute(bones[1], 4, true));
-      }
+      if (uv) g.setAttribute('uv', new BufferAttribute(uv, 2, atlas));
       out.set(kind, g);
     }
     this.parts.clear();
@@ -361,19 +437,18 @@ export class Shape {
   }
 }
 
-/** De longe, a peça é desenhada só pela malha simplificada (index.ts decide). */
-export const detail = { far: false };
+/** A malha simplificada basta quando a célula dela não passa disto (tiles): o que some não chega a dois pixels (index.ts decide). */
+export const detail = { cell: 0 };
 
 /**
- * Junta os vértices que caem na mesma célula de `cell` tiles e devolve os triângulos que sobram (três índices cada). `group`
- * separa o que se move junto: dois ossos não dividem vértice. O que é fino mas comprido (haste, pé de mesa) fica como é: some
- * a largura, mas o comprimento ainda aparece de longe.
+ * Junta os vértices que caem na mesma célula de `cell` tiles e devolve os triângulos que sobram (três índices cada). O que é
+ * fino mas comprido (haste, pé de mesa) fica como é: some a largura, mas o comprimento ainda aparece de longe.
  */
-export function simplify(pos: ArrayLike<number>, cell: number, group?: (i: number) => number): Uint32Array {
+export function simplify(pos: ArrayLike<number>, cell: number): Uint32Array {
   const first = new Map<number, number>();
   const at = (i: number) => {
     const cut = (k: number) => Math.round(pos[i * 3 + k] / cell) + 8192;
-    const key = ((cut(0) * 16384 + cut(2)) * 16384 + cut(1)) * 32 + (group?.(i) ?? 0);
+    const key = (cut(0) * 16384 + cut(2)) * 16384 + cut(1);
     const seen = first.get(key);
     if (seen === undefined) first.set(key, i);
     return seen ?? i;
@@ -394,20 +469,19 @@ export function simplify(pos: ArrayLike<number>, cell: number, group?: (i: numbe
  * Dois níveis de detalhe na mesma geometria: a malha simplificada vai depois da completa, e o trecho desenhado muda na hora
  * de desenhar. A sombra do sol usa sempre a simplificada: no mapa dela, o detalhe miúdo nem cabe.
  */
-export function levels<T extends Mesh>(mesh: T, cell = 0.05): T {
+export function levels<T extends Mesh>(mesh: T, cell = 0.035): T {
   const g = mesh.geometry as BufferGeometry;
   if (!g.userData.fine) {
-    const bone = g.getAttribute('skinIndex') as BufferAttribute | undefined;
     const pos = g.getAttribute('position').array;
     const fine = pos.length / 3;
-    const pick = simplify(pos, cell, bone && ((i) => bone.getX(i)));
+    const pick = simplify(pos, cell);
     for (const [name, a] of Object.entries(g.attributes) as [string, BufferAttribute][]) {
       const size = a.itemSize;
       const array = new (a.array.constructor as Float32ArrayConstructor)(a.array.length + (pick.length / 2) * size);
       array.set(a.array);
       for (let i = 0; i < pick.length; i += 2) {
-        // a posição e os ossos vêm do mesmo vértice; a cor e a normal, do canto original
-        const from = pick[name === 'position' || name.startsWith('skin') ? i + 1 : i];
+        // a posição vem do vértice da célula; a cor e a normal, do canto original
+        const from = pick[name === 'position' ? i + 1 : i];
         for (let k = 0; k < size; k++) array[(fine + i / 2) * size + k] = a.array[from * size + k];
       }
       g.setAttribute(name, new BufferAttribute(array, size, a.normalized));
@@ -418,7 +492,7 @@ export function levels<T extends Mesh>(mesh: T, cell = 0.05): T {
   const { fine, coarse } = g.userData as { fine: number; coarse: number };
   const use = (far: boolean) => (far && coarse ? g.setDrawRange(fine, coarse) : g.setDrawRange(0, fine));
   use(false);
-  mesh.onBeforeRender = () => use(detail.far);
+  mesh.onBeforeRender = () => use(cell <= detail.cell);
   mesh.onBeforeShadow = () => use(true);
   return mesh;
 }

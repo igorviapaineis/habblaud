@@ -1,11 +1,12 @@
 // Natal e Halloween em 3D: quais móveis viram enfeite, as guirlandas e as fantasias. As regras (quando, onde, em quem) são
 // as da vista em pixel art, em world/render/seasonal.ts.
-import { ConeGeometry, IcosahedronGeometry, LatheGeometry, TorusGeometry, Vector2 } from 'three';
+import { type BufferGeometry, type Color, ConeGeometry, ExtrudeGeometry, LatheGeometry, Shape as Path, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import type { CharacterFrameRequest } from '../art/api';
-import { hash32 } from '../../../shared/hash';
+import { hash32, mulberry32 } from '../../../shared/hash';
 import type { SeasonalTheme } from '../world/api';
 import type { AreaLayout, FurniturePlacement } from '../world/layout/types';
 import { loft, tube } from './figure';
+import { fir, type Foliage, sprigs } from './foliage';
 import type { Shape } from './shape';
 
 export type Costume = NonNullable<CharacterFrameRequest['costume']>;
@@ -20,46 +21,88 @@ export function seasonProp(theme: SeasonalTheme, f: FurniturePlacement, layout: 
 }
 
 const gift = (s: Shape, x: number, z: number, w: number, h: number, paper: string, tape: string, ry: number): void => {
+  const [d, t] = [w * 0.85, w * 0.13];
   s.at(x, 0, z, ry, () => {
-    s.box(w, h, w * 0.85, paper, 0, 0, 0, 'gloss').slab(w * 0.16, h + 0.012, w * 0.86 + 0.012, tape, 0, 0, 0, 'fabric').slab(w + 0.012, h + 0.01, w * 0.14, tape, 0, 0, 0, 'fabric');
-    for (const e of [-1, 1]) s.add(new TorusGeometry(w * 0.13, w * 0.04, 5, 10), tape, 'fabric', e * w * 0.13, h + w * 0.08, 0, { ry: 0.4 * e, rz: 0.3 * e });
+    s.box(w, h, d, paper, 0, 0, 0, 'gloss', undefined, 0.008).box(w + 0.016, h * 0.24, d + 0.016, paper, 0, h * 0.8, 0, 'gloss', undefined, 0.008);
+    s.slab(t, h * 1.05, d + 0.024, tape, 0, 0, 0, 'fabric').slab(w + 0.024, h * 1.052, t, tape, 0, 0, 0, 'fabric');
+    // laço: quatro alças, duas pontas e o nó
+    for (let i = 0; i < 4; i++) s.add(new TorusGeometry(w * 0.13, w * 0.035, 6, 14), tape, 'fabric', Math.cos(i * 1.571 + 0.5) * w * 0.14, h * 1.05 + w * 0.09, Math.sin(i * 1.571 + 0.5) * w * 0.14, { ry: -(i * 1.571 + 0.5), rz: 0.5, sz: 1.5 });
+    for (const e of [-1, 1]) s.box(w * 0.08, 0.006, w * 0.42, tape, e * w * 0.12, h * 1.055, w * 0.2, 'fabric', { ry: e * 0.5 });
+    s.ball(w * 0.06, tape, 0, h * 1.05 + w * 0.07, 0, 'fabric', undefined, 8);
   });
 };
 
-const DRAW: Record<Prop, (s: Shape) => void> = {
-  tree: (s) => {
-    s.cyl(0.07, 0.09, 0.3, '#80573d', 0, 0, 0, 'wood', undefined, 8);
-    for (let i = 0; i < 4; i++) s.add(new ConeGeometry(0.56 - i * 0.12, 0.62, 14), i % 2 ? '#387956' : '#2b6349', 'leaf', 0, 0.5 + i * 0.36, 0, { ry: i });
-    const colors = ['#e05250', '#ffc45d', '#7fb4e6', '#e47aa8'];
-    for (let i = 0; i < 26; i++) {
-      const row = i % 4;
-      const a = i * 2.399;
-      const r = 0.5 - row * 0.115;
-      s.ball(i % 3 ? 0.035 : 0.022, i % 3 ? colors[i % 4] : '#ffe8b2', Math.cos(a) * r, 0.27 + row * 0.36, Math.sin(a) * r, i % 3 ? 'gloss' : 'glow', undefined, 7);
-    }
-    s.add(new IcosahedronGeometry(0.085, 0), '#ffd86a', 'glow', 0, 1.95, 0);
-    gift(s, -0.38, 0.32, 0.26, 0.2, '#a82d42', '#e5c17b', 0.4);
-    gift(s, 0.36, 0.34, 0.24, 0.24, '#e6b357', '#b33549', -0.3);
+/** Gomo da abóbora na direção (x, z): 0 no fundo do vinco, 1 no alto. A frente (+z) é o alto de um gomo. */
+const rib = (x: number, z: number): number => Math.abs(Math.sin(Math.atan2(z, x) * 5)) ** 0.7;
+/** Abóbora de `r` por `h`, em gomos, com o vinco mais escuro. */
+function gourd(r: number, h: number): BufferGeometry {
+  const g = new SphereGeometry(1, 50, 18);
+  const at = g.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+    const k = (0.86 + 0.14 * rib(x, z)) * r;
+    // afunda em volta do cabo e embaixo
+    at.setXYZ(i, x * k, (y - Math.sign(y) * 0.34 * Math.max(0, Math.abs(y) - 0.72) * 3.2) * h, z * k);
+  }
+  g.computeVertexNormals();
+  g.userData.shade = (p: Vector3, c: Color) => c.multiplyScalar(0.62 + 0.38 * rib(p.x, p.z));
+  return g;
+}
+
+const star = (r: number): BufferGeometry => {
+  const points = Array.from({ length: 10 }, (_, i) => new Vector2(Math.sin(i * 0.6283), Math.cos(i * 0.6283)).multiplyScalar(i % 2 ? r * 0.42 : r));
+  return new ExtrudeGeometry(new Path(points), { depth: r * 0.2, bevelSize: r * 0.08, bevelThickness: r * 0.1, bevelSegments: 1 }).translate(0, 0, -r * 0.1);
+};
+
+const DRAW: Record<Prop, (s: Shape, f: Foliage, rnd: () => number) => void> = {
+  tree: (s, f, rnd) => {
+    // vaso forrado, para o pé não ficar no ar
+    s.cyl(0.17, 0.13, 0.24, '#9c7a52', 0, 0, 0, 'fabric', undefined, 20).add(new TorusGeometry(0.168, 0.014, 6, 20), '#7d5f3d', 'fabric', 0, 0.235, 0, { rx: Math.PI / 2 }).cyl(0.155, 0.155, 0.01, '#4a3526', 0, 0.215, 0, 'matte', undefined, 16);
+    const colors = ['#b3262e', '#d9a441', '#c9ced6', '#8f1f2b', '#d9a441'];
+    fir(s, f, rnd).forEach((tip, i) => {
+      if (i % 2) s.ball(0.013, '#ffe2a0', tip.x, tip.y + 0.02, tip.z, 'glow', undefined, 6);
+      else if (i % 3 !== 1) s.ball(0.03 + (i % 4) * 0.003, colors[i % 5], tip.x * 0.97, tip.y - 0.035, tip.z * 0.97, 'gloss', undefined, 10);
+    });
+    s.add(star(0.09), '#ffd977', 'glow', 0, 1.98, 0);
+    gift(s, -0.36, 0.3, 0.26, 0.17, '#9c2530', '#e0bd7a', 0.4);
+    gift(s, 0.34, 0.32, 0.22, 0.22, '#e8dcc4', '#9c2530', -0.3);
   },
   gift: (s) => {
-    gift(s, 0, 0, 0.46, 0.34, '#bf3849', '#efd1a0', 0.25);
-    gift(s, 0.24, 0.24, 0.22, 0.17, '#3f7f5f', '#ffe8b2', -0.5);
+    gift(s, 0, 0, 0.44, 0.3, '#a62834', '#ecd3a2', 0.25);
+    gift(s, 0.25, 0.26, 0.22, 0.16, '#2f6b4d', '#f0dfb4', -0.5);
   },
   pumpkin: (s) => {
-    for (let i = 0; i < 8; i++) s.ball(0.16, i % 2 ? '#e18b39' : '#d2762e', Math.cos((i / 8) * Math.PI * 2) * 0.13, 0.2, Math.sin((i / 8) * Math.PI * 2) * 0.13, 'gloss', { sy: 1.15 }, 10);
-    s.cyl(0.025, 0.045, 0.13, '#557342', 0, 0.36, 0, 'matte', { rz: 0.2 }, 7);
-    for (const e of [-1, 1]) s.add(new ConeGeometry(0.045, 0.07, 3), '#ffd680', 'glow', e * 0.09, 0.25, 0.265, { rx: 0.1 });
-    for (let i = -2; i <= 2; i++) s.slab(0.04, 0.035, 0.02, '#ffd680', i * 0.042, 0.115 + Math.abs(i) * 0.014, 0.278 - Math.abs(i) * 0.012, 'glow');
+    s.add(gourd(0.27, 0.2), '#e07a24', 'gloss', 0, 0.185, 0);
+    s.add(tube([[0, 0.31, 0, 0.042, 0.042], [0.004, 0.37, 0, 0.024, 0.024], [0.03, 0.43, 0, 0.02, 0.02]], 8), '#6c7a3f', 'matte', 0, 0, 0);
+    // rosto recortado, com a vela acesa dentro: cada pedaço encosta na casca
+    const skin = (x: number, y: number) => {
+      const flat = Math.sqrt(1 - ((y - 0.185) / 0.2) ** 2) * 0.27;
+      const z = Math.sqrt(flat * flat - x * x);
+      return z * (0.86 + 0.14 * rib(x, z));
+    };
+    const cut = (w: number, h: number, x: number, y: number) => s.add(new ConeGeometry(w, h, 3), '#ffcf6b', 'glow', x, y, skin(x, y), { ry: Math.atan2(x, skin(x, y)), sz: 0.5 });
+    for (const e of [-1, 1]) cut(0.05, 0.08, e * 0.09, 0.24);
+    cut(0.024, 0.036, 0, 0.19);
+    for (let i = -4; i <= 4; i++) s.slab(0.03, i % 2 ? 0.026 : 0.044, 0.03, '#ffcf6b', i * 0.028, 0.095 + i * i * 0.0028, skin(i * 0.028, 0.115), 'glow', { ry: i * 0.12 });
   },
   ghost: (s) => {
-    s.add(new LatheGeometry([[0.32, 0.3], [0.27, 0.36], [0.28, 0.6], [0.25, 0.9], [0.15, 1.08], [0, 1.13]].map(([x, y]) => new Vector2(x, y)), 18), '#fff4ed', 'leaf', 0, 0, 0);
-    for (let i = 0; i < 7; i++) s.ball(0.075, '#fff4ed', Math.cos(i * 0.898) * 0.25, 0.31, Math.sin(i * 0.898) * 0.25, 'matte', undefined, 8);
-    for (const e of [-1, 1]) s.ball(0.035, '#574563', e * 0.085, 0.84, 0.225, 'gloss', { sy: 1.5 }, 8).ball(0.075, '#fff4ed', e * 0.29, 0.7, 0.08, 'matte', { sx: 1.3 }, 8);
-    s.ball(0.032, '#574563', 0, 0.7, 0.255, 'gloss', { sy: 1.3 }, 8);
+    const g = new LatheGeometry([[0.33, 0.24], [0.3, 0.42], [0.25, 0.66], [0.22, 0.88], [0.17, 1.04], [0.09, 1.12], [0, 1.14]].map(([x, y]) => new Vector2(x, y)), 48);
+    const at = g.getAttribute('position');
+    // lençol: dobras que se abrem para a barra
+    for (let i = 0; i < at.count; i++) {
+      const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+      const open = Math.max(0, 0.9 - y) / 0.66;
+      const fold = Math.sin(Math.atan2(z, x) * 8);
+      at.setXYZ(i, x * (1 + fold * 0.11 * open), y + fold * 0.035 * open * open, z * (1 + fold * 0.11 * open));
+    }
+    g.computeVertexNormals();
+    s.add(g, '#f3efe8', 'leaf', 0, 0, 0);
+    for (const e of [-1, 1]) s.ball(0.034, '#2a2430', e * 0.075, 0.9, 0.19, 'gloss', { sy: 1.5, sz: 0.5 }, 10);
+    s.ball(0.03, '#2a2430', 0, 0.78, 0.222, 'gloss', { sy: 1.4, sz: 0.5 }, 10);
   },
 };
 
-export const drawSeasonProp = (s: Shape, prop: Prop): void => DRAW[prop](s);
+export const drawSeasonProp = (s: Shape, prop: Prop, f: Foliage, rnd: () => number): void => DRAW[prop](s, f, rnd);
 
 const bat = (s: Shape, x: number, y: number, z: number, k: number): void => {
   s.ball(0.07 * k, '#47344f', x, y, z, 'matte', { sy: 1.2 }, 8);
@@ -70,27 +113,30 @@ const bat = (s: Shape, x: number, y: number, z: number, k: number): void => {
 };
 
 /** Enfeite sobre a porta do elevador. */
-export function drawOverDoor(s: Shape, theme: SeasonalTheme, y: number): void {
+export function drawOverDoor(s: Shape, theme: SeasonalTheme, y: number, f: Foliage): void {
   if (theme === 'halloween') return bat(s, 0, y, 0.12, 1.3);
-  s.add(new TorusGeometry(0.17, 0.055, 7, 18), '#347653', 'leaf', 0, y, 0.07);
-  for (let i = 0; i < 6; i++) s.ball(0.026, i % 2 ? '#e45c58' : '#ffd86a', Math.cos(i * 1.047) * 0.17, y + Math.sin(i * 1.047) * 0.17, 0.125, 'gloss', undefined, 7);
-  for (const e of [-1, 1]) s.add(new ConeGeometry(0.05, 0.12, 6), '#c93945', 'fabric', e * 0.055, y - 0.17, 0.12, { rz: e * 1.2 });
+  const ring = (u: number, r = 0.17) => new Vector3(Math.cos(u * 6.283) * r, y + Math.sin(u * 6.283) * r, 0.07);
+  s.add(new TorusGeometry(0.17, 0.03, 6, 20), '#23452f', 'leaf', 0, y, 0.06);
+  sprigs(f, mulberry32(7), ring, 34, 0.19);
+  for (let i = 0; i < 6; i++) s.ball(0.024, i % 2 ? '#b3262e' : '#d9a441', ring(i / 6).x, ring(i / 6).y, 0.15, 'gloss', undefined, 8);
+  for (const e of [-1, 1]) s.add(new TorusGeometry(0.045, 0.014, 6, 12), '#b3262e', 'fabric', e * 0.05, y - 0.17, 0.15, { sy: 0.7, rz: e * 0.4 }).box(0.03, 0.12, 0.008, '#b3262e', e * 0.03, y - 0.3, 0.15, 'fabric', { rz: e * 0.25 });
 }
 
 /** Festão ao longo do alto de uma parede, de `a` a `b`, com luzinhas; no Halloween, morcego e teias. */
-export function drawGarland(s: Shape, theme: SeasonalTheme, a: number, b: number, top: number): void {
+export function drawGarland(s: Shape, theme: SeasonalTheme, a: number, b: number, top: number, f: Foliage): void {
   const xmas = theme === 'christmas';
   const swags = Math.max(1, Math.round((b - a) / 3));
-  const step = (b - a) / swags;
-  const at = (u: number) => top - 0.16 - Math.sin(u * Math.PI) * 0.2;
-  for (let i = 0; i < swags; i++)
-    for (let j = 0; j < 7; j++) {
-      const [u0, u1] = [j / 7, (j + 1) / 7];
-      const [x0, x1, y0, y1] = [a + (i + u0) * step, a + (i + u1) * step, at(u0), at(u1)];
-      const r = xmas ? 0.045 : 0.014;
-      s.cyl(r, r, Math.hypot(x1 - x0, y1 - y0) + 0.02, xmas ? '#347653' : '#584068', (x0 + x1) / 2, (y0 + y1) / 2 - Math.hypot(x1 - x0, y1 - y0) / 2, 0.06, xmas ? 'leaf' : 'matte', { rz: Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2 }, 5);
-      if (j % 2) s.ball(0.038, xmas ? ['#ffe4a9', '#ff9a8a', '#a9e0b0', '#a9cdf5'][(i + j) % 4] : '#ffb45a', x0, y0 - 0.06, 0.1, 'glow', undefined, 6);
-    }
+  // o cordão: arcos de um prego a outro, acima das placas
+  const path = (u: number) => new Vector3(a + u * (b - a), top - 0.05 - Math.abs(Math.sin(u * swags * Math.PI)) * 0.09, 0.05);
+  const n = swags * 8;
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [path(i / n), path((i + 1) / n)];
+    const l = Math.hypot(q.x - p.x, q.y - p.y);
+    const r = xmas ? 0.018 : 0.012;
+    s.cyl(r, r, l + 0.01, xmas ? '#23452f' : '#3d2f47', (p.x + q.x) / 2, (p.y + q.y) / 2 - l / 2, 0.05, xmas ? 'leaf' : 'matte', { rz: Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2 }, 5);
+    if (i % 2) s.ball(xmas ? 0.022 : 0.03, xmas ? ['#ffe4a9', '#ff9a8a', '#a9e0b0', '#a9cdf5'][((i - 1) / 2) % 4] : '#ffb45a', p.x, p.y - (xmas ? 0.03 : 0.05), 0.12, 'glow', undefined, 7);
+  }
+  if (xmas) sprigs(f, mulberry32(Math.round((b - a) * 100)), path, Math.round((b - a) * 11), 0.2);
   if (xmas) return;
   if (b - a > 5.6) bat(s, (a + b) / 2, top - 0.75, 0.12, 1.6);
   for (const e of [-1, 1]) {
@@ -111,12 +157,12 @@ export function drawHat(s: Shape, costume: Costume, r: number): void {
   if (costume === 'santa') {
     // gorro mole, com a ponta caída para o lado
     s.add(tube([[0, 0.055, -0.01, r * 1.1, r * 1.12], [0, 0.13, -0.016, r * 1.03, r * 1.05], [0.004, 0.195, -0.022, r * 0.8, r * 0.82], [0.03, 0.25, -0.03, r * 0.52, r * 0.55], [0.085, 0.283, -0.04, r * 0.32, r * 0.34], [0.15, 0.27, -0.045, r * 0.2, r * 0.22], [0.195, 0.22, -0.045, r * 0.12, r * 0.12]], 18), '#c93945', 'fabric', 0, 0, 0);
-    s.add(new TorusGeometry(r * 1.07, 0.034, 9, 26), '#fff3d9', 'curly', 0, 0.075, -0.01, { rx: Math.PI / 2 - 0.1 }).ball(0.042, '#fff3d9', 0.205, 0.195, -0.045, 'curly', undefined, 12);
+    s.add(new TorusGeometry(r * 1.07, 0.034, 9, 26), '#fff3d9', 'pile', 0, 0.075, -0.01, { rx: Math.PI / 2 - 0.1 }).ball(0.042, '#fff3d9', 0.205, 0.195, -0.045, 'pile', undefined, 12);
   } else if (costume === 'witch') {
     s.cyl(0.3, 0.3, 0.016, '#372641', 0, 0.1, -0.01, 'fabric', { rx: -0.1 }, 20).add(new ConeGeometry(r * 0.92, 0.36, 14), '#50336f', 'fabric', 0, 0.28, -0.03, { rx: -0.16 }).cyl(r * 0.9, r * 0.95, 0.045, '#e9a548', 0, 0.115, -0.012, 'fabric', { rx: -0.1 }, 16);
   } else if (costume === 'pumpkin') {
-    for (let i = 0; i < 8; i++) s.ball(0.1, i % 2 ? '#ed963c' : '#dc792e', Math.cos(i * 0.785) * 0.1, 0.13, Math.sin(i * 0.785) * 0.1 - 0.01, 'gloss', { sy: 0.85 }, 9);
-    s.cyl(0.018, 0.03, 0.08, '#47754b', 0, 0.2, -0.01, 'matte', { rz: 0.2 }, 6);
+    s.add(gourd(0.2, 0.12), '#e07a24', 'gloss', 0, 0.14, -0.01);
+    s.cyl(0.014, 0.026, 0.09, '#6c7a3f', 0, 0.21, -0.01, 'matte', { rz: 0.2 }, 6);
   }
 }
 
@@ -134,7 +180,6 @@ export function drawCape(s: Shape): void {
           });
         return [...side(0), ...side(-thick).reverse()];
       }),
-      undefined,
       true,
     );
   s.add(cloth([[0.5, 0.075, 0.07, 0], [0.475, 0.12, 0.09, 0], [0.445, 0.215, 0.118, 0], [0.4, 0.262, 0.135, 0], [0.2, 0.272, 0.15, 0.015], [-0.1, 0.285, 0.18, 0.04], [-0.42, 0.31, 0.215, 0.07]], 1.55, 0.008), '#35283e', 'fabric', 0, 0, 0);

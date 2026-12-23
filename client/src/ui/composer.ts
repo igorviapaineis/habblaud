@@ -48,7 +48,7 @@ import {
 } from './composer-model';
 import type { UiContext } from './context';
 import { DictationButton, dictationAvailable, insertDictation } from './dictation';
-import { h, iconButton, setAttr, setHidden, setText, setTitle } from './dom';
+import { h, holdReload, iconButton, setAttr, setHidden, setText, setTitle } from './dom';
 import { ICONS } from './icons';
 import { fileToBase64, formatBytes } from './spawn';
 import { access } from '../net/access';
@@ -127,6 +127,8 @@ export class MessageComposer {
       class: `ui-msg__input${term ? ' ui-term__input' : ''}`,
       attrs: { rows: 1, maxlength: MESSAGE_MAX, autocomplete: 'off', enterkeyhint: 'send' },
     });
+    // rascunho e anexo de qualquer agente que ainda está no escritório (o de agora, mesmo durante o timelapse)
+    holdReload(() => !!ctx.store.liveSnapshot?.agents.some(({ id }) => this.drafts.get(id)?.trim() || this.attachments.has(id)));
     this.box.addEventListener('input', () => {
       this.drafts.set(this.agentId, this.box.value);
       // O rascunho nasce preso à tarefa que está na tela (modo equipe).

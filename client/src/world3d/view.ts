@@ -2,7 +2,7 @@
 import { FURNITURE, TILE } from '../art/api';
 import type { Character } from '../world/sim/character';
 import type { FurniturePlacement, SpotDef } from '../world/layout/types';
-import { furnitureCenter, SEAT_Y, YAW } from './furniture';
+import { furnitureCenter, SEAT_Y, YAW, TUCK } from './furniture';
 
 export interface Vec {
   x: number;
@@ -65,8 +65,8 @@ export function standOf(ch: Placed, spot?: SpotDef, chair?: FurniturePlacement):
   const yaw = YAW[ch.dir];
   if (ch.seated && spot?.seated && chair) {
     const c = furnitureCenter(chair);
-    // um pouco à frente do centro, para as mãos chegarem ao teclado
-    const lean = chair.kind.startsWith('office_chair') ? 0.22 : 0.04;
+    // um pouco à frente do centro: na mesa, para as mãos chegarem ao teclado; no pufe, para as pernas saírem dele
+    const lean = chair.kind.startsWith('office_chair') ? TUCK + 0.22 : chair.kind === 'beanbag' ? 0.2 : 0.04;
     // banco e sofá têm vários lugares no mesmo móvel: cada um fica no seu
     const x = FURNITURE[chair.kind].footprint.w > 1 ? spot.x / TILE : c.x;
     return { x: x + Math.sin(yaw) * lean, z: c.z + Math.cos(yaw) * lean, seat: SEAT_Y[chair.kind] ?? 0.45, yaw };

@@ -4293,4 +4293,5 @@ export const ES: Readonly<Record<string, string>> = {
   "os horários desta rotina só mudam no Paperclip": "los horarios de esta rutina solo se cambian en Paperclip",
   "esta rotina tem um trecho escondido por segurança ou longo demais; mude no Paperclip": "esta rutina tiene una parte oculta por seguridad o demasiado larga; cámbiala en Paperclip",
   "Este título só muda no Paperclip: tem um trecho escondido por segurança. O resto pode mudar aqui.": "Este título solo se cambia en Paperclip: tiene una parte oculta por seguridad. Lo demás se puede cambiar aquí.",
+  "O 3D parou. Mande o que está escrevendo, ou clique para recarregar sem mandar": "El 3D se detuvo. Envía lo que estás escribiendo o haz clic para recargar sin enviarlo",
 };

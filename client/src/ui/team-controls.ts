@@ -2,7 +2,7 @@
 // Só aparece para quem tem papel na conta do agente (AgentInfo.team, posto pelo servidor, que confere de novo).
 import type { AgentInfo } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
-import { h, setHidden, setText } from './dom';
+import { h, holdReload, setHidden, setText } from './dom';
 
 export class TeamControls {
   readonly el: HTMLElement;
@@ -27,6 +27,7 @@ export class TeamControls {
     this.create = h('button', { class: 'ui-btn', type: 'submit' }, tr('Criar tarefa no Paperclip'));
     this.note = h('p', { class: 'ui-msg__tip' });
     const form = (this.form = h('form', { class: 'ui-work__form' }, this.title, this.description, this.create, this.note));
+    holdReload(() => !!(this.title.value.trim() || this.description.value.trim()));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const title = this.title.value.trim();

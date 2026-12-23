@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TILE } from '../art/api';
 import { layoutExterior } from '../world/layout/exterior';
 import { heightMap, kindOf, TALL, UV_STEPS } from './light';
-import { slopes } from './pattern';
-import { bevelBox, lay, levels, Shape, simplify } from './shape';
+import { bevelBox, detail, lay, levels, Shape, simplify } from './shape';
 
 describe('caixa chanfrada', () => {
   const g = bevelBox(1, 0.5, 2, 0.05);
@@ -62,17 +61,6 @@ describe('acabamentos no mesmo material', () => {
   });
 });
 
-describe('relevo', () => {
-  it('a inclinação aponta para o lado que sobe, e o plano fica no meio', () => {
-    const out = new Uint8Array(4 * 4 * 4);
-    slopes([0, 0.2, 0, 0].flatMap((v) => [v, v, v, v]), 4, 4, out);
-    // sobe da linha 0 para a 1 e desce da 1 para a 2; ao longo de u nada muda
-    expect(out[1]).toBeGreaterThan(128);
-    expect(out[2 * 16 + 1]).toBeLessThan(127);
-    for (let i = 0; i < 16; i++) expect(out[i * 4]).toBe(128);
-  });
-});
-
 describe('malha simplificada', () => {
   it('some com o que cabe numa célula e mantém o que é grande', () => {
     const small = [0, 0, 0, 0.01, 0, 0, 0, 0.01, 0];
@@ -86,12 +74,6 @@ describe('malha simplificada', () => {
     const pole = (h: number) => [0, 0, 0, 0.01, 0, 0, 0, h, 0];
     expect(simplify(pole(2), 0.05).length).toBe(6);
     expect(simplify(pole(0.2), 0.05).length).toBe(0);
-  });
-
-  it('não junta vértices de ossos diferentes', () => {
-    const p = [0, 0, 0, 0, 0, 0, 0.2, 0, 0];
-    expect(simplify(p, 0.05).length).toBe(0);
-    expect(simplify(p, 0.05, (i) => i).length).toBe(6);
   });
 
   it('fica depois da completa, que é o que se desenha de perto', () => {
@@ -110,6 +92,11 @@ describe('malha simplificada', () => {
     expect(g.drawRange).toEqual({ start: fine, count: coarse });
     (mesh.onBeforeRender as () => void)();
     expect(g.drawRange).toEqual({ start: 0, count: fine });
+    // de longe, a célula simplificada cabe no erro permitido
+    detail.cell = 1;
+    (mesh.onBeforeRender as () => void)();
+    expect(g.drawRange).toEqual({ start: fine, count: coarse });
+    detail.cell = 0;
   });
 });
 

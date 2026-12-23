@@ -1,69 +1,128 @@
 // Carros da rua em 3D. Quem decide onde cada um está é a simulação (world/sim/street.ts); o tamanho vem do mesmo CAR_DIMS,
 // porque é com ele que ela calcula a distância entre um e outro.
-import { BoxGeometry, type BufferGeometry, Group } from 'three';
+import { type BufferGeometry, Group } from 'three';
 import { TILE } from '../art/api';
-import { mix } from '../art/core/color';
 import { CAR_DIMS, type CarKind } from '../world/render/traffic';
 import type { StreetCar } from '../world/sim/street';
+import { loft, type P3, tube } from './figure';
 import type { Glow } from './fx';
 import { type Finish, Palette, Shape } from './shape';
 
 const COLORS = ['#d9534a', '#3f7fd8', '#f2f2ee', '#2fb3a3', '#5c667c', '#8a5cc7', '#3f9a52', '#c7c9cf'];
-const GLASS = '#33506f';
+const GLASS = '#1b2836';
 const WIDTH = 1.06;
 /** Do pé do sprite (y do carro na simulação) ao meio do carro, em tiles. */
 const DEPTH = 0.55;
 
-/** Caixa com o topo menor que a base (cabine). `front` e `back`: quanto cada ponta recua no topo. */
-function cabin(w: number, h: number, d: number, front: number, back: number): BufferGeometry {
-  const g = new BoxGeometry(w, h, d);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) + (p.getX(i) > 0 ? -front : back), p.getY(i), p.getZ(i) * 0.86);
-  g.computeVertexNormals();
-  return g;
+/** Desenho de cada carro. Os `x` são frações do meio comprimento (1 = para-choque da frente); os outros, alturas em tiles. */
+interface Lines {
+  /** Pé do para-brisa, começo e fim do teto, pé do vidro de trás. */
+  glass: readonly [number, number, number, number];
+  belt: number;
+  roof: number;
+  nose: number;
+  tail: number;
+}
+const LINES: Record<Exclude<CarKind, 'bus'>, Lines> = {
+  sedan: { glass: [0.36, 0.06, -0.44, -0.74], belt: 0.58, roof: 0.93, nose: 0.5, tail: 0.55 },
+  taxi: { glass: [0.36, 0.06, -0.44, -0.74], belt: 0.58, roof: 0.93, nose: 0.5, tail: 0.55 },
+  hatch: { glass: [0.4, 0.08, -0.62, -0.93], belt: 0.59, roof: 0.95, nose: 0.5, tail: 0.58 },
+  coupe: { glass: [0.24, -0.08, -0.36, -0.84], belt: 0.54, roof: 0.84, nose: 0.45, tail: 0.53 },
+  suv: { glass: [0.42, 0.14, -0.74, -0.95], belt: 0.67, roof: 1.08, nose: 0.6, tail: 0.67 },
+  pickup: { glass: [0.46, 0.22, -0.08, -0.15], belt: 0.65, roof: 1.02, nose: 0.58, tail: 0.6 },
+  van: { glass: [0.66, 0.4, -0.92, -0.97], belt: 0.72, roof: 1.22, nose: 0.6, tail: 0.72 },
+};
+const SIDES = [-1, 1] as const;
+
+/** Corte de um carro em `x`: retângulo de cantos redondos. `lean`: quanto o alto é mais estreito que o pé. */
+function slice(x: number, half: number, y0: number, y1: number, lean = 0, square = 0.45): P3[] {
+  return Array.from({ length: 20 }, (_, i): P3 => {
+    const q = (i / 20) * Math.PI * 2;
+    const [c, n] = [Math.cos(q), Math.sin(q)];
+    const up = (Math.sign(n) * Math.abs(n) ** square + 1) / 2;
+    return [x, y0 + (y1 - y0) * up, Math.sign(c) * Math.abs(c) ** square * half * (1 - lean * up)];
+  });
+}
+
+function wheels(s: Shape, xs: readonly number[], r: number, half: number): void {
+  for (const x of xs)
+    for (const z of SIDES) {
+      s.cyl(r + 0.045, r + 0.045, 0.05, '#0e1013', x, r - 0.02, z * (half - 0.018), 'matte', { rx: Math.PI / 2 }, 20);
+      s.cyl(r, r, 0.13, '#1b1d21', x, r - 0.065, z * (half - 0.045), 'matte', { rx: Math.PI / 2 }, 20).cyl(r * 0.66, r * 0.66, 0.012, '#b9bec6', x, r - 0.006, z * (half + 0.021), 'metal', { rx: Math.PI / 2 }, 16);
+      for (let k = 0; k < 5; k++) s.slab(r * 0.2, r * 0.46, 0.01, '#2a2d33', x + Math.sin(k * 1.257) * r * 0.4, r * 0.77 + Math.cos(k * 1.257) * r * 0.4, z * (half + 0.026), 'matte', { rz: -k * 1.257 });
+    }
+}
+
+function bus(s: Shape, half: number, color: string): void {
+  const w = WIDTH / 2 + 0.05;
+  const shell = (y0: number, y1: number, grow: number, from: number, to: number) => loft([[from, 0.93], [from + 0.02, 0.98], [from + 0.08, 1], [to - 0.08, 1], [to - 0.02, 0.98], [to, 0.93]].map(([t, k]) => slice(t * half, (w + grow) * k, y0, y1, 0.03, 0.26)));
+  s.add(shell(0.2, 1.72, 0, -1, 1), color, 'gloss', 0, 0, 0).add(shell(0.84, 1.4, 0.006, -0.96, 0.9), GLASS, 'gloss', 0, 0, 0).add(shell(0.6, 0.68, 0.007, -1.001, 1.001), '#f4f4f0', 'gloss', 0, 0, 0);
+  for (let x = -half + 0.72; x < half - 0.5; x += 0.72) for (const z of SIDES) s.slab(0.045, 0.56, 0.012, color, x, 0.84, z * (w + 0.002), 'gloss', { rx: z * -0.03 });
+  s.add(loft([0.985, 1.004].map((t) => slice(t * half, w * 0.9, 0.74, 1.5, 0.04, 0.3))), GLASS, 'gloss', 0, 0, 0).slab(0.02, 0.13, 0.66, '#ffcf6a', half + 0.008, 1.52, 0, 'glow');
+  s.box(1.3, 0.1, 0.66, '#dfe2e6', -0.6, 1.7, 0, 'matte').box(0.8, 0.07, 0.5, '#dfe2e6', 1, 1.7, 0, 'matte');
+  wheels(s, [-half + 0.85, half - 0.95], 0.24, w);
+  ends(s, half, 0.48, 0.52, w);
+}
+
+/** Faróis, lanternas, grade e placas. */
+function ends(s: Shape, half: number, nose: number, tail: number, w: number): void {
+  for (const z of SIDES) {
+    s.ball(0.075, '#fffaf0', half * 0.965, nose - 0.075, z * w * 0.68, 'gloss', { sx: 0.7, sy: 0.72, sz: 1.35 }, 12);
+    s.ball(0.07, '#a81f2c', -half * 0.965, tail - 0.08, z * w * 0.72, 'gloss', { sx: 0.7, sy: 0.75, sz: 1.3 }, 12);
+  }
+  s.box(0.05, 0.085, w * 0.92, '#15171b', half - 0.02, nose - 0.2, 0, 'gloss').slab(0.02, 0.075, 0.27, '#f2f2ee', half + 0.008, nose - 0.27, 0).slab(0.02, 0.075, 0.27, '#f2f2ee', -half - 0.004, tail - 0.24, 0);
 }
 
 /** Carro com o meio na origem e a frente para +X. */
-function draw(s: Shape, kind: CarKind, color: string): void {
-  const L = CAR_DIMS[kind].w / TILE - 0.12;
-  const half = L / 2;
-  const bus = kind === 'bus';
-  const r = bus ? 0.24 : 0.19;
-  const [low, dark] = [bus ? 0.2 : 0.17, mix(color, '#10141c', 0.35)];
-  const wheels = bus ? [-half + 0.8, half - 0.9] : [-half + 0.42, half - 0.42];
-  for (const x of wheels)
-    for (const z of [-1, 1]) s.cyl(r, r, 0.14, '#23272f', x, r - 0.07, z * (WIDTH / 2 - 0.06), 'matte', { rx: Math.PI / 2 }, 14).cyl(r * 0.55, r * 0.55, 0.15, '#c7ccd4', x, r - 0.075, z * (WIDTH / 2 - 0.055), 'metal', { rx: Math.PI / 2 }, 10);
-  const lamps = (y: number) => {
-    for (const z of [-0.36, 0.36]) s.box(0.05, 0.1, 0.2, '#fff6d8', half - 0.005, y, z, 'gloss').box(0.05, 0.1, 0.18, '#c4283a', -half + 0.005, y, z, 'gloss');
-    s.box(0.05, 0.08, 0.3, '#ffffff', half + 0.012, y - 0.12, 0).box(0.05, 0.08, 0.3, '#ffffff', -half - 0.012, y - 0.12, 0);
-  };
-  if (bus) {
-    s.box(L, 1.5, WIDTH + 0.12, color, 0, low, 0, 'gloss', undefined, 0.09).box(L - 0.35, 0.5, WIDTH + 0.14, GLASS, -0.05, 0.92, 0, 'gloss', undefined, 0.03);
-    for (let x = -half + 0.8; x < half - 0.4; x += 0.7) s.slab(0.05, 0.5, WIDTH + 0.15, color, x, 0.92, 0, 'gloss');
-    s.box(0.06, 0.66, WIDTH - 0.1, GLASS, half - 0.01, 0.8, 0, 'gloss').slab(L, 0.07, WIDTH + 0.13, '#ffffff', 0, 0.68, 0, 'gloss').slab(0.03, 0.14, 0.6, '#ffcf6a', half + 0.01, 1.5, 0, 'glow').box(1.2, 0.12, 0.6, '#e7e9ec', -0.6, 1.7, 0);
-    return lamps(0.42);
+export function drawCar(s: Shape, kind: CarKind, color: string): void {
+  const half = (CAR_DIMS[kind].w / TILE - 0.12) / 2;
+  if (kind === 'bus') return bus(s, half, color);
+  const w = WIDTH / 2;
+  const { glass, belt, roof, nose, tail } = LINES[kind];
+  const [ws, rf, rr, rb] = glass.map((t) => t * half);
+  // carroceria: do para-choque de trás ao da frente
+  const rows = [
+    [-1, 0.8, 0.27, tail - 0.1],
+    [-0.975, 0.91, 0.21, tail - 0.03],
+    [-0.9, 0.97, 0.17, tail],
+    [Math.min(-0.72, glass[3]), 1, 0.16, belt - 0.005],
+    [0, 1, 0.16, belt],
+    [glass[0], 1, 0.16, belt - 0.01],
+    [(glass[0] + 0.9) / 2, 0.985, 0.16, (belt + nose) / 2 + 0.018],
+    [0.9, 0.95, 0.17, nose],
+    [0.97, 0.88, 0.21, nose - 0.05],
+    [1, 0.76, 0.27, nose - 0.13],
+  ].sort((a, b) => a[0] - b[0]);
+  s.add(loft(rows.map(([t, k, y0, y1]) => slice(t * half, w * k, y0, y1, 0.07))), color, 'gloss', 0, 0, 0).slab(half * 1.62, 0.07, WIDTH * 0.985, '#17191d', 0, 0.15, 0);
+  // vidros e, por cima, o teto e as colunas na cor do carro
+  const top = w * 0.94;
+  const lean = 0.2;
+  const at = (x: number, y: number) => slice(x, top, belt - 0.05, y, lean * ((y - belt + 0.05) / (roof - belt + 0.05)), 0.32);
+  const mid = (rf + rr) / 2;
+  s.add(loft([at(rb, belt), at(rr, roof - 0.03), at(mid, roof - 0.01), at(rf, roof - 0.03), at(ws, belt)]), GLASS, 'gloss', 0, 0, 0);
+  const narrow = top * (1 - lean);
+  s.add(loft([[rr - 0.05, 0.94, -0.03], [rr, 1.02, -0.01], [mid, 1.04, 0.01], [rf, 1.02, -0.01], [rf + 0.05, 0.94, -0.03]].map(([x, k, y]) => slice(x, narrow * k, roof + y - 0.035, roof + y + 0.012, 0, 0.6))), color, 'gloss', 0, 0, 0);
+  for (const z of SIDES) {
+    const pillar = (x0: number, x1: number, r: number) => s.add(tube([[x0, belt - 0.02, z * top * 0.985, r, r * 0.6], [x1, roof - 0.025, z * narrow, r, r * 0.6]], 8), color, 'gloss', 0, 0, 0);
+    pillar(ws, rf + 0.02, 0.026);
+    pillar(rb, rr - 0.02, 0.04);
+    if (kind !== 'coupe' && kind !== 'pickup') pillar(mid + 0.03, mid + 0.03, 0.03);
+    s.ball(0.055, color, ws - 0.1, belt + 0.05, z * (w + 0.045), 'gloss', { sx: 0.7, sy: 0.8 }, 10);
+    s.slab(0.012, belt - 0.24, 0.006, '#17191d', mid + 0.03, 0.22, z * (w + 0.001), 'matte').slab(0.1, 0.018, 0.02, '#c5c9cf', mid - 0.12, belt - 0.1, z * w * 0.985, 'metal');
   }
-  const tall = kind === 'van' || kind === 'suv' ? 0.12 : 0;
-  const base = 0.4 + tall * 0.6;
-  s.box(L, base, WIDTH, color, 0, low, 0, 'gloss', undefined, 0.1).slab(L * 0.96, 0.08, WIDTH + 0.02, dark, 0, low, 0);
-  const top = low + base - 0.02;
-  // [comprimento, centro, recuo da frente, recuo de trás, altura]
-  const [cl, cx, front, back, ch] = {
-    sedan: [1.28, -0.1, 0.32, 0.26, 0.38],
-    taxi: [1.28, -0.1, 0.32, 0.26, 0.38],
-    hatch: [1.2, -0.22, 0.32, 0.12, 0.4],
-    coupe: [1.2, -0.18, 0.42, 0.36, 0.33],
-    suv: [1.66, -0.22, 0.3, 0.1, 0.44],
-    pickup: [1.0, 0.18, 0.28, 0.06, 0.42],
-    van: [2.2, -0.16, 0.36, 0.03, 0.62],
-  }[kind];
-  s.add(cabin(cl, ch, WIDTH * 0.92, front, back), GLASS, 'gloss', cx, top + ch / 2, 0);
-  s.box(cl - front - back + 0.06, 0.05, WIDTH * 0.8, color, cx + (back - front) / 2, top + ch - 0.015, 0, 'gloss');
-  if (kind === 'van') s.box(cl * 0.62, ch * 0.94, WIDTH * 0.95, color, cx - cl * 0.17, top, 0, 'gloss', undefined, 0.05);
-  else if (kind !== 'coupe') s.slab(0.07, ch, WIDTH * 0.9, color, cx - 0.05, top, 0, 'gloss');
-  if (kind === 'pickup') s.box(1.15, 0.04, WIDTH * 0.78, '#2a2f3d', -half + 0.68, top - 0.005, 0).box(0.06, 0.16, WIDTH, color, -half + 0.06, top - 0.04, 0, 'gloss').box(1.15, 0.16, 0.07, color, -half + 0.66, top - 0.04, WIDTH / 2 - 0.04, 'gloss').box(1.15, 0.16, 0.07, color, -half + 0.66, top - 0.04, -WIDTH / 2 + 0.04, 'gloss');
-  if (kind === 'taxi') s.box(0.2, 0.12, 0.36, '#fff3c4', cx, top + ch + 0.02, 0, 'glow').slab(L * 0.8, 0.07, WIDTH + 0.012, '#22262f', 0, low + 0.19, 0);
-  lamps(low + base * 0.52);
+  if (kind === 'van') s.add(loft([rb - 0.005, rr, mid, mid + 0.18].map((x, i) => slice(x, top + 0.008, belt - 0.05, roof - (i ? 0.02 : 0.1), lean * 0.96, 0.32))), color, 'gloss', 0, 0, 0);
+  if (kind === 'pickup') {
+    const [a, b] = [-half + 0.09, rb - 0.03];
+    s.slab(b - a, 0.02, WIDTH * 0.8, '#1d2025', (a + b) / 2, belt - 0.005, 0, 'matte');
+    for (const z of SIDES) s.box(b - a + 0.05, 0.12, 0.07, color, (a + b) / 2, belt - 0.03, z * (w - 0.055), 'gloss');
+    s.box(0.06, 0.12, WIDTH * 0.92, color, a - 0.01, belt - 0.03, 0, 'gloss');
+  }
+  if (kind === 'taxi') {
+    s.box(0.18, 0.1, 0.34, '#fff3c4', mid, roof + 0.012, 0, 'glow');
+    for (let i = 0; i < 16; i++) for (const z of SIDES) s.slab(0.07, 0.035, 0.006, i % 2 ? '#17191d' : '#f4f4f0', -0.56 + i * 0.07, 0.4, z * (w + 0.002), 'matte');
+  }
+  wheels(s, [-half + 0.44, half - 0.42], 0.195, w);
+  ends(s, half, nose, tail, w);
 }
 
 const models = new Map<string, Map<Finish, BufferGeometry>>();
@@ -88,7 +147,7 @@ export class Cars {
         let model = models.get(key);
         if (!model) {
           const s = new Shape();
-          draw(s, car.kind, color);
+          drawCar(s, car.kind, color);
           models.set(key, (model = s.geometries()));
         }
         node = this.palette.meshes(model);

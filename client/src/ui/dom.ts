@@ -15,6 +15,12 @@ type Props = {
   attrs?: Record<string, string | number | boolean | undefined>;
 };
 
+/** A vista em 3D pergunta antes de recarregar a página: `busy` diz se há algo por mandar que não está num campo da tela. */
+export const holdReload = (busy: () => boolean): void =>
+  addEventListener('habblaud:reload', (e) => {
+    if (busy()) e.preventDefault();
+  });
+
 /** Cria um elemento com propriedades e filhos. */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);

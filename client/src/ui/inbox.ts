@@ -8,7 +8,7 @@ import { FILE_BYTES_MAX, FILES_BYTES_MAX, FILES_MAX } from '../../../shared/inbo
 import type { InboxDetail, InboxItem, InboxList, InboxQuestion, InboxView } from '../../../shared/types';
 import { access } from '../net/access';
 import type { UiComponent, UiContext } from './context';
-import { h, iconButton, setAttr, setText } from './dom';
+import { h, holdReload, iconButton, setAttr, setText } from './dom';
 import { formatDateTime } from './format';
 import { ICONS } from './icons';
 import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, issueLabel, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
@@ -108,6 +108,8 @@ export class Inbox implements UiComponent {
       this.body,
     );
     ownPopover(this.button, this.el);
+    // a conversa fica guardada com a janela fechada, nas três visões
+    holdReload(() => !!this.detail && this.dirty);
   }
 
   render(): void {

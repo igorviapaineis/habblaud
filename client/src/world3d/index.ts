@@ -5,18 +5,20 @@ import {
   DirectionalLight,
   Fog,
   Group,
+  InstancedMesh,
+  MOUSE,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MOUSE,
   NeutralToneMapping,
   type Object3D,
+  PMREMGenerator,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   Raycaster,
   RingGeometry,
-  Scene,
   SRGBColorSpace,
+  Scene,
   TOUCH,
   Vector2,
   Vector3,
@@ -53,11 +55,17 @@ import { Cars } from './cars';
 import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
-import { Person } from './person';
+import { tr } from '../../../shared/i18n';
+import { type Actor as Role, Casting } from './cast';
+import { doubleOf, Person, personReady } from './person';
+import { Post } from './post';
+import { Meter, PROBE } from './quality';
 import { closeUp, reliefAt } from './light';
 import { detail, paint } from './shape';
 import { WALL_H } from './surface';
 import { direction, fitDistance, standOf, type Vec } from './view';
+
+export { loadKit } from './assets';
 
 const art: ArtModule = artModule;
 const FOV = 30;
@@ -74,23 +82,32 @@ const SUN = 2.5;
 /** Força do abajur e do poste (light.ts). */
 const LAMP = 6;
 const POST = 9;
-/** Abaixo disto (pixels por tile), as malhas simplificadas bastam: um tile de prédio inteiro tem uns 14. */
-const FAR = 24;
+/** Quanto a malha simplificada pode errar, em pixels: o prédio inteiro tem uns 14 pixels por tile. */
+const COARSE = 1.6;
 const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 /** Lado do mapa de sombras (px). */
 const SHADOW = 2048;
 /** Quem está mais longe que isto da câmera só tem a mancha no chão. */
 const PERSON_SHADOW = 45;
+/** Descanso depois de montar algo, antes de voltar a medir a máquina (ms). */
+const SETTLE = 1500;
+/** ponytail: do 513º em diante a pessoa fica sem a mancha no chão; aumentar se um escritório chegar lá. */
+const MAX_BLOBS = 512;
 /** Tempo por quadro para montar salas novas (ms): o prédio aparece aos poucos, sem travar. */
 const BUILD_BUDGET = 10;
 const DARK: Rgb = [104, 104, 128];
 const BLACK: Rgb = [0, 0, 0];
 const TV: ScreenMode[] = ['browser', 'idle', 'chat', 'code'];
 
-interface Actor {
-  ch: Character;
+interface Actor extends Spot {
   body: Person;
-  blob: Mesh;
+  /** De quem é o corpo: pode ser o de um substituto, até o arquivo certo chegar. */
+  who: Role;
+}
+
+/** Alguém na tela, com ou sem corpo. */
+interface Spot {
+  ch: Character;
   /** Pés e topo da cabeça na tela (px CSS), e a distância da câmera. */
   feet: Vector2;
   head: Vector2;
@@ -125,6 +142,14 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     return null;
   }
 }
+
+/**
+ * Há texto escrito que recarregar a página apagaria? O que não está na tela (rascunho de outro agente, anexo, janela
+ * fechada) responde ao aviso, como em `beforeunload` (`holdReload` em ui/dom.ts).
+ */
+const unsaved = (): boolean =>
+  !window.dispatchEvent(new Event('habblaud:reload', { cancelable: true })) ||
+  [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].some((e) => e.getClientRects().length && e.value !== e.defaultValue && !/^(checkbox|radio|range)$/.test(e.type));
 
 /** O endereço como a página abriu: um link de agente ou entrega que ainda não foi seguido vai junto na volta. */
 const OPENED = location.href;
@@ -163,15 +188,23 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const fog = (scene.fog = new Fog(SKY.clone(), 100, 200));
   const pmrem = new PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.22;
+  scene.environmentIntensity = 0.34;
   pmrem.dispose();
-  const sun = new DirectionalLight('#ffd9a0', SUN);
+  const sun = new DirectionalLight('#ffe9cd', SUN);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW, SHADOW);
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 4;
   // o resto da luz (céu, preenchimento, luminárias) está em light.ts
   scene.add(sun, sun.target);
+
+  const post = Post.create(renderer);
+  const meter = new Meter();
+  /** `?simples=1` ou `2`: começa um ou dois degraus abaixo, para comparar. */
+  const lower = Number(new URLSearchParams(location.search).get('simples'));
+  if (lower === 1 || lower === 2) meter.level = lower === 1 ? 1 : 0;
+  /** Última vez que uma sala ou pessoa foi montada: até assentar, a demora não conta. */
+  let builtAt = 0;
 
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   const controls = new OrbitControls(camera, canvas);
@@ -207,7 +240,11 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       c.fillRect(0, 0, 64, 64);
     }),
   });
-  const blobGeo = new PlaneGeometry(0.85, 0.85);
+  /** Uma mancha no chão por pessoa, todas numa malha só. */
+  const blobs = new InstancedMesh(new PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2), blobMat, MAX_BLOBS);
+  blobs.frustumCulled = false;
+  blobs.count = 0;
+  people.add(blobs);
 
   const selectCbs = new Set<(s: Selection) => void>();
   const hoverCbs = new Set<(id: string | null) => void>();
@@ -216,6 +253,9 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const soundCbs = new Set<(c: SoundCue) => void>();
   const menuCbs = new Set<(roomId: string, at: { x: number; y: number }) => void>();
   const actors = new Map<string, Actor>();
+  const casting = new Casting(safeLocalStorage());
+  /** Quem ainda espera o corpo: o balão, a mão levantada e o clique já valem. */
+  const bodiless = new Map<string, Spot>();
   const areas = new Map<string, Area>();
   const insets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   const abort = new AbortController();
@@ -254,7 +294,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   // ------------------------------------------------------------------ câmera
 
   const free = () => ({ w: Math.max(120, viewW - insets.left - insets.right), h: Math.max(120, viewH - insets.top - insets.bottom) });
-  const dprOf = () => (options.powerSave ? 1 : Math.min(2, window.devicePixelRatio || 1));
+  const dprOf = () => (options.powerSave || !meter.level ? 1 : Math.min(2, window.devicePixelRatio || 1));
 
   const resize = () => {
     const w = canvas.clientWidth || window.innerWidth;
@@ -385,6 +425,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       if (old?.key === w.key) continue;
       if (performance.now() - started > BUILD_BUDGET) break;
       old?.model.dispose();
+      builtAt = performance.now();
       const model = new AreaModel({ name: w.room?.ghost ? '' : (w.room?.info.name ?? w.name ?? ''), theme: w.room?.theme, layout: w.layout, season, extra: w.extra });
       areas.set(w.id, { id: w.id, key: w.key, layout: w.layout, model, room: w.room, lit: old?.lit ?? 0 });
       model.update(at, low, 0, true);
@@ -515,7 +556,6 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     const a = actors.get(id);
     if (!a) return;
     a.body.dispose();
-    a.blob.removeFromParent();
     actors.delete(id);
   };
 
@@ -527,12 +567,16 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     return out.set(((v.x + 1) / 2) * viewW, ((1 - v.y) / 2) * viewH);
   };
 
+  const spotAt = new Matrix4();
   const syncPeople = (now: number, dt: number) => {
     mark.visible = false;
     // montar uma pessoa leva quase um quadro: entram aos poucos (ao menos uma por quadro), e a troca de roupa espera a vez
     const until = performance.now() + BUILD_BUDGET;
     let built = false;
     const seen = new Set<string>();
+    casting.sync(sim.people());
+    blobs.count = 0;
+    bodiless.clear();
     for (const ch of sim.people()) {
       if (ch.inside || ch.alpha <= 0.05 || now < ch.hiddenUntil) continue;
       const spot = ch.seated ? sim.spots.get(ch.atSpot) : undefined;
@@ -540,26 +584,35 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       seen.add(ch.id);
       let a = actors.get(ch.id);
       const costume = seasonalCostume(season, ch.info.seed);
-      if (!a || a.body.look !== ch.appearance || a.body.costume !== costume) {
-        if (!built || performance.now() < until) {
+      const own = casting.of(ch.id);
+      const stale = !a || a.body.look !== ch.appearance || a.body.costume !== costume;
+      if (stale || a?.who !== own) {
+        // com um substituto na tela, o arquivo certo continua sendo pedido
+        const who = personReady(own) ? own : stale ? doubleOf(own) : undefined;
+        if (!who) {
+          // o arquivo dela ainda está chegando
+          motion ||= stale;
+        } else if (!built || performance.now() < until) {
           built = true;
+          builtAt = performance.now();
           dropActor(ch.id);
-          a = { ch, body: new Person(ch.appearance, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
-          a.blob.rotation.x = -Math.PI / 2;
-          a.blob.position.y = 0.035;
-          people.add(a.body.root, a.blob);
+          a = { ch, who, body: new Person(ch.appearance, who, costume), feet: new Vector2(), head: new Vector2(), depth: 0 };
+          people.add(a.body.root);
           actors.set(ch.id, a);
-        } else {
-          motion = true;
-          if (!a) continue;
-        }
+        } else motion = true;
+      }
+      if (!a) {
+        const depth = camera.position.distanceTo(v.set(at.x, 0, at.z));
+        const [feet, head] = [toScreen(at.x, 0, at.z, new Vector2()), toScreen(at.x, 1.85, at.z, new Vector2())];
+        bodiless.set(ch.id, { ch, feet, head, depth });
+        hud.person(ch, { x: head.x, y: head.y, feetX: feet.x, feetY: feet.y, w: pxPerTile(depth) * 0.6, depth });
+        continue;
       }
       a.ch = ch;
       if (ch.pose === 'walk' || ch.pose === 'run') motion = true;
       a.body.update(at, ch.pose, ch.held, now / 1000 + (ch.info.seed % 97), dt);
       const p = a.body.root.position;
-      a.blob.position.x = p.x;
-      a.blob.position.z = p.z;
+      if (blobs.count < MAX_BLOBS) blobs.setMatrixAt(blobs.count++, spotAt.makeTranslation(p.x, 0.035, p.z));
       a.depth = camera.position.distanceTo(p);
       a.body.shadow = a.depth < PERSON_SHADOW;
       const area = lightAt(p.x, p.z);
@@ -576,6 +629,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
         mark.material.opacity = 0.75 + Math.sin(now / 260) * 0.2;
       }
     }
+    blobs.instanceMatrix.needsUpdate = true;
     for (const id of [...actors.keys()]) if (!seen.has(id)) dropActor(id);
   };
 
@@ -616,7 +670,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
         a.model.root.visible = anim.floor > 0.05;
       }
       // de longe as telas são meia dúzia de pixels: basta uma troca de vez em quando
-      a.model.draw(now, far ? 900 : 160, {
+      a.model.draw(now, far || Math.hypot(x + w / 2 - controls.target.x, y + 7 - controls.target.z) > 26 ? 900 : 200, {
         screen: (seat) => screenOf(a.room, seat),
         tv,
         arcade: { mode: arcade === null ? 'idle' : 'game', seed: arcade ?? 3 },
@@ -699,13 +753,14 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const pick = (x: number, y: number, click = false): Hit => {
     let best: string | null = null;
     let depth = Infinity;
-    for (const [id, a] of actors) {
+    for (const [id, a] of [...actors, ...bodiless]) {
       if (a.feet.x === OFF || a.head.x === OFF) continue;
       // distância do cursor ao segmento pés–cabeça, com a largura do corpo na escala da tela
       const len = a.feet.distanceTo(a.head) || 1;
       const t = Math.min(1, Math.max(0, ((x - a.feet.x) * (a.head.x - a.feet.x) + (y - a.feet.y) * (a.head.y - a.feet.y)) / (len * len)));
       const off = Math.hypot(x - a.feet.x - (a.head.x - a.feet.x) * t, y - a.feet.y - (a.head.y - a.feet.y) * t);
-      if (off < Math.max(7, len * 0.26) && a.depth < depth && !(click && covered(a))) {
+      const own = actors.get(id);
+      if (off < Math.max(7, len * 0.26) && a.depth < depth && !(click && own && covered(own))) {
         depth = a.depth;
         best = id;
       }
@@ -913,10 +968,15 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (hud.particles.count) motion = true;
     if (selection?.type === 'agent' && !sim.chars.has(selection.id)) setSelection(null);
     if (selection?.type === 'room' && !sim.rooms.has(selection.id)) setSelection(null);
-    detail.far = pxPerTile(d) < FAR;
+    // máquina que já desceu um degrau fica mais tempo na malha simples
+    detail.cell = (meter.level === 2 ? COARSE : COARSE * 1.5) / pxPerTile(d);
     closeUp.value = reliefAt(pxPerTile(d) * renderer.getPixelRatio());
     renderer.info.reset();
-    renderer.render(scene, camera);
+    if (post && meter.level === 2 && !options.powerSave) post.render(scene, camera);
+    else {
+      post?.free();
+      renderer.render(scene, camera);
+    }
     hud.draw(now, dt, options, { agent: selection?.type === 'agent' ? selection.id : null, hover });
     if (soundCbs.size && !playback) {
       ear.setView(viewW, viewH, 1);
@@ -947,7 +1007,38 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   let failed = 0;
   /** Quando a placa de vídeo parou (0 = funcionando). */
   let lostAt = 0;
+  /** Quadros sem desenhar, para saber se quem está lento é o navegador (Meter.judge). */
+  let probe: number[] | null = null;
+  /** O 3D acabou: só falta recarregar em pixel art, quando não houver texto por mandar. */
+  let over = false;
+  let notice: HTMLButtonElement | null = null;
+  const quit = () => {
+    over = true;
+    pause(true);
+    if (!unsaved()) return leave3d();
+    if (!notice) {
+      notice = Object.assign(document.createElement('button'), { className: 'ui-btn ui-stopped', type: 'button', textContent: tr('O 3D parou. Mande o que está escrevendo, ou clique para recarregar sem mandar') });
+      notice.setAttribute('role', 'alert');
+      notice.addEventListener('click', leave3d);
+      (document.getElementById('ui') ?? document.body).append(notice);
+    }
+    setTimeout(quit, 2000);
+  };
   const loop = (ts: number) => {
+    if (probe) {
+      probe.push(ts - lastTs);
+      lastTs = ts;
+      if (probe.length < PROBE) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      const hopeless = meter.judge(probe);
+      probe = null;
+      if (hopeless && !unsaved()) {
+        console.warn('[world3d] máquina sem folga para o 3D');
+        return quit();
+      }
+    }
     const cap = frameCapFor({
       uiCap: frameCap,
       active: cameraMoved || !!goal || !!playback || performance.now() - lastInput < ACTIVE_GRACE_MS,
@@ -966,13 +1057,15 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       failed = 0;
       // sem a placa de vídeo, a biblioteca deixa de desenhar sem avisar
       lostAt = renderer.getContext().isContextLost() ? lostAt || ts : 0;
+      if (ts - builtAt < SETTLE) meter.reset();
+      // escritório parado desenha devagar de propósito: esse quadro não diz nada
+      else if (!(cap && cap < 30) && meter.push(realDt * 1000, cap ? 1000 / cap : 0)) probe = [];
       if (!lostAt || ts - lostAt < MAX_LOST) return;
     } catch (err) {
       console.error('[world3d]', err);
       if (++failed < MAX_FAILED) return;
     }
-    pause(true);
-    leave3d();
+    quit();
   };
 
   /** Aba escondida ou cidade aberta: para, e na volta a simulação recupera o tempo que passou. */
@@ -980,7 +1073,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     cancelAnimationFrame(raf);
     clearTimeout(timer);
     timer = 0;
-    if (on) {
+    probe = null;
+    if (on || over) {
       awayAt ||= Date.now();
       setHover(null);
       return;
@@ -1023,7 +1117,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       wake();
     },
     screenPositionOf: (id) => {
-      const a = actors.get(id);
+      const a = actors.get(id) ?? bodiless.get(id);
       if (!a || a.head.x < 0 || a.head.y < 0 || a.head.x > viewW || a.head.y > viewH) return null;
       return { x: a.head.x, y: a.head.y };
     },
@@ -1072,6 +1166,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       cars.dispose();
       effects.dispose();
       glow.dispose();
+      post?.dispose();
       hud.destroy();
       renderer.dispose();
     },
@@ -1084,6 +1179,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
       dpr: renderer.getPixelRatio(),
+      level: meter.level,
+      post: !!post,
       view: [viewW, viewH],
       areas: areas.size,
       rooms: present().length,

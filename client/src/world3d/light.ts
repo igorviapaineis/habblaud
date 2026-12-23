@@ -1,7 +1,7 @@
 // Sombra de contato e luz das luminárias, calculadas por pixel no material de cada área (specs/013-3d-luz-e-sombra). A
 // luminária não é lâmpada da biblioteca: aquela custaria em todo pixel do prédio e atravessaria as paredes.
 import { Color, DataTexture, LinearFilter, type MeshStandardMaterial, RGFormat, UnsignedByteType, Vector2, Vector4 } from 'three';
-import { layerOf, type Pattern, patterns, PER_PERIOD } from './pattern';
+import { layerOf, type Pattern, patterns } from './pattern';
 
 /** Caixa que faz sombra em volta, vista de cima (tiles), e a altura do topo. */
 export interface Block {
@@ -98,27 +98,25 @@ export type Place = ReturnType<typeof newPlace>;
 /** Força do relevo, de 0 a 1, para todos os materiais: de longe ele nem se vê, e pesaria em todo pixel da tela. */
 export const closeUp = { value: 0 };
 /** Pontos da tela por tile em que o relevo começa a aparecer e em que está inteiro. */
-export const reliefAt = (perTile: number): number => Math.min(1, Math.max(0, (perTile - 180) / 80));
+export const reliefAt = (perTile: number): number => Math.min(1, Math.max(0, (perTile - 50) / 40));
 
 /** Partes do padrão que valem 1 na UV das peças: ela é guardada em inteiros. */
 export const UV_STEPS = 256;
 
 /**
  * Como cada acabamento responde à luz. A posição na lista vai no quarto canal da cor do vértice: assim quase tudo divide um
- * material só, e uma pessoa, que é uma malha única, mostra pele, pano e cabelo. `span` são os tiles que o padrão cobre;
- * `tone`, quanto ele mexe na cor; `depth`, a altura do relevo (em milésimos de tile por ponto do padrão).
+ * material só. `span` são os tiles que o padrão cobre; `tone`, quanto ele mexe na cor; `depth`, a força do relevo da foto.
  */
 export const FINISHES = {
-  matte: { rough: 0.75, metal: 0, pattern: 'paintwork', span: 0.8, tone: 0.06, depth: 0.5 },
-  gloss: { rough: 0.22, metal: 0, pattern: 'paintwork', span: 1.6, tone: 0, depth: 0 },
-  metal: { rough: 0.32, metal: 0.45, pattern: 'paintwork', span: 0.8, tone: 0.05, depth: 0 },
-  wood: { rough: 0.5, metal: 0, pattern: 'grain', span: 1.1, tone: 0.75, depth: 2.2 },
-  fabric: { rough: 0.95, metal: 0, pattern: 'weave', span: 0.34, tone: 0.3, depth: 1.1 },
-  cloth: { rough: 0.9, metal: 0, pattern: 'weave', span: 0.13, tone: 0.16, depth: 0.35 },
-  knit: { rough: 0.95, metal: 0, pattern: 'knit', span: 0.2, tone: 0.3, depth: 1.2 },
+  matte: { rough: 0.72, metal: 0, pattern: 'paintwork', span: 1.2, tone: 0.03, depth: 0.6 },
+  gloss: { rough: 0.24, metal: 0, pattern: 'paintwork', span: 1.6, tone: 0, depth: 0 },
+  metal: { rough: 0.3, metal: 0.85, pattern: 'paintwork', span: 0.8, tone: 0.03, depth: 0 },
+  wood: { rough: 0.46, metal: 0, pattern: 'grain', span: 0.9, tone: 0.34, depth: 0.7 },
+  fabric: { rough: 0.95, metal: 0, pattern: 'weave', span: 0.27, tone: 0.2, depth: 1.2 },
+  felt: { rough: 1, metal: 0, pattern: 'felt', span: 0.27, tone: 0.4, depth: 1.2 },
+  leather: { rough: 0.42, metal: 0, pattern: 'leather', span: 0.45, tone: 0.18, depth: 1.4 },
+  pile: { rough: 1, metal: 0, pattern: 'pile', span: 0.5, tone: 0.4, depth: 1 },
   skin: { rough: 0.6, metal: 0, pattern: 'paintwork', span: 0.3, tone: 0.05, depth: 0.12 },
-  hair: { rough: 0.5, metal: 0, pattern: 'strands', span: 0.36, tone: 0.8, depth: 2 },
-  curly: { rough: 0.7, metal: 0, pattern: 'curls', span: 0.3, tone: 0.9, depth: 3 },
   leaf: { rough: 0.6, metal: 0, pattern: 'paintwork', span: 0.5, tone: 0.12, depth: 0.5 },
   glow: { rough: 1, metal: 0, pattern: 'paintwork', span: 1, tone: 0, depth: 0 },
 } as const satisfies Record<string, { rough: number; metal: number; pattern: Pattern; span: number; tone: number; depth: number }>;
@@ -147,7 +145,7 @@ const PARS = /* glsl */ `#include <common>
     // aspereza, metal, camada e tom
     ${table('vec4', 'KIND', (f) => [f.rough, f.metal, layerOf(f.pattern), f.tone])}
     // altura do relevo por período do padrão, já na escala da textura
-    ${table('float', 'DEPTH', (f) => [(f.depth / 1000) * PER_PERIOD])}
+    ${table('float', 'DEPTH', (f) => [f.depth * f.span])}
   #endif
   uniform sampler2D placeHeights;
   uniform vec4 placeRect;
@@ -156,7 +154,7 @@ const PARS = /* glsl */ `#include <common>
   uniform vec3 placeGlow;`;
 
 const FINISH = /* glsl */ `#include <metalnessmap_fragment>
-  #if defined(USE_COLOR_ALPHA) && defined(OPAQUE)
+  #if defined(USE_COLOR_ALPHA) && defined(OPAQUE) && !defined(READY)
     int kind = int(vColor.a * 255.0 + 0.5);
     vec4 look = KIND[kind];
     roughnessFactor = look.x;
@@ -172,8 +170,8 @@ const RELIEF = /* glsl */ `if (placeClose > 0.0) {
       #include <normal_fragment_maps>
       normal = normalize(mix(smoothed, normal, placeClose));
     #endif
-  #if defined(USE_COLOR_ALPHA) && defined(OPAQUE)
-    vec2 slope = pattern.rg * (DEPTH[kind] * placeClose);
+  #if defined(USE_COLOR_ALPHA) && defined(OPAQUE) && !defined(READY)
+    vec2 slope = pattern.rg * vec2(1.0, -1.0) * (DEPTH[kind] * placeClose);
     vec3 px = dFdx(-vViewPosition);
     vec3 py = dFdy(-vViewPosition);
     vec3 r1 = cross(py, normal);
@@ -192,7 +190,7 @@ const LIGHT = /* glsl */ `#include <aomap_fragment>
   {
     vec3 facing = inverseTransformDirection(normal, viewMatrix);
     // o céu por cima e o piso por baixo
-    reflectedLight.indirectDiffuse += material.diffuseContribution * mix(vec3(0.124, 0.065, 0.029), vec3(0.255, 0.222, 0.182), facing.y * 0.5 + 0.5);
+    reflectedLight.indirectDiffuse += material.diffuseContribution * mix(vec3(0.115, 0.092, 0.072), vec3(0.262, 0.258, 0.252), facing.y * 0.5 + 0.5);
     // quanto o que está em volta passa da altura deste ponto (o gramado e a rua ficam um pouco abaixo do piso)
     vec2 rise = max(texture2D(placeHeights, (vPlace.xz - placeRect.xy) * placeRect.zw).rg * ${TALL.toFixed(1)} - max(vPlace.y, 0.0), 0.0);
     float open = 0.36 + 0.64 * exp(-dot(rise, vec2(4.0, 6.0)));
@@ -201,7 +199,7 @@ const LIGHT = /* glsl */ `#include <aomap_fragment>
     reflectedLight.directDiffuse *= mix(1.0, open, 0.7);
     reflectedLight.directSpecular *= open;
     // o lado que o sol não alcança: sem isto, as paredes sul e leste (erguidas quando a câmera gira) ficam cinza
-    reflectedLight.directDiffuse += material.diffuseContribution * vec3(0.223, 0.171, 0.12) * saturate(dot(facing, vec3(-0.574, 0.503, -0.646)));
+    reflectedLight.directDiffuse += material.diffuseContribution * vec3(0.2, 0.18, 0.158) * saturate(dot(facing, vec3(-0.574, 0.503, -0.646)));
     // a cor sem o tom da hora, que é a luz do ambiente e não a da lâmpada
     vec3 own = material.diffuseContribution / max(diffuse, vec3(0.04)) * mix(1.0, open, 0.6);
     for (int i = 0; i < ${LAMPS}; i++) {
@@ -217,13 +215,22 @@ const LIGHT = /* glsl */ `#include <aomap_fragment>
     }
   }`;
 
+/** Mudança a mais na cor de um material (a roupa das pessoas, por exemplo), feita logo depois da textura. */
+export interface Extra {
+  key: string;
+  pars: string;
+  apply: string;
+  uniforms: Record<string, { value: unknown }>;
+}
+
 /** Liga um material ao lugar dele. */
-export function placeIn(m: MeshStandardMaterial, place: Place): void {
+export function placeIn(m: MeshStandardMaterial, place: Place, extra?: Extra): void {
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, place, { placePatterns: { value: patterns() }, placeClose: closeUp });
+    Object.assign(shader.uniforms, place, { placePatterns: { value: patterns() }, placeClose: closeUp }, extra?.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n  varying vec3 vPlace;\n  #ifdef USE_COLOR_ALPHA\n    varying vec2 vPattern;\n  #endif').replace('#include <project_vertex>', VERTEX);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', PARS).replace('#include <metalnessmap_fragment>', FINISH).replace('#include <normal_fragment_maps>', RELIEF).replace('#include <aomap_fragment>', LIGHT);
+    if (extra) shader.fragmentShader = shader.fragmentShader.replace('uniform vec3 placeGlow;', `uniform vec3 placeGlow;\n  ${extra.pars}`).replace('#include <map_fragment>', extra.apply);
   };
   // o texto do programa é o mesmo em todo lugar: um só serve a todos
-  m.customProgramCacheKey = () => 'place';
+  m.customProgramCacheKey = () => `place${extra?.key ?? ''}`;
 }

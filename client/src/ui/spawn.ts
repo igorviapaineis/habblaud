@@ -8,7 +8,7 @@ import { isDemoId } from '../../../shared/timeline';
 import type { OfficeSnapshot } from '../../../shared/types';
 import type { UiContext } from './context';
 import { DictationButton, dictationAvailable, insertDictation } from './dictation';
-import { h, iconButton, setHidden, setText } from './dom';
+import { h, holdReload, iconButton, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 
 export const SPAWN_PROMPT_MAX = 8_000;
@@ -201,6 +201,7 @@ export class SpawnPanel {
         this.status,
       ),
     );
+    holdReload(() => !!this.prompt.value.trim() || this.files.length > 0);
     this.el.addEventListener('toggle', () => {
       this.anchor?.setAttribute('aria-expanded', String(this.isOpen));
       if (!this.isOpen) this.dictate.cancel();
