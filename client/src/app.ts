@@ -10,6 +10,9 @@ import { forget3d, loadPrefs, migrateLegacyKeys, opens3d, safeLocalStorage } fro
 import { setCoreLayout } from './world/constants';
 import { getLocale, tr } from '../../shared/i18n';
 
+/** Quanto a página espera pelos arquivos do 3D (ms). */
+const LOAD_LIMIT = 15_000;
+
 export async function start(): Promise<void> {
   // Antes de tudo: o mundo (carteiras) e a UI (preferências) leem o localStorage ao serem criados.
   migrateLegacyKeys(safeLocalStorage());
@@ -32,7 +35,13 @@ export async function start(): Promise<void> {
   // do 3D não baixou (rede), fica a pixel art desta vez e a próxima visita tenta de novo.
   let world: WorldApi | null = null;
   if (opens3d(params, prefs)) {
-    const m = await import('./world3d').then(async (x) => (await x.loadKit(), x)).catch((err) => void console.error('[world3d]', err));
+    const note = Object.assign(document.createElement('p'), { className: 'ui-loading', textContent: tr('Carregando...') });
+    uiRoot.append(note);
+    // os painéis esperam a vista: passou do limite, abre em pixel art (o que já baixou fica guardado para a próxima)
+    const late = new Promise<never>((_, reject) => setTimeout(reject, LOAD_LIMIT, new Error('os arquivos do 3D demoraram demais')));
+    const files = import('./world3d').then(async (x) => (await x.loadKit(), x));
+    const m = await Promise.race([files, late]).catch((err) => void console.error('[world3d]', err));
+    note.remove();
     if (m && !(world = m.createWorld3d(worldCanvas, store))) forget3d(safeLocalStorage());
   }
   world ??= createWorld(worldCanvas, store);

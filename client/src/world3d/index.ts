@@ -56,9 +56,9 @@ import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
 import { Casting } from './cast';
-import { Person, personReady } from './person';
+import { doubleOf, Person, personReady } from './person';
 import { Post } from './post';
-import { Meter } from './quality';
+import { Meter, PROBE } from './quality';
 import { closeUp, reliefAt } from './light';
 import { detail, paint } from './shape';
 import { WALL_H } from './surface';
@@ -136,8 +136,13 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   }
 }
 
-/** Há texto escrito que a volta para a pixel art apagaria? */
-const typing = (): boolean => [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].some((e) => e.value !== e.defaultValue && !/^(checkbox|radio|range)$/.test(e.type));
+/**
+ * Há texto escrito que recarregar a página apagaria? O que não está na tela (rascunho de outro agente, anexo) responde ao
+ * aviso, como em `beforeunload`.
+ */
+const unsaved = (): boolean =>
+  !window.dispatchEvent(new Event('habblaud:reload', { cancelable: true })) ||
+  [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].some((e) => e.value !== e.defaultValue && !/^(checkbox|radio|range)$/.test(e.type));
 
 /** O endereço como a página abriu: um link de agente ou entrega que ainda não foi seguido vai junto na volta. */
 const OPENED = location.href;
@@ -241,7 +246,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const soundCbs = new Set<(c: SoundCue) => void>();
   const menuCbs = new Set<(roomId: string, at: { x: number; y: number }) => void>();
   const actors = new Map<string, Actor>();
-  const casting = new Casting();
+  const casting = new Casting(safeLocalStorage());
   const areas = new Map<string, Area>();
   const insets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   const abort = new AbortController();
@@ -554,6 +559,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   };
 
   const spotAt = new Matrix4();
+  const [feetAt, headAt] = [new Vector2(), new Vector2()];
   const syncPeople = (now: number, dt: number) => {
     mark.visible = false;
     // montar uma pessoa leva quase um quadro: entram aos poucos (ao menos uma por quadro), e a troca de roupa espera a vez
@@ -570,11 +576,11 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       let a = actors.get(ch.id);
       const costume = seasonalCostume(season, ch.info.seed);
       if (!a || a.body.look !== ch.appearance || a.body.costume !== costume) {
-        const who = casting.of(ch.id);
-        if (!personReady(who)) {
+        const own = casting.of(ch.id);
+        const who = personReady(own) ? own : doubleOf(own);
+        if (!who) {
           // o arquivo dela ainda está chegando
           motion = true;
-          if (!a) continue;
         } else if (!built || performance.now() < until) {
           built = true;
           builtAt = performance.now();
@@ -582,10 +588,15 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
           a = { ch, body: new Person(ch.appearance, who, costume), feet: new Vector2(), head: new Vector2(), depth: 0 };
           people.add(a.body.root);
           actors.set(ch.id, a);
-        } else {
-          motion = true;
-          if (!a) continue;
-        }
+        } else motion = true;
+      }
+      if (!a) {
+        // sem corpo ainda, mas o balão, a mão levantada e o clique já valem
+        const depth = camera.position.distanceTo(v.set(at.x, 0, at.z));
+        toScreen(at.x, 0, at.z, feetAt);
+        toScreen(at.x, 1.85, at.z, headAt);
+        hud.person(ch, { x: headAt.x, y: headAt.y, feetX: feetAt.x, feetY: feetAt.y, w: pxPerTile(depth) * 0.6, depth });
+        continue;
       }
       a.ch = ch;
       if (ch.pose === 'walk' || ch.pose === 'run') motion = true;
@@ -951,7 +962,10 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     closeUp.value = reliefAt(pxPerTile(d) * renderer.getPixelRatio());
     renderer.info.reset();
     if (post && meter.level === 2 && !options.powerSave) post.render(scene, camera);
-    else renderer.render(scene, camera);
+    else {
+      post?.free();
+      renderer.render(scene, camera);
+    }
     hud.draw(now, dt, options, { agent: selection?.type === 'agent' ? selection.id : null, hover });
     if (soundCbs.size && !playback) {
       ear.setView(viewW, viewH, 1);
@@ -982,7 +996,31 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   let failed = 0;
   /** Quando a placa de vídeo parou (0 = funcionando). */
   let lostAt = 0;
+  /** Quadros sem desenhar, para saber se quem está lento é o navegador (Meter.judge). */
+  let probe: number[] | null = null;
+  /** O 3D acabou: só falta recarregar em pixel art, quando não houver texto por mandar. */
+  let over = false;
+  const quit = () => {
+    over = true;
+    pause(true);
+    if (unsaved()) setTimeout(quit, 2000);
+    else leave3d();
+  };
   const loop = (ts: number) => {
+    if (probe) {
+      probe.push(ts - lastTs);
+      lastTs = ts;
+      if (probe.length < PROBE) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      const hopeless = meter.judge(probe);
+      probe = null;
+      if (hopeless && !unsaved()) {
+        console.warn('[world3d] máquina sem folga para o 3D');
+        return quit();
+      }
+    }
     const cap = frameCapFor({
       uiCap: frameCap,
       active: cameraMoved || !!goal || !!playback || performance.now() - lastInput < ACTIVE_GRACE_MS,
@@ -1001,19 +1039,15 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       failed = 0;
       // sem a placa de vídeo, a biblioteca deixa de desenhar sem avisar
       lostAt = renderer.getContext().isContextLost() ? lostAt || ts : 0;
-      if (ts - builtAt < SETTLE || (cap && cap < 30)) meter.reset();
-      else if (meter.push((realDt * 1000) / (1000 / (cap || 60))) && !typing()) {
-        console.warn('[world3d] máquina sem folga para o 3D');
-        pause(true);
-        return leave3d();
-      }
+      if (ts - builtAt < SETTLE) meter.reset();
+      // escritório parado desenha devagar de propósito: esse quadro não diz nada
+      else if (!(cap && cap < 30) && meter.push(realDt * 1000, cap ? 1000 / cap : 0)) probe = [];
       if (!lostAt || ts - lostAt < MAX_LOST) return;
     } catch (err) {
       console.error('[world3d]', err);
       if (++failed < MAX_FAILED) return;
     }
-    pause(true);
-    leave3d();
+    quit();
   };
 
   /** Aba escondida ou cidade aberta: para, e na volta a simulação recupera o tempo que passou. */
@@ -1021,7 +1055,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     cancelAnimationFrame(raf);
     clearTimeout(timer);
     timer = 0;
-    if (on) {
+    probe = null;
+    if (on || over) {
       awayAt ||= Date.now();
       setHover(null);
       return;

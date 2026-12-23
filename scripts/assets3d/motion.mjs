@@ -10,7 +10,10 @@ await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 const FPS = 20, FACE = /Eye|Jaw|Tongue|Lip|Mouth|Masseter|Nose|Caninus|Cheek|Footsteps/;
 /** nome no escritório: [arquivo, segundos no máximo, começo] */
-const LIST = JSON.parse(process.argv[2]);
+const LIST = {
+  m_sit: ['m_sit_table_idle_neutral_01'], f_sit: ['f_sit_table_idle_neutral_01'], m_work: ['m_work_table'], m_idle: ['m_idle_neutral_02'], f_idle: ['f_idle_neutral_02'],
+  m_talk: ['m_gestic_talk_neutral_01'], m_walk: ['m_walk_neutral_01'], f_walk: ['f_walk_neutral_01'],
+};
 const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene('motion'), nodes = new Map(), info = {};
 for (const [name, [file, max = 14, from = 0]] of Object.entries(LIST)) {
   const src = fbx(`../src/anim/${file}.fbx`), clip = src.animations[0]; src.updateMatrixWorld(true);

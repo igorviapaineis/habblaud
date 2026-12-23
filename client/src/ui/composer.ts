@@ -127,6 +127,10 @@ export class MessageComposer {
       class: `ui-msg__input${term ? ' ui-term__input' : ''}`,
       attrs: { rows: 1, maxlength: MESSAGE_MAX, autocomplete: 'off', enterkeyhint: 'send' },
     });
+    // a vista em 3D pergunta antes de recarregar a página: rascunho e anexo de qualquer agente seguram
+    window.addEventListener('habblaud:reload', (e) => {
+      if (this.attachments.size || [...this.drafts.values()].some((t) => t.trim())) e.preventDefault();
+    });
     this.box.addEventListener('input', () => {
       this.drafts.set(this.agentId, this.box.value);
       // O rascunho nasce preso à tarefa que está na tela (modo equipe).

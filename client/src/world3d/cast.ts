@@ -79,7 +79,7 @@ function distance(p: Actor, q: Appearance): number {
   const beard = !!q.facialHair && q.facialHair !== 'none' && q.facialHair !== 'stubble';
   const cap = q.accessory === 'cap' || q.accessory === 'beanie';
   return (
-    (p.look === q.look ? 0 : 9) +
+    (p.look === q.look ? 0 : 99) +
     Math.abs(Math.log(light(p.skin) / light(fleshOf(q.skin)))) * 1.1 +
     apart(p.hair, q.hair) * 1.2 +
     (p.styles.includes(q.hairStyle) ? 0 : 0.25) +
@@ -108,9 +108,29 @@ interface Member {
   info: { kind: string };
 }
 
-/** O elenco do prédio. Quem já ganhou um rosto fica com ele: a chegada de um colega não troca o de ninguém. */
+const KEY = 'habblaud:cast3d';
+/** Rostos guardados: os mais antigos dão lugar aos novos. */
+const KEEP = 300;
+
+/** O que muda o rosto: quem troca de cabelo ou de pele no editor ganha outro. */
+const traits = (q: Appearance): number => hash32(`${q.look}|${q.skin}|${q.hair}|${q.hairStyle}|${q.facialHair ?? ''}`);
+
+/**
+ * O elenco do prédio. Quem já ganhou um rosto fica com ele: a chegada de um colega não troca o de ninguém, e `store` guarda
+ * a escolha neste navegador (o rosto depende de quem estava na sala, então recalcular daria outro).
+ */
 export class Casting {
   private readonly roles = new Map<string, { look: Appearance; roomId: string; actor: Actor }>();
+  private saved: [id: string, traits: number, file: string][] = [];
+
+  constructor(private readonly store: Pick<Storage, 'getItem' | 'setItem'> | null = null) {
+    try {
+      const list: unknown = JSON.parse(store?.getItem(KEY) ?? '[]');
+      if (Array.isArray(list)) this.saved = list.filter((x) => Array.isArray(x) && x.length === 3);
+    } catch {
+      // guardado por outra versão ou estragado: começa de novo
+    }
+  }
 
   /** Dá um rosto a quem ainda não tem. Os da casa escolhem antes das visitas, sempre na mesma ordem. */
   sync(people: Iterable<Member>): void {
@@ -118,16 +138,28 @@ export class Casting {
     const here = new Set<string>();
     for (const p of people) {
       here.add(p.id);
-      if (this.roles.get(p.id)?.look !== p.appearance) fresh.push(p);
+      const role = this.roles.get(p.id);
+      if (role) role.roomId = p.roomId;
+      if (role?.look !== p.appearance) fresh.push(p);
     }
     for (const id of this.roles.keys()) if (!here.has(id)) this.roles.delete(id);
     if (!fresh.length) return;
     for (const p of fresh) this.roles.delete(p.id);
     fresh.sort((x, y) => Number(x.info.kind === 'sub') - Number(y.info.kind === 'sub') || (x.id < y.id ? -1 : 1));
-    for (const { id, roomId, appearance } of fresh) {
+    for (const { id, roomId, appearance, info } of fresh) {
       const taken = new Map<string, number>();
       for (const r of this.roles.values()) if (r.roomId === roomId) taken.set(r.actor.file, (taken.get(r.actor.file) ?? 0) + 1);
-      this.roles.set(id, { look: appearance, roomId, actor: castFor(appearance, taken) });
+      const sign = traits(appearance);
+      const kept = this.saved.find((x) => x[0] === id && x[1] === sign);
+      const actor = CAST.find((p) => p.file === kept?.[2]) ?? castFor(appearance, taken);
+      this.roles.set(id, { look: appearance, roomId, actor });
+      // a visita não volta com o mesmo id
+      if (!kept && info.kind !== 'sub') this.saved = [...this.saved.filter((x) => x[0] !== id), [id, sign, actor.file] as (typeof this.saved)[number]].slice(-KEEP);
+    }
+    try {
+      this.store?.setItem(KEY, JSON.stringify(this.saved));
+    } catch {
+      // sem espaço ou sem permissão: vale só até recarregar
     }
   }
 

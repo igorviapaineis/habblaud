@@ -57,7 +57,8 @@ export const PROPS: Record<PropKind, (s: Shape, rnd: () => number, f: Foliage) =
     // pano esticado entre oito varetas: a borda desce no meio de cada gomo
     s.add(canopy(1.22, 0.46), c, 'fabric', 0, 1.86, 0);
     for (let i = 0; i < 8; i++) s.at(0, 0, 0, i * 0.785, () => void s.add(tube([[0, 2.29, 0.05, 0.009, 0.009], [0, 1.85, 1.2, 0.007, 0.007]], 6), '#b98d5c', 'wood', 0, 0, 0));
-    for (const a of [0.5, 2.6, 4.7]) s.prop('gardenchair', Math.sin(a) * 0.86, 0, Math.cos(a) * 0.86, { ry: a + Math.PI });
+    // neste modelo o encosto é que fica em +Z
+    for (const a of [0.5, 2.6, 4.7]) s.prop('gardenchair', Math.sin(a) * 0.86, 0, Math.cos(a) * 0.86, { ry: a });
   },
   totem: (s) => void s.box(0.95, 0.16, 0.42, '#8d95a1', 0, 0, 0, 'matte').box(0.78, 1.75, 0.2, '#2f3b52', 0, 0.14, 0, 'gloss', undefined, 0.03),
 };
@@ -70,6 +71,8 @@ export function bench(s: Shape): void {
 }
 
 const VARIANTS = 4;
+/** A marca do totem: uma textura só, por mais vezes que a rua seja montada. */
+let brand: ReturnType<typeof paint> | null = null;
 /** As folhas têm material próprio. */
 type Part = Finish | 'foliage';
 const models = new Map<string, Map<Part, BufferGeometry>>();
@@ -173,7 +176,7 @@ export class Exterior {
     // a marca no totem da entrada
     const totem = props.find((p) => p.kind === 'totem');
     if (!totem) return;
-    const map = paint(160, 340, (c) => {
+    const map = (brand ??= paint(160, 340, (c) => {
       c.fillStyle = '#2f3b52';
       c.fillRect(0, 0, 160, 340);
       c.fillStyle = '#ffcf3a';
@@ -185,7 +188,7 @@ export class Exterior {
       c.rotate(-Math.PI / 2);
       c.textAlign = 'center';
       c.fillText('Habblaud', 0, 0, 260);
-    });
+    }));
     for (const side of [0, Math.PI]) {
       const g = patch(-0.36, -0.82, 0.72, 1.64, 1);
       const uv = g.getAttribute('uv');

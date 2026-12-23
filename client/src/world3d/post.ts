@@ -121,6 +121,7 @@ export class Post {
   private readonly bloom = pass(BLOOM, { map: { value: null }, step: { value: new Vector2() }, bright: { value: false } });
   private readonly final: FullScreenQuad;
   private readonly size = new Vector2();
+  private held = false;
 
   private constructor(
     private readonly renderer: WebGLRenderer,
@@ -162,10 +163,11 @@ export class Post {
   }
 
   render(scene: Scene, camera: PerspectiveCamera): void {
+    this.held = true;
     const { renderer, size, small, halo } = this;
     renderer.getDrawingBufferSize(size);
     if (size.x !== this.scene.width || size.y !== this.scene.height) {
-      // em tela Retina o ponto já é miúdo: a metade das amostras custa metade do quadro e quase não se nota
+      // em tela Retina o ponto já é miúdo: metade das amostras economiza uns 15% do quadro e quase não se nota
       this.scene.samples = renderer.getPixelRatio() > 1.4 ? 2 : 4;
       this.scene.setSize(size.x, size.y);
       for (const t of small) t.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
@@ -188,8 +190,16 @@ export class Post {
     this.final.render(renderer);
   }
 
-  dispose(): void {
+  /** Solta as texturas de tela enquanto o acabamento não é usado; o próximo `render` as cria de novo. */
+  free(): void {
+    if (!this.held) return;
+    this.held = false;
     for (const t of [this.scene, ...this.small, ...this.halo]) t.dispose();
+  }
+
+  dispose(): void {
+    this.held = true;
+    this.free();
     for (const p of [this.occlusion, this.soften, this.bloom, this.final]) {
       (p.material as ShaderMaterial).dispose();
       p.dispose();

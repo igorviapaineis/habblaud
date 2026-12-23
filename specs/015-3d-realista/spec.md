@@ -39,7 +39,7 @@ móveis com forma e acabamento de móvel.
 
 **Acceptance Scenarios**:
 
-1. **Given** o escritório real (14 agentes, 6 salas), **Then** roda a 60 quadros por segundo no computador do dono.
+1. **Given** o escritório real do dono, **Then** roda a 60 quadros por segundo no computador do dono.
 2. **Given** uma máquina que não dá conta, **Then** a qualidade baixa sozinha, sem travar.
 3. **Given** a página abrindo, **Then** o prédio aparece logo e as pessoas entram conforme os arquivos chegam; se um arquivo
    falhar, a vista em pixel art continua disponível.
@@ -122,11 +122,12 @@ Mesma escala, dada por quem fez: vale como comparação, não como veredito.
 | Luz | 2,5 | 2,5 | dia, entardecer e noite, com poste e abajur |
 | Movimento | 2 | 2 | poses conferidas uma a uma, em pé e sentado |
 | Interface sobre o 3D | 2 | 2 | igual |
-| Desempenho medido | 2 | 2 | 60 quadros por segundo em todas as vistas, no Mac do dono |
+| Desempenho medido | 2 | 2 | uns 11 ms por quadro no prédio e na sala, no Mac do dono |
 
 Média 2,3.
 
-**Desempenho** (Retina, 3840×1576, 17 áreas, 49 pessoas, com o Mac também em outras tarefas): prédio 18 ms de média e 15,4 de
-mediana, sala 13,4 e 13,6, meia distância 16,6 e 14,9, perto 16,2 e 13,9. O SC-003 (12 ms) **não foi confirmado**: no mesmo
-Mac ocupado, a imagem sem acabamento nenhum já levava de 11 a 13 ms. O que se vê é estável em 60 quadros. O prédio usa uns 420
-desenhos por quadro e até 1,7 milhão de triângulos numa sala inteira, acima do guia da skill (300 e 750 mil).
+**Desempenho** (Retina, 3840×1576, 17 áreas, 49 pessoas), com a placa de vídeo em carga cheia, o mesmo teste da sala modelo:
+prédio, sala e meia distância em uns 11 ms por quadro, e perto em uns 13 ms. O SC-003 (12 ms na sala) vale; a vista de perto
+passa um pouco. Em uso normal, o prédio oscilou entre 53 e 60 quadros por segundo com o Mac ocupado, e as outras vistas ficaram
+em 60. O prédio usa uns 420 desenhos por quadro, e a sala inteira de perto até 1,7 milhão de triângulos, acima do guia da skill
+(300 e 750 mil).

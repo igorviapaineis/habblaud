@@ -156,9 +156,9 @@ export class AreaModel {
   /** Folhas de porta que correm: elevador (0 e 1) e a entrada do corredor. */
   readonly leaves: { id: string; node: Group; x: number; z: number; dx: number; dz: number }[] = [];
   private readonly solid = new Shape();
-  /** Revestimento do pé das quatro paredes, que nunca se mexe: vira uma malha por material. */
   /** Material das folhas (só há no Natal). */
   private leafy: MeshStandardMaterial | null = null;
+  /** Revestimento do pé das quatro paredes, que nunca se mexe: vira uma malha por material. */
   private readonly stubs = new Map<Ground, BufferGeometry[]>();
   private readonly coat = new Map<Ground, MeshStandardMaterial>();
   private readonly flat: { geo: BufferGeometry; into: Group }[] = [];

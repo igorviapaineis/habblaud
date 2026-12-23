@@ -3,8 +3,8 @@
 import { type AnimationAction, AnimationMixer, type Bone, Color, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, type SkinnedMesh, Sphere, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Appearance, HeldItem, Pose } from '../art/api';
-import { type Body, bodyOf, kitOf } from './assets';
-import { type Actor, toneOf } from './cast';
+import { type Body, bodyOf, kitOf, leaveBody, standIn } from './assets';
+import { type Actor, CAST, toneOf } from './cast';
 import { DESK_H } from './furniture';
 import { type Costume, drawCape, drawHat } from './season';
 import { levels, Palette, release, Shape } from './shape';
@@ -263,10 +263,17 @@ interface Arm extends Limb {
 /** O arquivo da pessoa já chegou? O primeiro pedido começa a baixar. */
 export const personReady = (who: Actor): boolean => !!bodyOf(who.file);
 
+/** Se o arquivo de `who` não veio, alguém parecido que já chegou. */
+export function doubleOf(who: Actor): Actor | undefined {
+  const file = standIn(who.file, CAST.filter((p) => p.look === who.look).map((p) => p.file));
+  return CAST.find((p) => p.file === file);
+}
+
 export class Person {
   /** Pés na origem, olhando para +Z. */
   readonly root = new Group();
   private readonly palette = new Palette();
+  private readonly body: Body;
   private readonly rig: Object3D;
   private readonly mixer: AnimationMixer;
   private readonly sex: 'f' | 'm';
@@ -290,7 +297,8 @@ export class Person {
   private readonly height: number;
 
   constructor(readonly look: Appearance, who: Actor, readonly costume?: Costume) {
-    const body = bodyOf(who.file) as Body;
+    const body = (this.body = bodyOf(who.file) as Body);
+    body.users++;
     this.sex = who.look;
     this.rig = clone(body.scene);
     this.root.add(this.rig);
@@ -487,7 +495,7 @@ export class Person {
   }
 
   dispose(): void {
-    // a malha e as texturas da pessoa são de todos que têm o mesmo corpo; os adereços são só dela
+    // a malha e as texturas da pessoa são de todos que têm o mesmo corpo (leaveBody); os adereços são só dela
     this.root.traverse((o) => {
       if (o instanceof Mesh && !(o as SkinnedMesh).isSkinnedMesh) o.geometry.dispose();
     });
@@ -495,5 +503,6 @@ export class Person {
     this.mixer.stopAllAction();
     this.palette.dispose();
     this.root.removeFromParent();
+    leaveBody(this.body);
   }
 }

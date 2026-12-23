@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const BASE = '/assets/3d/';
 /** Superfícies que ladrilham, com o relevo em `<nome>_n`. */
-export const TILES = ['wood', 'wood_dark', 'brick', 'plaster', 'carpet', 'rug', 'marble', 'terrazzo', 'grass', 'sidewalk', 'street'] as const;
+export const TILES = ['wood', 'wood_dark', 'brick', 'plaster', 'carpet', 'marble', 'terrazzo', 'grass', 'sidewalk', 'street'] as const;
 export type Tile = (typeof TILES)[number];
 
 export interface Kit {
@@ -24,6 +24,8 @@ export interface Kit {
 
 export interface Body {
   scene: Object3D;
+  /** Quantas pessoas na tela usam este corpo. */
+  users: number;
   /** Cor média da roupa de cima, em RGB de 0 a 255. */
   top: [number, number, number];
   /** Caixa da cabeça com o cabelo, em metros, com a pessoa parada. */
@@ -103,14 +105,17 @@ function joined(near: BufferGeometry, far: BufferGeometry): BufferGeometry {
 }
 
 const bodies = new Map<string, Body | null>();
+/** Corpos cujo arquivo não veio na última tentativa. */
+const missing = new Set<string>();
 
 /** A pessoa `name`, ou null enquanto o arquivo dela não chega (o primeiro pedido começa a baixar). */
 export function bodyOf(name: string): Body | null {
   const have = bodies.get(name);
   if (have !== undefined) return have;
   bodies.set(name, null);
-  gltf.loadAsync(`${BASE}people/${name}.glb`).then(
-    (g: GLTF) => {
+  gltf
+    .loadAsync(`${BASE}people/${name}.glb`)
+    .then((g: GLTF) => {
       // as medidas vêm na malha
       let extras = {} as Pick<Body, 'top' | 'skull'>;
       const part = new Map<string, Mesh>();
@@ -121,13 +126,29 @@ export function bodyOf(name: string): Body | null {
       const [near, far] = [part.get('corpo')!, part.get('longe')!];
       near.geometry = joined(near.geometry, far.geometry);
       far.removeFromParent();
-      bodies.set(name, { scene: g.scene, top: extras.top, skull: extras.skull });
-    },
-    (err) => {
+      bodies.set(name, { scene: g.scene, users: 0, top: extras.top, skull: extras.skull });
+      missing.delete(name);
+    })
+    .catch((err) => {
       console.error('[world3d]', err);
+      missing.add(name);
       // tenta de novo mais tarde, sem martelar o servidor
       setTimeout(() => bodies.delete(name), 15000);
-    },
-  );
+    });
   return null;
+}
+
+/** O arquivo de `name` falhou: um dos `others` que já chegou, para o agente não sumir do prédio. */
+export const standIn = (name: string, others: readonly string[]): string | undefined => (missing.has(name) ? others.find((n) => bodies.get(n)) : undefined);
+
+/** Alguém deixou de usar o corpo: sem ninguém, a malha e as texturas saem da placa de vídeo (e voltam sozinhas se preciso). */
+export function leaveBody(b: Body): void {
+  if (--b.users) return;
+  b.scene.traverse((o) => {
+    if (!(o as Mesh).isMesh) return;
+    const { geometry, material } = o as Mesh<BufferGeometry, MeshStandardMaterial>;
+    geometry.dispose();
+    material.map?.dispose();
+    material.normalMap?.dispose();
+  });
 }

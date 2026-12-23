@@ -483,7 +483,7 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     // lateral recortada: base, painel, tela recuada e letreiro
     const side = new Shape2([[-0.44, 0], [0.24, 0], [0.24, 0.8], [0.37, 0.9], [0.34, 0.98], [0.1, 1.05], [-0.04, 1.6], [0.16, 1.68], [0.16, 1.9], [-0.44, 1.9]].map(([z, y]) => new Vector2(z, y)));
     const edge = () => new ExtrudeGeometry(side, { depth: 0.022, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 4 });
-    for (const x of [-0.4, 0.4]) s.add(edge(), c, 'gloss', x - 0.011, 0, 0, { ry: Math.PI / 2, sx: -1 });
+    for (const x of [-0.4, 0.4]) s.add(edge(), c, 'gloss', x + 0.011, 0, 0, { ry: -Math.PI / 2 });
     s.slab(0.78, 0.8, 0.6, mix(c, '#0d0a16', 0.45), 0, 0.02, -0.1, 'matte').slab(0.78, 1.05, 0.3, mix(c, '#0d0a16', 0.45), 0, 0.82, -0.28, 'matte');
     s.box(0.78, 0.56, 0.03, '#0f1118', 0, 1.05, 0.0, 'gloss', { rx: -0.3 }, 0.01).box(0.78, 0.19, 0.04, '#f0b85a', 0, 1.695, 0.12, 'glow', undefined, 0.008).slab(0.5, 0.075, 0.004, '#8f2a4c', 0, 1.75, 0.142);
     s.box(0.78, 0.04, 0.3, '#1b1d25', 0, 0.9, 0.2, 'gloss', { rx: 0.24 }, 0.01);

@@ -12,7 +12,6 @@ const LIST = {
   armchair: ['modern_arm_chair_01', /./, 2600, 512], lounge: ['mid_century_lounge_chair', /./, 2600, 512], coffee: ['modern_coffee_table_01', /./, 1200, 512],
   lamp: ['desk_lamp_arm_01', /./, 3600, 256, 0.02], ficus: ['potted_plant_01', /stem|pot$|leaves/, 6500, 512], philodendron: ['potted_plant_02', /./, 5000, 512], aloe: ['potted_plant_04', /./, 1800, 512],
   pachira: ['pachira_aquatica_01', /_d$/, 6500, 512], calathea: ['calathea_orbifolia_01', /_a$/, 2600, 512], credenza: ['modern_wooden_cabinet', /./, 3600, 512, 0.2], cabinet: ['drawer_cabinet', /./, 3200, 512],
-  books: ['book_encyclopedia_set_01', /./, 1800, 512, 1], steeldesk: ['metal_office_desk', /./, 2800, 512], pads: ['office_notepads', /./, 400, 256],
   streetlamp: ['street_lamp_01', /./, 1500, 256, 0.02], gardentable: ['outdoor_table_chair_set_01', /table$/, 1200, 256], gardenchair: ['outdoor_table_chair_set_01', /chair_01$/, 1500, 256], rock: ['rock_07', /./, 260, 256, 0.1],
 };
 const slots = new Map(), S = 512, COLS = 6; const parts = [];

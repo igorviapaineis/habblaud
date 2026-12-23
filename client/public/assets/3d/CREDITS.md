@@ -37,3 +37,11 @@ SOFTWARE.
 ## Móveis, plantas e superfícies / Furniture, plants and surfaces: `props.glb`, `tiles/`
 
 Poly Haven, https://polyhaven.com, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+- Modelos / Models (`props.glb`): modern_arm_chair_01, mid_century_lounge_chair, modern_coffee_table_01, desk_lamp_arm_01,
+  potted_plant_01, potted_plant_02, potted_plant_04, pachira_aquatica_01, calathea_orbifolia_01, modern_wooden_cabinet,
+  drawer_cabinet, street_lamp_01, outdoor_table_chair_set_01, rock_07.
+- Folhas e flores / Leaves and flowers (`tiles/foliage.webp`): island_tree_02, periwinkle_plant, pine_tree_01, flower_gazania,
+  flower_empodium, dandelion_01.
+- Superfícies / Surfaces (`tiles/`): laminate_floor_02, herringbone_parquet, red_brick, beige_wall_001, dirty_carpet, marble_01,
+  terrazzo_tiles, sparse_grass, concrete_pavement, asphalt_02, teak_veneer, rough_linen, poly_wool_herringbone, leather_white.

@@ -52,4 +52,38 @@ describe('quem é quem no prédio', () => {
     x.sync([...crew(12).slice(8), ...people]);
     expect(faces(x)).toEqual(before);
   });
+
+  it('quem muda de sala conta na sala nova: o novato igual a ele ganha outro rosto', () => {
+    for (let i = 0; i < 50; i++) {
+      const c = new Casting();
+      const [a] = crew(1, 'antiga').map((p) => ({ ...p, appearance: appearanceFromSeed(i) as Appearance }));
+      c.sync([a]);
+      a.roomId = 'nova';
+      const b = { ...a, id: 'novato', appearance: { ...a.appearance } };
+      c.sync([a, b]);
+      expect(c.of('novato').file).not.toBe(c.of(a.id).file);
+    }
+  });
+
+  it('o rosto continua o mesmo ao reabrir a página, mesmo sem os colegas', () => {
+    const box = new Map<string, string>();
+    const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
+    for (let k = 0; k < 60; k++) {
+      box.clear();
+      const people = crew(8).map((p, i) => ({ ...p, appearance: appearanceFromSeed(k * 1000 + i) as Appearance }));
+      const first = new Casting(store);
+      first.sync(people);
+      const again = new Casting(store);
+      again.sync(people.slice(5).map((p) => ({ ...p, appearance: { ...p.appearance } })));
+      for (const p of people.slice(5)) expect(again.of(p.id).file).toBe(first.of(p.id).file);
+    }
+  });
+
+  it('o que está guardado errado, ou sem espaço para guardar, não atrapalha', () => {
+    for (const junk of ['{', '{"a":1}', '[["a0",0,"Ninguem"],7]']) {
+      const c = new Casting({ getItem: () => junk, setItem: () => { throw new Error('cheio'); } });
+      c.sync(crew(3));
+      expect(c.of('a0')).toBeDefined();
+    }
+  });
 });

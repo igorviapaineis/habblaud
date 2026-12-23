@@ -2,7 +2,7 @@
 import { mkdirSync, existsSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import sharp from 'sharp';
 const H = { headers: { 'User-Agent': 'asset-fetch/1.0' } }, OUT = '../out/tiles'; mkdirSync(OUT, { recursive: true }); mkdirSync('../src/tex', { recursive: true });
-const want = ['laminate_floor_02', 'herringbone_parquet', 'red_brick', 'beige_wall_001', 'painted_plaster_wall', 'teak_veneer', 'walnut_veneer_02', 'rough_linen', 'leather_white', 'dirty_carpet', 'poly_wool_herringbone', 'marble_01', 'terrazzo_tiles', 'sparse_grass', 'wood_floor', 'concrete_pavement', 'asphalt_02', 'granite_tile'];
+const want = ['laminate_floor_02', 'herringbone_parquet', 'red_brick', 'beige_wall_001', 'teak_veneer', 'rough_linen', 'leather_white', 'dirty_carpet', 'poly_wool_herringbone', 'marble_01', 'terrazzo_tiles', 'sparse_grass', 'concrete_pavement', 'asphalt_02'];
 await Promise.all(want.map(async (k) => { const f = await (await fetch('https://api.polyhaven.com/files/' + k, H)).json(); await Promise.all([['Diffuse', 'cor'], ['nor_gl', 'nor']].map(async ([m, n]) => { const p = `../src/tex/${k}_${n}.jpg`; if (existsSync(p)) return; const key = f[m] ? m : Object.keys(f).find((x) => /diff|col/i.test(x)); const r = await fetch(f[key]['1k'].jpg.url, H); writeFileSync(p, Buffer.from(await r.arrayBuffer())); })); }));
 const raw = async (k, n, px) => sharp(`../src/tex/${k}_${n}.jpg`).resize(px, px, { kernel: 'lanczos3' }).removeAlpha().raw().toBuffer();
 const kb = [];
@@ -15,7 +15,7 @@ const tone = async (k, px, hex, gain, keep) => { const a = await raw(k, 'cor', p
 const photo = (k, px = 1024, f = (s) => s) => f(sharp(`../src/tex/${k}_cor.jpg`).resize(px, px));
 await Promise.all([
   save('wood', photo('laminate_floor_02'), 'laminate_floor_02'), save('wood_dark', photo('herringbone_parquet'), 'herringbone_parquet'), save('brick', photo('red_brick'), 'red_brick'),
-  save('plaster', await grey('beige_wall_001', 512, 1), 'beige_wall_001'), save('carpet', await grey('dirty_carpet', 512, 0.5), 'dirty_carpet'), save('rug', await grey('poly_wool_herringbone', 512, 0.6), 'poly_wool_herringbone'),
+  save('plaster', await grey('beige_wall_001', 512, 1), 'beige_wall_001'), save('carpet', await grey('dirty_carpet', 512, 0.5), 'dirty_carpet'),
   save('marble', await tone('marble_01', 1024, '#c9c2b6', 0.9, 0.35), 'marble_01'), save('terrazzo', await tone('terrazzo_tiles', 1024, '#cfcac2', 0.7, 0.7), 'terrazzo_tiles'), save('grass', await tone('sparse_grass', 1024, '#66794b', 0.75, 0.4), 'sparse_grass'), save('sidewalk', await tone('concrete_pavement', 1024, '#b7b0a4', 0.8, 0.5), 'concrete_pavement'), save('street', await tone('asphalt_02', 1024, '#5c5e63', 0.6, 0.4), 'asphalt_02'),
 ]);
 // camadas: inclinação em x e y (0,5 = plano) e tom com média 0,5

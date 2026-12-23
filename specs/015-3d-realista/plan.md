@@ -53,18 +53,27 @@ rua, Natal e Halloween.
 
 ## O que mudou ao levar para o prédio
 
-- **Elenco** (`cast.ts`): 23 pessoas. Quem já ganhou um rosto fica com ele; repetir alguém na mesma sala custa caro na conta.
+- **Elenco** (`cast.ts`): 23 pessoas. Quem já ganhou um rosto fica com ele, e a escolha é guardada no navegador: ela depende de
+  quem estava na sala, então recalcular daria outro rosto. Em outro navegador, o mesmo agente pode ter outro. Repetir alguém na
+  mesma sala custa caro na conta, mas ainda acontece quando os outros seriam bem menos parecidos.
   A pele é levada ao tom do agente por uma multiplicação com limite.
 - **Plantas** (`foliage.ts`): folhas fotografadas em cartões, com a normal apontando para fora da copa. O pinheiro de Natal e o
   festão usam os mesmos ramos.
 - **Duas malhas por peça** (`levels` em `shape.ts`): a simplificada entra quando o erro dela não chega a dois pixels. A sombra
   do sol usa sempre a simplificada.
-- **Bordas** (`post.ts`): 4 amostras em tela comum e 2 em Retina. Com 4 em Retina, só isso custava uns 16 ms por quadro.
-- **Degraus** (`quality.ts`): acabamento, nitidez de Retina e, por fim, a pixel art. Só desce. `?simples=1` e `?simples=2` abrem
+- **Bordas** (`post.ts`): 4 amostras em tela comum e 2 em Retina, onde isso leva o quadro da sala de 13,3 para 11,4 ms.
+- **Degraus** (`quality.ts`): acabamento, nitidez de Retina e, por fim, a pixel art. Só desce. Antes de descer, doze quadros sem
+  desenhar dizem se quem está lento é o navegador (economia de bateria prende em 30 quadros por segundo). Rascunho ou anexo por
+  mandar segura a troca para a pixel art (aviso `habblaud:reload`, que a caixa de mensagem pode recusar). `?simples=1` e `?simples=2` abrem
   a página nos degraus de baixo.
 - **Mão** (`handTurn` em `person.ts`): a base do giro precisa ser destra. Espelhada, os dedos ficavam dobrados em toda pose.
+
+- **Arquivo que não chega:** passados 15 segundos, a página abre em pixel art e a próxima visita tenta de novo. Se falta só o
+  arquivo de uma pessoa, o agente usa o corpo de alguém parecido, e o balão e o clique valem desde o começo.
+- **Memória de vídeo:** o corpo que ninguém usa e as texturas do acabamento desligado saem da placa.
 
 ## Não conferido
 
 - Celular, Safari e notebook fraco.
-- A volta sozinha para a pixel art numa máquina que de fato não dá conta: só os testes e os degraus forçados pelo endereço.
+- A volta sozinha para a pixel art numa máquina que de fato não dá conta: só com a lentidão simulada
+  no navegador.
