@@ -1,9 +1,10 @@
-import { Mesh, Vector3 } from 'three';
+import { BoxGeometry, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { TILE } from '../art/api';
 import { layoutExterior } from '../world/layout/exterior';
-import { heightMap, TALL } from './light';
-import { bevelBox, levels, Shape, simplify } from './shape';
+import { heightMap, kindOf, TALL, UV_STEPS } from './light';
+import { slopes } from './pattern';
+import { bevelBox, lay, levels, Shape, simplify } from './shape';
 
 describe('caixa chanfrada', () => {
   const g = bevelBox(1, 0.5, 2, 0.05);
@@ -27,13 +28,41 @@ describe('caixa chanfrada', () => {
 });
 
 describe('acabamentos no mesmo material', () => {
-  it('fosco, brilhante e metal viram uma malha, com a aspereza no quarto canal da cor', () => {
+  it('tudo que é opaco vira uma malha, com o acabamento no quarto canal da cor', () => {
     const s = new Shape();
-    s.slab(1, 1, 1, '#ffffff', 0, 0, 0, 'matte').slab(1, 1, 1, '#ffffff', 2, 0, 0, 'gloss').slab(1, 1, 1, '#ffffff', 4, 0, 0, 'metal').slab(1, 1, 1, '#ffffff', 6, 0, 0, 'wood');
+    s.slab(1, 1, 1, '#ffffff', 0, 0, 0, 'matte').slab(1, 1, 1, '#ffffff', 2, 0, 0, 'gloss').slab(1, 1, 1, '#ffffff', 4, 0, 0, 'metal').slab(1, 1, 1, '#ffffff', 6, 0, 0, 'leaf');
     const out = s.geometries();
-    expect([...out.keys()]).toEqual(['matte', 'wood']);
+    expect([...out.keys()]).toEqual(['matte', 'leaf']);
     const c = out.get('matte')!.getAttribute('color');
-    expect([0, 36, 72].map((i) => c.getW(i))).toEqual([0.75, 0.22, 0].map((v) => expect.closeTo(v, 2)));
+    expect([0, 36, 72].map((i) => Math.round(c.getW(i) * 255))).toEqual([kindOf('matte'), kindOf('gloss'), kindOf('metal')]);
+  });
+
+  it('o padrão tem o mesmo tamanho em toda peça e corre no comprimento dela', () => {
+    for (const size of [[2, 0.1, 0.1], [0.1, 2, 0.1], [0.1, 0.1, 2], [0.5, 0.1, 0.1]] as const) {
+      const uv = lay(new BoxGeometry(...size).toNonIndexed(), new Vector3(1, 1, 1), 1, 0);
+      const span = (k: number) => {
+        const list = Array.from({ length: uv.length / 2 }, (_, i) => uv[i * 2 + k] / UV_STEPS);
+        return Math.max(...list) - Math.min(...list);
+      };
+      expect(span(0)).toBeCloseTo(Math.max(...size), 1);
+      expect(span(1)).toBeCloseTo(0.1, 1);
+    }
+  });
+
+  it('a escala da peça conta na medida do padrão', () => {
+    const uv = lay(new BoxGeometry(1, 0.1, 0.1).toNonIndexed(), new Vector3(3, 1, 1), 1, 0);
+    expect(Math.max(...uv) - Math.min(...uv)).toBe(3 * UV_STEPS);
+  });
+});
+
+describe('relevo', () => {
+  it('a inclinação aponta para o lado que sobe, e o plano fica no meio', () => {
+    const out = new Uint8Array(4 * 4 * 4);
+    slopes([0, 0.2, 0, 0].flatMap((v) => [v, v, v, v]), 4, 4, out);
+    // sobe da linha 0 para a 1 e desce da 1 para a 2; ao longo de u nada muda
+    expect(out[1]).toBeGreaterThan(128);
+    expect(out[2 * 16 + 1]).toBeLessThan(127);
+    for (let i = 0; i < 16; i++) expect(out[i * 4]).toBe(128);
   });
 });
 

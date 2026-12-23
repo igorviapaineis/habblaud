@@ -54,6 +54,7 @@ import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
 import { Person } from './person';
+import { closeUp, reliefAt } from './light';
 import { detail, paint } from './shape';
 import { WALL_H } from './surface';
 import { direction, fitDistance, standOf, type Vec } from './view';
@@ -907,6 +908,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (selection?.type === 'agent' && !sim.chars.has(selection.id)) setSelection(null);
     if (selection?.type === 'room' && !sim.rooms.has(selection.id)) setSelection(null);
     detail.far = pxPerTile(d) < FAR;
+    closeUp.value = reliefAt(pxPerTile(d) * renderer.getPixelRatio());
     renderer.info.reset();
     renderer.render(scene, camera);
     hud.draw(now, dt, options, { agent: selection?.type === 'agent' ? selection.id : null, hover });

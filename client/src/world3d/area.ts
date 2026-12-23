@@ -194,7 +194,7 @@ export class AreaModel {
     for (const f of extra) add(f, -Infinity, Infinity);
     for (const [kind, list] of byKind) {
       const s = groundOf(kind);
-      const m = new Mesh(mergeGeometries(list)!, this.palette.add(new MeshStandardMaterial({ map: s.map, roughness: s.roughness, vertexColors: true })));
+      const m = new Mesh(mergeGeometries(list)!, this.palette.add(new MeshStandardMaterial({ map: s.map, normalMap: s.normalMap, roughness: s.roughness, vertexColors: true })));
       for (const g of list) g.dispose();
       m.receiveShadow = true;
       this.root.add(m);
@@ -428,7 +428,7 @@ export class AreaModel {
     const { season } = this.info;
     if (season !== 'none' && side === 'north') for (const { a, b } of spans) put(high, () => drawGarland(high, season, a + 0.1, b - 0.1, WALL_H - STUB));
     for (const { style, low, high: tall } of cloth.values()) {
-      const mat = this.palette.add(new MeshStandardMaterial({ map: wallpaper(style), roughness: 0.92 }));
+      const mat = this.palette.add(new MeshStandardMaterial({ ...wallpaper(style), roughness: 0.92 }));
       for (const [list, into] of [[low, this.root], [tall, upper]] as const) {
         if (!list.length) continue;
         const m = new Mesh(mergeGeometries(list)!, mat);
