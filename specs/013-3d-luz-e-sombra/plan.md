@@ -2,25 +2,28 @@
 
 **Branch**: `feat/3d-luz-e-sombra` | **Date**: 2026-12-22 | **Spec**: [spec.md](./spec.md)
 
-## Medido antes de mudar
+## Medido
 
-Apple M2, Chrome, build de produção, modo demonstração, 14 salas, 62 pessoas, 22h30, janela de 1837 x 780.
+Apple M2, Chrome, build de produção, modo demonstração, 14 salas, 62 pessoas, 22h30, janela de 1837 x 780. Tempo da placa de
+vídeo por quadro, com o mesmo quadro desenhado cinco vezes seguidas: sem carga, o aparelho baixa o ritmo e o tempo não diz
+nada (foi o erro da primeira medição, que parecia mostrar que pixel não custava).
 
-| Vista | Densidade | Script por quadro | Placa de vídeo (média / 90%) | Chamadas de desenho | Triângulos |
-|---|---|---|---|---|---|
-| Prédio | 1 | 3,5 ms | 6,6 / 11,0 ms | 750 a 905 | 1,32 milhão |
-| Prédio | 2 | 3,9 ms | 7,3 / 12,6 ms | 757 a 915 | 2,20 milhões (com o passe da sombra) |
-| Sala | 1 | 2,6 ms | 4,2 / 9,3 ms | 264 a 375 | 0,72 milhão |
-| Sala | 2 | 3,7 ms | 6,6 / 15,2 ms | 265 a 376 | 1,47 milhão (com o passe da sombra) |
+| Vista | Densidade | Antes | Depois |
+|---|---|---|---|
+| Prédio | 1 | 6,1 ms | 4,9 ms |
+| Prédio | 2 | 11,3 ms | 11,1 ms |
+| Sala | 1 | 3,8 ms | 4,1 ms |
+| Sala | 2 | 12,2 ms | 13,0 ms |
 
-Quatro vezes mais pixels custam só 10% a mais no prédio: o peso está nos triângulos, nas chamadas e no passe da sombra do
-sol. Conta nova por pixel cabe; malha nova, não.
+Triângulos por quadro com o prédio na tela: de 1,27 para 0,52 milhão (com o passe da sombra, de 2,13 para 0,93). Na sala, a
+sombra e a luz novas custam de 5 a 6%.
 
 ## Desenho
 
-1. **Biblioteca.** Three.js 0.188 num commit só dela. A luz do céu passou a refletir nos materiais: a intensidade dela
-   desce para a imagem ficar como estava.
+1. **Biblioteca.** Three.js 0.188 num commit só dela. A luz do céu passou a refletir nos materiais, e cada lâmpada soma
+   brilho em todo pixel: céu e preenchimento viram contas de uma linha no material, e só o sol fica como lâmpada.
 2. **Menos triângulos.** A caixa de canto arredondado passa de 108 para 44 triângulos, com um chanfro só e normais macias.
+   Cada malha guarda também uma versão simplificada, usada de longe e sempre no passe da sombra do sol.
 3. **Menos chamadas.** Fosco, brilhante e metal viram um material só. A aspereza vai no quarto canal da cor do vértice, que
    não era usado, e as pessoas passam a ter o brilho certo em cada peça.
 4. **Sombra de contato.** Cada área ganha um mapa de alturas visto de cima (o topo dos móveis), desfocado. No pixel, quem

@@ -8,7 +8,7 @@ import { hash32, mulberry32 } from '../../../shared/hash';
 import { CORRIDOR_Y, SOUTH_Y } from '../world/constants';
 import { layoutExterior, slotShell, type SlotShell } from '../world/layout/exterior';
 import type { AreaLayout, ExteriorProp, FloorPatch, TileRect } from '../world/layout/types';
-import { type Finish, paint, Palette, release, Shape } from './shape';
+import { type Finish, levels, paint, Palette, release, Shape } from './shape';
 import { type Ground, groundOf, patch } from './surface';
 
 /** Quanto a rua e a calçada seguem além do terreno, até sumir na névoa. */
@@ -167,7 +167,7 @@ export class Exterior {
     for (const [key, list] of groups) {
       const [kind, v] = key.split(':') as [PropKind, string];
       for (const [finish, geo] of model(kind, Number(v))) {
-        const mesh = new InstancedMesh(geo, this.palette.get(finish), list.length);
+        const mesh = levels(new InstancedMesh(geo, this.palette.get(finish), list.length), 0.16);
         list.forEach((p, i) => {
           const rnd = mulberry32(p.seed);
           const natural = kind === 'tree' || kind === 'pine' || kind === 'bush' || kind === 'rock';

@@ -34,7 +34,8 @@ const pick = <T,>(rnd: () => number, list: readonly T[]): T => list[Math.floor(r
 
 /** Folha comprida que nasce em (0,0,0), sobe e cai para +Z. */
 function blade(len: number, width: number, bend: number): BufferGeometry {
-  const g = new PlaneGeometry(width, len, 2, 7);
+  // folha miúda não precisa de curva fina: uma planta tem mais de cem
+  const g = new PlaneGeometry(width, len, 2, len > 0.3 ? 7 : 3);
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const t = p.getY(i) / len + 0.5;

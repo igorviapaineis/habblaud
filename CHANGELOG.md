@@ -16,6 +16,9 @@ do meio (0.**3**.0).
   noite, os enfeites de Natal e Halloween e as festas de hoje. Vem ligado. Quem preferir a vista em pixel art, mais leve,
   desliga em **Configurações › Escritório › Escritório em 3D**, e a escolha fica salva no navegador. Se o navegador não
   der conta do 3D, a página volta sozinha para a pixel art.
+- **Luz e sombra no 3D:** à noite, os abajures clareiam o piso, as paredes, os móveis e quem está perto deles, e os postes
+  clareiam a calçada, a cerca viva e os carros. Os móveis fazem sombra no tapete, no chão e nos objetos em volta, e o
+  prédio inteiro na tela pesa menos no computador.
 - **Fila de decisão nas Pendências (modo equipe):** primeiro as perguntas e o que está travado, depois as revisões, as
   suas tarefas e o que você pediu a outras pessoas, sempre da mais antiga para a mais nova. Cada revisão diz qual agente
   entregou, e dá para filtrar por agente. Depois de decidir uma, a seguinte abre sozinha; "Próxima" passa adiante sem

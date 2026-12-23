@@ -5,7 +5,6 @@ import {
   DirectionalLight,
   Fog,
   Group,
-  HemisphereLight,
   Mesh,
   MeshBasicMaterial,
   MOUSE,
@@ -55,7 +54,7 @@ import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
 import { Person } from './person';
-import { paint } from './shape';
+import { detail, paint } from './shape';
 import { WALL_H } from './surface';
 import { direction, fitDistance, standOf, type Vec } from './view';
 
@@ -71,6 +70,11 @@ const MAX_FAILED = 10;
 /** Placa de vídeo parada (ms): o navegador costuma devolvê-la sozinho; passou disto, volta para a vista de sempre. */
 const MAX_LOST = 5000;
 const SUN = 2.5;
+/** Força do abajur e do poste (light.ts). */
+const LAMP = 6;
+const POST = 9;
+/** Abaixo disto (pixels por tile), as malhas simplificadas bastam: um tile de prédio inteiro tem uns 14. */
+const FAR = 24;
 const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 /** Lado do mapa de sombras (px). */
 const SHADOW = 2048;
@@ -79,6 +83,7 @@ const PERSON_SHADOW = 45;
 /** Tempo por quadro para montar salas novas (ms): o prédio aparece aos poucos, sem travar. */
 const BUILD_BUDGET = 10;
 const DARK: Rgb = [104, 104, 128];
+const BLACK: Rgb = [0, 0, 0];
 const TV: ScreenMode[] = ['browser', 'idle', 'chat', 'code'];
 
 interface Actor {
@@ -164,10 +169,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   sun.shadow.mapSize.set(SHADOW, SHADOW);
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 4;
-  // o lado que o sol não alcança: sem isso, as paredes sul e leste (erguidas quando a câmera gira) ficam cinza
-  const bounce = new DirectionalLight('#ffe3c2', 0.7);
-  bounce.position.set(-8, 7, -9);
-  scene.add(sun, sun.target, new HemisphereLight('#fff0dc', '#b98a5e', 0.76), bounce);
+  // o resto da luz (céu, preenchimento, luminárias) está em light.ts
+  scene.add(sun, sun.target);
 
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   const controls = new OrbitControls(camera, canvas);
@@ -442,25 +445,28 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       a.model.palette.power(a.lit);
       a.model.views.tint(outside);
       const k = a.lit * (0.25 + ambient.night * 0.6);
-      for (const l of a.model.lamps) {
+      a.model.lamps.forEach((l, i) => {
         glow.bulb(l.x, 1.56, l.z, 1.5, '#ffcf7a', k);
-        glow.pool(l.x, l.z, 3.8, 3.8, '#ffb95e', k * 0.7);
-      }
+        a.model.palette.lamp(i, l.x, 1.5, l.z, k * LAMP);
+      });
     }
     cars.palette.tint(outside);
     if (cars.sync(sim.street.cars, glow, ambient.night, now)) motion = true;
-    if (ambient.night > 0.05)
-      for (const l of exterior?.lamps ?? []) {
-        glow.bulb(l.x, 2.85, l.z, 2.4, '#ffd08a', ambient.night);
-        glow.pool(l.x, l.z, 7, 7, '#ffbe6a', ambient.night * 0.75);
-      }
-    exterior?.palette.power(0.25 + ambient.night);
+    if (exterior) {
+      const { lamps, palette } = exterior;
+      if (ambient.night > 0.05) for (const l of lamps) glow.bulb(l.x, 2.85, l.z, 2.4, '#ffd08a', ambient.night);
+      // os postes ficam em fila, com o mesmo espaço entre eles
+      if (lamps.length > 1) palette.lamp(0, lamps[0].x, 2.75, lamps[0].z, ambient.night * POST, lamps[1].x - lamps[0].x, lamps.length - 1);
+      palette.power(0.25 + ambient.night);
+      cars.palette.follow(palette);
+    }
     if (effects.sync(sim, now, glow)) motion = true;
   };
 
   /** Cor de multiplicação de uma área (a conta de Lighting.areaColor, da vista em pixel art). */
   const lightOf = (a: Area, amb: Ambient): Rgb => {
-    if (a.room) return mixRgb(DARK, amb.inside, a.lit);
+    // à noite a sala baixa um pouco, para o abajur aparecer
+    if (a.room) return mixRgb(DARK, mixRgb(amb.inside, BLACK, amb.night * 0.2), a.lit);
     if (a.layout.kind === 'corridor') return mixRgb(amb.inside, amb.dim, 0.18);
     return mixRgb(amb.dim, amb.inside, a.lit);
   };
@@ -540,7 +546,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       a.depth = camera.position.distanceTo(p);
       a.body.shadow = a.depth < PERSON_SHADOW;
       const area = areaAt(p.x, p.z);
-      a.body.tint(area && ambient ? rgb(lightOf(area, ambient)) : outside);
+      a.body.light(area && ambient ? rgb(lightOf(area, ambient)) : outside, area ? area.model.palette : exterior?.palette);
       toScreen(p.x, 0, p.z, a.feet);
       toScreen(p.x, a.body.top + 0.1, p.z, a.head);
       hud.person(ch, { x: a.head.x, y: a.head.y, feetX: a.feet.x, feetY: a.feet.y, w: pxPerTile(a.depth) * 0.6, depth: a.depth });
@@ -890,6 +896,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (hud.particles.count) motion = true;
     if (selection?.type === 'agent' && !sim.chars.has(selection.id)) setSelection(null);
     if (selection?.type === 'room' && !sim.rooms.has(selection.id)) setSelection(null);
+    detail.far = pxPerTile(d) < FAR;
     renderer.info.reset();
     renderer.render(scene, camera);
     hud.draw(now, dt, options, { agent: selection?.type === 'agent' ? selection.id : null, hover });
