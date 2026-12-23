@@ -51,14 +51,20 @@ rua, Natal e Halloween.
   0.188 para WebGL. Meia resolução, oito amostras, com a profundidade guardada ao lado para o desfoque.
 - **Cor da cena em 11 bits por canal** (`UnsignedInt101111Type`): metade da banda da meia precisão, sem diferença visível.
 
-## Falta para o prédio inteiro
+## O que mudou ao levar para o prédio
 
-- Elenco maior, primeiro nos tons de pele que faltam, com desempate para não repetir a mesma pessoa numa sala.
-- Árvores, arbustos, carros, copa, banheiro, recepção, sala de jogos e as festas (Natal e Halloween).
-- Gramado: de longe a repetição da foto aparece.
-- Qualidade que baixa sozinha em máquina fraca, e sem o acabamento no modo de economia.
-- Menos triângulos no prédio visto de longe.
-- Teste de suporte da placa de vídeo ao acabamento da imagem (`post.ts`): sem ele, a cena sai direto em vez de tela preta.
-- Poses no sofá, pufe e banco e objetos na mão, ainda não vistos na tela.
-- Testes de personagem e de luz reescritos (os antigos medem o boneco que saiu), limpeza do código que sobrou e créditos
-  com as licenças, antes de qualquer push: o repositório é público.
+- **Elenco** (`cast.ts`): 23 pessoas. Quem já ganhou um rosto fica com ele; repetir alguém na mesma sala custa caro na conta.
+  A pele é levada ao tom do agente por uma multiplicação com limite.
+- **Plantas** (`foliage.ts`): folhas fotografadas em cartões, com a normal apontando para fora da copa. O pinheiro de Natal e o
+  festão usam os mesmos ramos.
+- **Duas malhas por peça** (`levels` em `shape.ts`): a simplificada entra quando o erro dela não chega a dois pixels. A sombra
+  do sol usa sempre a simplificada.
+- **Bordas** (`post.ts`): 4 amostras em tela comum e 2 em Retina. Com 4 em Retina, só isso custava uns 16 ms por quadro.
+- **Degraus** (`quality.ts`): acabamento, nitidez de Retina e, por fim, a pixel art. Só desce. `?simples=1` e `?simples=2` abrem
+  a página nos degraus de baixo.
+- **Mão** (`handTurn` em `person.ts`): a base do giro precisa ser destra. Espelhada, os dedos ficavam dobrados em toda pose.
+
+## Não conferido
+
+- Celular, Safari e notebook fraco.
+- A volta sozinha para a pixel art numa máquina que de fato não dá conta: só os testes e os degraus forçados pelo endereço.

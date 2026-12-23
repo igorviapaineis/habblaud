@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/3d-refeito`
 **Created**: 2026-12-23
-**Status**: Em andamento (sala modelo primeiro)
+**Status**: Prédio inteiro pronto (sala modelo aprovada em 23/12/2026); falta a aprovação do dono para publicar
 **Input**: pedido do dono: o 3D "ainda está longe da qualidade do The Sims 2"; refazer do zero o que for preciso e chegar
 nesse nível ou acima. Aprovado baixar pessoas e móveis prontos com licença livre.
 
@@ -106,3 +106,27 @@ Média 2,3. A meia distância chegou a uma medida de 13 ms, e o prédio soma 959
 
 Semelhança com o agente, medida em 400 aparências: homem e mulher sempre certos; em 45% o tom de pele fica longe do
 desenhado, porque o elenco da sala modelo tem 4 pessoas e nenhuma mulher de pele escura. É o primeiro item do elenco inteiro.
+
+## Nota do prédio inteiro (23/12/2026)
+
+Mesma escala, dada por quem fez: vale como comparação, não como veredito.
+
+| Categoria | Sala modelo | Prédio | Evidência |
+|---|---|---|---|
+| Direção de arte | 2,5 | 2,5 | copa, recepção, banheiro, rua e festas na mesma linguagem |
+| Pessoas | 2,5 | 2,5 | 23 pessoas, sem repetir numa sala de oito; a pele chega ao tom do agente |
+| Leitura do estado | 2,5 | 2,5 | mão levantada com os dedos para cima, balões, telas e quadro |
+| Clique e retorno | 2 | 2 | igual |
+| Ambiente | 2 | 2,5 | árvores, cerca viva, canteiros, carros e postes; gramado sem repetição visível |
+| Materiais | 2,5 | 2,5 | os mesmos, no prédio inteiro |
+| Luz | 2,5 | 2,5 | dia, entardecer e noite, com poste e abajur |
+| Movimento | 2 | 2 | poses conferidas uma a uma, em pé e sentado |
+| Interface sobre o 3D | 2 | 2 | igual |
+| Desempenho medido | 2 | 2 | 60 quadros por segundo em todas as vistas, no Mac do dono |
+
+Média 2,3.
+
+**Desempenho** (Retina, 3840×1576, 17 áreas, 49 pessoas, com o Mac também em outras tarefas): prédio 18 ms de média e 15,4 de
+mediana, sala 13,4 e 13,6, meia distância 16,6 e 14,9, perto 16,2 e 13,9. O SC-003 (12 ms) **não foi confirmado**: no mesmo
+Mac ocupado, a imagem sem acabamento nenhum já levava de 11 a 13 ms. O que se vê é estável em 60 quadros. O prédio usa uns 420
+desenhos por quadro e até 1,7 milhão de triângulos numa sala inteira, acima do guia da skill (300 e 750 mil).
