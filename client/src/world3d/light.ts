@@ -126,8 +126,8 @@ const LIGHT = /* glsl */ `#include <aomap_fragment>
     vec3 facing = inverseTransformDirection(normal, viewMatrix);
     // o céu por cima e o piso por baixo
     reflectedLight.indirectDiffuse += material.diffuseContribution * mix(vec3(0.124, 0.065, 0.029), vec3(0.255, 0.222, 0.182), facing.y * 0.5 + 0.5);
-    // quanto o que está em volta passa da altura deste ponto
-    vec2 rise = max(texture2D(placeHeights, (vPlace.xz - placeRect.xy) * placeRect.zw).rg * ${TALL.toFixed(1)} - vPlace.y, 0.0);
+    // quanto o que está em volta passa da altura deste ponto (o gramado e a rua ficam um pouco abaixo do piso)
+    vec2 rise = max(texture2D(placeHeights, (vPlace.xz - placeRect.xy) * placeRect.zw).rg * ${TALL.toFixed(1)} - max(vPlace.y, 0.0), 0.0);
     float open = 0.36 + 0.64 * exp(-dot(rise, vec2(4.0, 6.0)));
     reflectedLight.indirectDiffuse *= open;
     reflectedLight.indirectSpecular *= open;

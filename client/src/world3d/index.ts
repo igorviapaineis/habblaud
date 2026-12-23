@@ -419,6 +419,14 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     return undefined;
   };
 
+  /** De onde vem a luz de quem está em (x, z): na soleira, do lado de fora da parede, ainda é a do corredor (`strip`). */
+  const lightAt = (x: number, z: number): Area | undefined => {
+    const a = areaAt(x, z);
+    if (!a || a.layout.kind === 'corridor') return a;
+    const doorstep = a.layout.rect.y > CORRIDOR_Y ? z < SOUTH_Y + 2 : !!a.room && z >= CORRIDOR_Y - 1;
+    return (doorstep && areas.get(sim.building.corridor.id)) || a;
+  };
+
   const azimuth = () => Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
 
   // ------------------------------------------------------------------ luz
@@ -445,9 +453,11 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       a.model.palette.power(a.lit);
       a.model.views.tint(outside);
       const k = a.lit * (0.25 + ambient.night * 0.6);
+      // de dia a lâmpada continua acesa, mas quase não ilumina
+      const power = a.lit * (0.04 + ambient.night * 0.8) * LAMP;
       a.model.lamps.forEach((l, i) => {
         glow.bulb(l.x, 1.56, l.z, 1.5, '#ffcf7a', k);
-        a.model.palette.lamp(i, l.x, 1.5, l.z, k * LAMP);
+        a.model.palette.lamp(i, l.x, 1.5, l.z, power);
       });
     }
     cars.palette.tint(outside);
@@ -545,7 +555,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       a.blob.position.z = p.z;
       a.depth = camera.position.distanceTo(p);
       a.body.shadow = a.depth < PERSON_SHADOW;
-      const area = areaAt(p.x, p.z);
+      const area = lightAt(p.x, p.z);
       a.body.light(area && ambient ? rgb(lightOf(area, ambient)) : outside, area ? area.model.palette : exterior?.palette);
       toScreen(p.x, 0, p.z, a.feet);
       toScreen(p.x, a.body.top + 0.1, p.z, a.head);

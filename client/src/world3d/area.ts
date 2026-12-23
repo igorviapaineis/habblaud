@@ -218,6 +218,9 @@ export class AreaModel {
   private contact(): void {
     const { x, y, w, h } = this.rect;
     const { layout } = this.info;
+    // corredor, recepção e copa são abertos de um lado ou dos dois: ali a área vai até o fim
+    const north = layout.walls.some((i) => i.kind === 'face') ? this.line('north') : y;
+    const south = layout.walls.some((i) => i.kind === 'south') ? this.line('south') : y + h;
     // a parede entra só com a altura do que sobra dela abaixada, para o topo do toco não escurecer
     const wall = (x0: number, x1: number, z0: number, z1: number) => this.blocks.push({ x0, x1, z0, z1, top: STUB });
     const deep = 0.4;
@@ -227,7 +230,7 @@ export class AreaModel {
       if (item.kind === 'cap') {
         const west = a === x;
         const at = this.line(west ? 'west' : 'east');
-        wall(west ? at - deep : at, west ? at : at + deep, y + 2, y + h);
+        wall(west ? at - deep : at, west ? at : at + deep, north, south);
         continue;
       }
       const side = item.kind === 'south' ? 'south' : 'north';
@@ -239,8 +242,8 @@ export class AreaModel {
       }
       wall(from, b, side === 'south' ? at : at - deep, side === 'south' ? at + deep : at);
     }
-    // uma volta de folga, zerada: fora do mapa vale a borda
-    const rect = [x - 1, y - 1, w + 2, h + 2] as const;
+    // uma volta de folga além das paredes, zerada: fora do mapa vale a borda
+    const rect = [x - 1, north - 1, w + 2, south - north + 2] as const;
     const map = heightTexture(...rect, this.blocks, 0.9);
     this.owned.push(map);
     this.palette.heights(map, ...rect);

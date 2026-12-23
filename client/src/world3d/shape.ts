@@ -352,7 +352,8 @@ export const detail = { far: false };
 
 /**
  * Junta os vértices que caem na mesma célula de `cell` tiles e devolve os triângulos que sobram (três índices cada). `group`
- * separa o que se move junto: dois ossos não dividem vértice.
+ * separa o que se move junto: dois ossos não dividem vértice. O que é fino mas comprido (haste, pé de mesa) fica como é: some
+ * a largura, mas o comprimento ainda aparece de longe.
  */
 export function simplify(pos: ArrayLike<number>, cell: number, group?: (i: number) => number): Uint32Array {
   const first = new Map<number, number>();
@@ -363,11 +364,14 @@ export function simplify(pos: ArrayLike<number>, cell: number, group?: (i: numbe
     if (seen === undefined) first.set(key, i);
     return seen ?? i;
   };
+  const long = (6 * cell) ** 2;
+  const span = (i: number, j: number) => (pos[i * 3] - pos[j * 3]) ** 2 + (pos[i * 3 + 1] - pos[j * 3 + 1]) ** 2 + (pos[i * 3 + 2] - pos[j * 3 + 2]) ** 2;
   const out: number[] = [];
   for (let i = 0; i < pos.length / 3; i += 3) {
     const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
     // cada canto guarda a cor e a normal dele (i) e ganha a posição do primeiro vértice da célula (a)
     if (a !== b && b !== c && a !== c) out.push(i, a, i + 1, b, i + 2, c);
+    else if (Math.max(span(i, i + 1), span(i + 1, i + 2), span(i, i + 2)) > long) out.push(i, i, i + 1, i + 1, i + 2, i + 2);
   }
   return Uint32Array.from(out);
 }

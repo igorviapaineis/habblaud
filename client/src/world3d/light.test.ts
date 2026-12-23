@@ -46,8 +46,14 @@ describe('malha simplificada', () => {
     expect(simplify([...small, ...big], 0.05).length).toBe(6);
   });
 
+  it('haste fina e comprida continua lá', () => {
+    const pole = (h: number) => [0, 0, 0, 0.01, 0, 0, 0, h, 0];
+    expect(simplify(pole(2), 0.05).length).toBe(6);
+    expect(simplify(pole(0.2), 0.05).length).toBe(0);
+  });
+
   it('não junta vértices de ossos diferentes', () => {
-    const p = [0, 0, 0, 0, 0, 0, 1, 0, 0];
+    const p = [0, 0, 0, 0, 0, 0, 0.2, 0, 0];
     expect(simplify(p, 0.05).length).toBe(0);
     expect(simplify(p, 0.05, (i) => i).length).toBe(6);
   });
