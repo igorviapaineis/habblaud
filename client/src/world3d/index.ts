@@ -167,7 +167,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   // o lado que o sol não alcança: sem isso, as paredes sul e leste (erguidas quando a câmera gira) ficam cinza
   const bounce = new DirectionalLight('#ffe3c2', 0.7);
   bounce.position.set(-8, 7, -9);
-  scene.add(sun, sun.target, new HemisphereLight('#fff0dc', '#b98a5e', 0.8), bounce);
+  scene.add(sun, sun.target, new HemisphereLight('#fff0dc', '#b98a5e', 0.76), bounce);
 
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   const controls = new OrbitControls(camera, canvas);
