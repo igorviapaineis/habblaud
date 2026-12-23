@@ -84,3 +84,22 @@ referência dela são de jogos de fliperama escuros: servem para a escala, não 
 | Desempenho medido | 2,5 | medido nas duas etapas anteriores |
 
 Média 1,6. Falha automática da skill: o personagem ainda é feito de peças simples.
+
+## Nota da sala modelo (23/12/2026)
+
+Mesma escala e mesmas câmeras.
+
+| Categoria | Antes | Agora | Evidência |
+|---|---|---|---|
+| Direção de arte | 1,5 | 2,5 | tons de escritório de verdade; cor forte só no que é da sala |
+| Pessoas | 1 | 2,5 | rosto, cabelo, mãos e roupa de gente; ainda são 4 para todos |
+| Leitura do estado | 2,5 | 2,5 | balões, telas e quadro continuam legíveis |
+| Clique e retorno | 2 | 2 | igual: anel, balão e ficha |
+| Ambiente | 1 | 2 | sala completa; árvores, arbustos e carros ainda são de brinquedo |
+| Materiais | 1,5 | 2,5 | madeira, tijolo, feltro e metal com relevo e brilho próprios |
+| Luz | 1,5 | 2,5 | sombra nos cantos, cor neutra de dia e abajur quente à noite |
+| Movimento | 1 | 2 | andar, sentar e conversar gravados de gente |
+| Interface sobre o 3D | 2 | 2 | igual |
+| Desempenho medido | 2,5 | 2 | sala 10,4 a 11,2 ms e prédio 10,8 a 11,7 ms por quadro (Retina, 13 salas, 49 pessoas) |
+
+Média 2,3. A meia distância chegou a uma medida de 13 ms, e o prédio soma 959 mil triângulos, acima dos 750 mil do guia.
