@@ -661,6 +661,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Aparência": "Apariencia",
   "Escritório": "Oficina",
   "Mostrar nomes": "Mostrar nombres",
+  "Escritório em 3D": "Oficina en 3D",
+  "Mostra o prédio em 3D, com câmera que gira e aproxima. Desligado, fica a vista em pixel art, mais leve; se o navegador não der conta do 3D, ela volta sozinha. Ao mudar, a página será recarregada.": "Muestra el edificio en 3D, con una cámara que gira y se acerca. Si está apagado, queda la vista en pixel art, más ligera; si el navegador no puede con el 3D, vuelve sola. Al cambiarlo, la página se recargará.",
   "Chegada de carro": "Llegada en coche",
   "Alguns agentes chegam de carro pela rua; desligado, todos sobem pelo elevador.": 'Algunos agentes llegan en coche por la calle; si está apagado, todos suben en ascensor.',
   "Economia de energia": "Ahorro de energía",

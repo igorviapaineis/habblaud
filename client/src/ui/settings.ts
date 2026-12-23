@@ -5,7 +5,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { notificationState, type Notifier } from './notify';
-import type { UiPrefs } from './prefs';
+import { loadPrefs, opens3d, safeLocalStorage, type UiPrefs } from './prefs';
 import { PushSettingsGroup } from './settings-push';
 import { SoundSettingsGroup } from './settings-sound';
 import type { SoundControl } from './sound';
@@ -249,6 +249,12 @@ export class SettingsPopover implements UiComponent {
           tr('Escritório sempre a 10 quadros por segundo (5 com a janela sem foco), mesmo com gente andando, e cenário em resolução menor. Menos CPU e bateria; quem anda fica um pouco aos saltos.'),
           flip('powerSave'),
         ),
+        sw(
+          'view3d',
+          tr('Escritório em 3D'),
+          tr('Mostra o prédio em 3D, com câmera que gira e aproxima. Desligado, fica a vista em pixel art, mais leve; se o navegador não der conta do 3D, ela volta sozinha. Ao mudar, a página será recarregada.'),
+          () => this.toggle3d(),
+        ),
         sw('carArrivals', tr('Chegada de carro'), tr('Alguns agentes chegam de carro pela rua; desligado, todos sobem pelo elevador.'), flip('carArrivals')),
         sw(
           'contextUsage',
@@ -331,7 +337,7 @@ export class SettingsPopover implements UiComponent {
     const p = this.ctx.prefs;
     this.visualMode.set(p.visualMode);
     for (const [key, r] of this.switches) {
-      const on = key === 'demo' ? !!this.ctx.store.liveSnapshot?.meta.demo : p[key];
+      const on = key === 'demo' ? !!this.ctx.store.liveSnapshot?.meta.demo : key === 'view3d' ? this.wants3d() : p[key];
       setAttr(r.btn, 'aria-checked', String(on));
       r.btn.disabled = key === 'demo' && this.demoBusy;
     }
@@ -359,6 +365,22 @@ export class SettingsPopover implements UiComponent {
           : tr('Avisa quando alguém precisa de você e a aba está em segundo plano.');
     setText(notif.hint, hint);
     notif.btn.disabled = state === 'unsupported';
+  }
+
+  /** A vista pedida: a do endereço (?3d=) ou, sem ele, a preferência. */
+  private wants3d(): boolean {
+    return opens3d(new URLSearchParams(location.search), this.ctx.prefs);
+  }
+
+  /** Salva a vista escolhida e recarrega sem o ?3d= do endereço; se não deu para salvar, a escolha vai no endereço. */
+  private toggle3d(): void {
+    const on = !this.wants3d();
+    this.ctx.updatePrefs({ view3d: on });
+    const url = new URL(location.href);
+    if (loadPrefs(safeLocalStorage()).view3d === on) url.searchParams.delete('3d');
+    else url.searchParams.set('3d', on ? '1' : '0');
+    history.replaceState(null, '', url);
+    location.reload();
   }
 
   private async toggleNotifications(): Promise<void> {

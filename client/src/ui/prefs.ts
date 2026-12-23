@@ -20,6 +20,8 @@ export interface UiPrefs {
   coreLayout: CoreLayout;
   /** Economia de energia: escritório desenhado em densidade 1 (desligada por padrão). */
   powerSave: boolean;
+  /** Escritório em 3D no lugar da vista em pixel art (vale ao recarregar a página; ligado por padrão). */
+  view3d: boolean;
   carArrivals: boolean;
   /** Sons sintetizados (interruptor geral; desligado por padrão). */
   sound: boolean;
@@ -52,6 +54,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   theme: 'auto',
   coreLayout: 'full',
   powerSave: false,
+  view3d: true,
   carArrivals: true,
   sound: false,
   sounds: DEFAULT_SOUND_SETTINGS,
@@ -86,6 +89,7 @@ export function sanitizePrefs(raw: unknown): UiPrefs {
     theme: oneOf(o.theme, ['auto', 'none', 'christmas', 'halloween'] as const, d.theme),
     coreLayout: oneOf(o.coreLayout, ['full', 'compact', 'individual'] as const, d.coreLayout),
     powerSave: bool(o.powerSave, d.powerSave),
+    view3d: bool(o.view3d, d.view3d),
     carArrivals: bool(o.carArrivals, d.carArrivals),
     sound: bool(o.sound, d.sound),
     sounds: sanitizeSoundSettings(o.sounds),
@@ -136,6 +140,18 @@ export function savePrefs(storage: StorageLike | null, prefs: UiPrefs): void {
 /** Parte das preferências que o mundo (canvas) consome. */
 export function worldOptionsFrom(p: UiPrefs): Partial<WorldOptions> {
   return { showNames: p.showNames, bubbles: p.bubbles, liveliness: p.liveliness, dayNight: p.daylight !== 'day', daylight: p.daylight, theme: p.theme, powerSave: p.powerSave, carArrivals: p.carArrivals };
+}
+
+/** Abre em 3D? O endereço manda (`?3d=1` liga, `?3d=0` desliga); sem ele, vale a preferência. */
+export function opens3d(params: URLSearchParams, prefs: UiPrefs): boolean {
+  const v = params.get('3d');
+  return v === null ? prefs.view3d : v !== '0';
+}
+
+/** O 3D não abriu ou parou: desliga a opção, e as próximas visitas abrem direto na vista de sempre. */
+export function forget3d(storage: StorageLike | null): void {
+  const prefs = loadPrefs(storage);
+  if (prefs.view3d) savePrefs(storage, { ...prefs, view3d: false });
 }
 
 /** localStorage com proteção contra navegadores que lançam exceção ao acessá-lo. */

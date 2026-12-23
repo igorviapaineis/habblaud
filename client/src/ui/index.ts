@@ -265,7 +265,11 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
         setTimeout(go, 300);
       });
     }
-    if (url.search && location.search === url.search) window.history.replaceState(null, '', location.pathname);
+    // só sai o que foi seguido: os outros parâmetros (?3d=, ?mock=) ainda valem ao recarregar
+    if (location.search !== url.search) return;
+    url.searchParams.delete('agent');
+    url.searchParams.delete('delivery');
+    window.history.replaceState(null, '', url.pathname + url.search);
   };
   if (typeof location !== 'undefined') openLink(new URL(location.href));
   drawer = new Drawer(ctx, terminal, pty);
