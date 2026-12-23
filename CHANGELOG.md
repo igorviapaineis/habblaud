@@ -135,6 +135,9 @@ do meio (0.**3**.0).
 
 ### Corrigido
 
+- **O corpo combina com o nome (modo equipe):** agentes do Paperclip e pessoas logadas eram desenhados como homem ou mulher
+  por sorteio. Agora vale o primeiro nome: o da lista de nomes do Habblaud ou, fora dela, a terminação. O retrato em pixel
+  art de quem estava trocado também muda.
 - **Clicar de novo no botão fecha a janela (modo equipe):** em Pendências, Recentes e Agenda, o segundo clique no botão
   fechava e abria de novo na mesma hora.
 - **Uma janela por vez (modo equipe):** clicar num agente de mão levantada abria a ficha dele e as Pendências, uma por
