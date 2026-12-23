@@ -157,7 +157,7 @@ export class Exterior {
     for (const [key, list] of groups) {
       const [kind, v] = key.split(':') as [PropKind, string];
       for (const [finish, geo] of model(kind, Number(v))) {
-        const mesh = finish === 'foliage' ? new InstancedMesh(geo, (this.leaves ??= leafy(this.palette)), list.length) : levels(new InstancedMesh(geo, this.palette.get(finish), list.length), 0.16);
+        const mesh = finish === 'foliage' ? new InstancedMesh(geo, (this.leaves ??= leafy(this.palette)), list.length) : levels(new InstancedMesh(geo, this.palette.get(finish), list.length), 0.08);
         list.forEach((p, i) => {
           const rnd = mulberry32(p.seed);
           const natural = kind === 'tree' || kind === 'pine' || kind === 'bush' || kind === 'rock';

@@ -3,7 +3,7 @@
 import { type BufferGeometry, CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, type Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type drawBoard, drawScreen, furnitureSprites } from '../art';
-import { FURNITURE, TILE, type RoomTheme, type ScreenMode, type WallStyle } from '../art/api';
+import { TILE, type RoomTheme, type ScreenMode, type WallStyle } from '../art/api';
 import { mix } from '../art/core/color';
 import { hash32, mulberry32 } from '../../../shared/hash';
 import type { SeasonalTheme } from '../world/api';
@@ -448,7 +448,7 @@ export class AreaModel {
         const mid = (a + b) / 2;
         put(this.solid, () => {
           if (glass) this.solid.box(b - a, 0.08, 0.1, '#aab2be', mid, 0, -THICK / 2, 'metal');
-          else this.solid.box(b - a, 0.13, 0.03, skirt, mid, 0, 0.012, 'matte', undefined, 0.006).slab(b - a, 0.02, THICK - 0.008, top, mid, STUB - 0.012, -THICK / 2);
+          else this.solid.box(b - a, 0.13, 0.03, skirt, mid, 0, 0.012, 'matte', undefined, 0.006).slab(b - a, 0.02, THICK - 0.008, top, mid, STUB - 0.012, -THICK / 2 - 0.004);
         });
         if (glass)
           for (let x = a; x <= b + 0.01; x += (b - a) / Math.max(1, Math.round((b - a) / 1.4)))

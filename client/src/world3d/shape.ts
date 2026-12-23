@@ -437,8 +437,8 @@ export class Shape {
   }
 }
 
-/** De longe, a peça é desenhada só pela malha simplificada (index.ts decide). */
-export const detail = { far: false };
+/** A malha simplificada basta quando a célula dela não passa disto (tiles): o que some não chega a dois pixels (index.ts decide). */
+export const detail = { cell: 0 };
 
 /**
  * Junta os vértices que caem na mesma célula de `cell` tiles e devolve os triângulos que sobram (três índices cada). O que é
@@ -469,7 +469,7 @@ export function simplify(pos: ArrayLike<number>, cell: number): Uint32Array {
  * Dois níveis de detalhe na mesma geometria: a malha simplificada vai depois da completa, e o trecho desenhado muda na hora
  * de desenhar. A sombra do sol usa sempre a simplificada: no mapa dela, o detalhe miúdo nem cabe.
  */
-export function levels<T extends Mesh>(mesh: T, cell = 0.05): T {
+export function levels<T extends Mesh>(mesh: T, cell = 0.035): T {
   const g = mesh.geometry as BufferGeometry;
   if (!g.userData.fine) {
     const pos = g.getAttribute('position').array;
@@ -492,7 +492,7 @@ export function levels<T extends Mesh>(mesh: T, cell = 0.05): T {
   const { fine, coarse } = g.userData as { fine: number; coarse: number };
   const use = (far: boolean) => (far && coarse ? g.setDrawRange(fine, coarse) : g.setDrawRange(0, fine));
   use(false);
-  mesh.onBeforeRender = () => use(detail.far);
+  mesh.onBeforeRender = () => use(cell <= detail.cell);
   mesh.onBeforeShadow = () => use(true);
   return mesh;
 }

@@ -81,8 +81,8 @@ const SUN = 2.5;
 /** Força do abajur e do poste (light.ts). */
 const LAMP = 6;
 const POST = 9;
-/** Abaixo disto (pixels por tile), as malhas simplificadas bastam: um tile de prédio inteiro tem uns 14. */
-const FAR = 24;
+/** Quanto a malha simplificada pode errar, em pixels: o prédio inteiro tem uns 14 pixels por tile. */
+const COARSE = 1.6;
 const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 /** Lado do mapa de sombras (px). */
 const SHADOW = 2048;
@@ -946,7 +946,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (hud.particles.count) motion = true;
     if (selection?.type === 'agent' && !sim.chars.has(selection.id)) setSelection(null);
     if (selection?.type === 'room' && !sim.rooms.has(selection.id)) setSelection(null);
-    detail.far = pxPerTile(d) < FAR;
+    // máquina que já desceu um degrau fica mais tempo na malha simples
+    detail.cell = (meter.level === 2 ? COARSE : COARSE * 1.5) / pxPerTile(d);
     closeUp.value = reliefAt(pxPerTile(d) * renderer.getPixelRatio());
     renderer.info.reset();
     if (post && meter.level === 2 && !options.powerSave) post.render(scene, camera);

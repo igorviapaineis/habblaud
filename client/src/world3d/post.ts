@@ -165,6 +165,8 @@ export class Post {
     const { renderer, size, small, halo } = this;
     renderer.getDrawingBufferSize(size);
     if (size.x !== this.scene.width || size.y !== this.scene.height) {
+      // em tela Retina o ponto já é miúdo: a metade das amostras custa metade do quadro e quase não se nota
+      this.scene.samples = renderer.getPixelRatio() > 1.4 ? 2 : 4;
       this.scene.setSize(size.x, size.y);
       for (const t of small) t.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
       for (const t of halo) t.setSize(Math.ceil(size.x / 6), Math.ceil(size.y / 6));

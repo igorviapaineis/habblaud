@@ -239,6 +239,18 @@ function solve({ upper, lower, end }: Limb, target: Vector3, pole: Vector3, k: n
   swing(lower, q0.setFromUnitVectors(v2.sub(v1).normalize(), goal.sub(v1).normalize()), k);
 }
 
+/**
+ * Giro da mão, visto do corpo: os dedos (+Z da mão) para a frente ou para cima, e o indicador (+Y) para cima ou, com a palma
+ * para baixo, para dentro. `side`: 1 = esquerda.
+ */
+export function handTurn(side: 1 | -1, palm: number, up: number): Quaternion {
+  const [p, u] = [palm * 1.5, up * 1.5];
+  const tip = new Vector3(-side * 0.12, Math.sin(u), Math.cos(u)).normalize();
+  const index = new Vector3(-side * Math.sin(p), Math.cos(p) * Math.cos(u), -Math.sin(u) * Math.cos(p));
+  index.addScaledVector(tip, -index.dot(tip)).normalize();
+  return new Quaternion().setFromRotationMatrix(m0.makeBasis(index.clone().cross(tip).normalize(), index, tip));
+}
+
 interface Arm extends Limb {
   /** Dos dedos e do lado do indicador para o osso da mão. */
   frame: Quaternion;
@@ -296,7 +308,7 @@ export class Person {
       if (mat.map) mat.map.anisotropy = 8;
       m.material = this.palette.add(mat, hair ? undefined : { ...DYE, uniforms: { dye: { value: dye }, tone: { value: toneOf(who, look.skin) }, dyeMean: { value: Math.max(0.02, 0.2126 * mean.r + 0.7152 * mean.g + 0.0722 * mean.b) } } });
       m.castShadow = m.receiveShadow = true;
-      if (!hair) levels(m);
+      if (!hair) levels(m, 0.04);
       // folga para o braço erguido: evita refazer a esfera a cada pose
       m.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.4);
       this.meshes.push(m);
@@ -455,11 +467,7 @@ export class Person {
       const target = new Vector3(n.x * a.side, n.y, n.z).applyQuaternion(root.quaternion).add(base);
       const pole = new Vector3(a.side * 0.55, -1, -0.35).applyQuaternion(root.quaternion);
       solve(a, target, pole, a.k);
-      // a mão: dedos para a frente (ou para cima) e o indicador para cima (ou para dentro, com a palma para baixo)
-      const tip = new Vector3(-a.side * 0.12, Math.sin(n.up * 1.5), Math.cos(n.up * 1.5)).normalize();
-      const index = new Vector3(-a.side * Math.sin(n.palm * 1.5), Math.cos(n.palm * 1.5) * Math.cos(n.up * 1.5), -Math.sin(n.up * 1.5) * Math.cos(n.palm * 1.5));
-      index.addScaledVector(tip, -index.dot(tip)).normalize();
-      const want = new Quaternion().setFromRotationMatrix(m0.makeBasis(index.clone().cross(tip).normalize(), index, tip)).premultiply(root.quaternion).multiply(a.frame);
+      const want = handTurn(a.side, n.palm, n.up).premultiply(root.quaternion).multiply(a.frame);
       a.end.parent!.getWorldQuaternion(q1);
       a.end.quaternion.slerp(q2.copy(q1).invert().multiply(want), a.k);
       a.end.updateMatrixWorld(true);

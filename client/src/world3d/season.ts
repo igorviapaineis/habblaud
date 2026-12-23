@@ -127,7 +127,7 @@ export function drawGarland(s: Shape, theme: SeasonalTheme, a: number, b: number
   const xmas = theme === 'christmas';
   const swags = Math.max(1, Math.round((b - a) / 3));
   // o cordão: arcos de um prego a outro, acima das placas
-  const path = (u: number) => new Vector3(a + u * (b - a), top - 0.1 - Math.abs(Math.sin(u * swags * Math.PI)) * 0.13, 0.05);
+  const path = (u: number) => new Vector3(a + u * (b - a), top - 0.05 - Math.abs(Math.sin(u * swags * Math.PI)) * 0.09, 0.05);
   const n = swags * 8;
   for (let i = 0; i < n; i++) {
     const [p, q] = [path(i / n), path((i + 1) / n)];

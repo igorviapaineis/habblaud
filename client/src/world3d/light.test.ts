@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TILE } from '../art/api';
 import { layoutExterior } from '../world/layout/exterior';
 import { heightMap, kindOf, TALL, UV_STEPS } from './light';
-import { bevelBox, lay, levels, Shape, simplify } from './shape';
+import { bevelBox, detail, lay, levels, Shape, simplify } from './shape';
 
 describe('caixa chanfrada', () => {
   const g = bevelBox(1, 0.5, 2, 0.05);
@@ -92,6 +92,11 @@ describe('malha simplificada', () => {
     expect(g.drawRange).toEqual({ start: fine, count: coarse });
     (mesh.onBeforeRender as () => void)();
     expect(g.drawRange).toEqual({ start: 0, count: fine });
+    // de longe, a célula simplificada cabe no erro permitido
+    detail.cell = 1;
+    (mesh.onBeforeRender as () => void)();
+    expect(g.drawRange).toEqual({ start: fine, count: coarse });
+    detail.cell = 0;
   });
 });
 
