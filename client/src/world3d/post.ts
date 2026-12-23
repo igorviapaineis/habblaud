@@ -12,8 +12,10 @@ const VERTEX = /* glsl */ `varying vec2 vUv;
 
 const VIEW = /* glsl */ `uniform sampler2D depth;
   uniform mat4 unproject;
+  // a posição é a do ponto lido: em meia resolução 'uv' cai na divisa entre dois, e usar a dela desenhava linhas na tela
   vec3 viewAt(vec2 uv) {
-    vec4 p = unproject * vec4(vec3(uv, texture2D(depth, uv).r) * 2.0 - 1.0, 1.0);
+    ivec2 size = textureSize(depth, 0), at = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+    vec4 p = unproject * vec4(vec3((vec2(at) + 0.5) / vec2(size), texelFetch(depth, at, 0).r) * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
   }`;
 
@@ -28,9 +30,9 @@ const OCCLUSION = /* glsl */ `varying vec2 vUv;
     vec3 p = viewAt(vUv);
     vec3 r = viewAt(vUv + vec2(texel.x, 0.0)), l = viewAt(vUv - vec2(texel.x, 0.0));
     vec3 u = viewAt(vUv + vec2(0.0, texel.y)), d = viewAt(vUv - vec2(0.0, texel.y));
-    // a diferença menor de cada lado: a borda de um móvel não entorta a normal
-    vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;
-    vec3 dy = abs(u.z - p.z) < abs(p.z - d.z) ? u - p : p - d;
+    // a diferença menor de cada lado: a borda de um móvel não entorta a normal (na borda da tela, só há um lado)
+    vec3 dx = l == p || (r != p && abs(r.z - p.z) < abs(p.z - l.z)) ? r - p : p - l;
+    vec3 dy = d == p || (u != p && abs(u.z - p.z) < abs(p.z - d.z)) ? u - p : p - d;
     vec3 n = normalize(cross(dx, dy) + vec3(0.0, 0.0, 1e-6));
     vec2 reach = max(scale * RADIUS / -p.z, texel * 3.0);
     float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -38,10 +40,7 @@ const OCCLUSION = /* glsl */ `varying vec2 vUv;
     for (int i = 0; i < 8; i++) {
       float k = (float(i) + 0.5) / 8.0;
       float a = turn + float(i) * 2.4;
-      vec2 at = vUv + vec2(cos(a), sin(a)) * reach * k;
-      // fora da imagem não há profundidade: a da borda, repetida, desenharia faixas no chão
-      if (at != clamp(at, 0.0, 1.0)) continue;
-      vec3 v = viewAt(at) - p;
+      vec3 v = viewAt(vUv + vec2(cos(a), sin(a)) * reach * k) - p;
       float d2 = dot(v, v);
       sum += max(0.0, dot(v, n) - 0.012 + p.z * 0.0006) / (d2 + 0.012) * pow(max(0.0, 1.0 - d2 / (RADIUS * RADIUS * 2.0)), 2.0);
     }
