@@ -1,7 +1,7 @@
 // Acabamento da imagem: sombra nos cantos (onde duas superfícies se encontram), brilho em volta do que acende e cor de foto.
 // A cena vai para uma textura em meia precisão e volta para a tela em três passos pequenos. Em máquina fraca nada disto roda
 // (index.ts decide): a cena sai direto, com o mesmo tom.
-import { Color, DepthTexture, HalfFloatType, LinearFilter, Matrix4, type PerspectiveCamera, RedFormat, type Scene, ShaderMaterial, type Texture, UnsignedByteType, UnsignedIntType, Vector2, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { Color, DepthTexture, HalfFloatType, Matrix4, type PerspectiveCamera, RGBFormat, RGFormat, type Scene, ShaderMaterial, type Texture, UnsignedInt101111Type, UnsignedIntType, Vector2, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const VERTEX = /* glsl */ `varying vec2 vUv;
@@ -17,7 +17,7 @@ const VIEW = /* glsl */ `uniform sampler2D depth;
     return p.xyz / p.w;
   }`;
 
-/** Oclusão em meia resolução: dez amostras numa espiral, girada ponto a ponto. */
+/** Oclusão em meia resolução: oito amostras numa espiral, girada ponto a ponto. Sai com a profundidade ao lado (G). */
 const OCCLUSION = /* glsl */ `varying vec2 vUv;
   ${VIEW}
   uniform vec2 texel;
@@ -35,38 +35,49 @@ const OCCLUSION = /* glsl */ `varying vec2 vUv;
     vec2 reach = max(scale * RADIUS / -p.z, texel * 3.0);
     float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float sum = 0.0;
-    for (int i = 0; i < 10; i++) {
-      float k = (float(i) + 0.5) / 10.0;
+    for (int i = 0; i < 8; i++) {
+      float k = (float(i) + 0.5) / 8.0;
       float a = turn + float(i) * 2.4;
       vec3 v = viewAt(vUv + vec2(cos(a), sin(a)) * reach * k) - p;
       float d2 = dot(v, v);
       sum += max(0.0, dot(v, n) - 0.012 + p.z * 0.0006) / (d2 + 0.012) * pow(max(0.0, 1.0 - d2 / (RADIUS * RADIUS * 2.0)), 2.0);
     }
-    gl_FragColor = vec4(clamp(1.0 - sum * 0.075, 0.0, 1.0));
+    gl_FragColor = vec4(clamp(1.0 - sum * 0.094, 0.0, 1.0), -p.z, 0.0, 1.0);
   }`;
 
-/** Desfoque numa direção; com `keep`, só mistura pontos na mesma profundidade. */
-const BLUR = /* glsl */ `varying vec2 vUv;
-  ${VIEW}
+/** Desfoque da oclusão numa direção: só mistura pontos na mesma profundidade. */
+const SOFTEN = /* glsl */ `varying vec2 vUv;
   uniform sampler2D map;
   uniform vec2 step;
-  uniform bool keep;
+  void main() {
+    vec2 c = texture2D(map, vUv).rg;
+    float sum = c.r, total = 1.0;
+    for (int i = -3; i <= 3; i++) {
+      if (i == 0) continue;
+      vec2 s = texture2D(map, vUv + step * float(i)).rg;
+      float w = exp(-float(i * i) / 5.0 - abs(s.g - c.g) * 9.0);
+      sum += s.r * w;
+      total += w;
+    }
+    gl_FragColor = vec4(sum / total, c.g, 0.0, 1.0);
+  }`;
+
+/** Desfoque do brilho numa direção. Na primeira passada, fica só o que acende: o excesso acima do branco. */
+const BLOOM = /* glsl */ `varying vec2 vUv;
+  uniform sampler2D map;
+  uniform vec2 step;
   uniform bool bright;
   void main() {
-    float z = keep ? viewAt(vUv).z : 0.0;
-    vec4 sum = vec4(0.0);
+    vec3 sum = vec3(0.0);
     float total = 0.0;
     for (int i = -4; i <= 4; i++) {
-      vec2 at = vUv + step * float(i);
       float w = exp(-float(i * i) / 7.0);
-      if (keep) w *= exp(-abs(viewAt(at).z - z) * 9.0);
-      vec4 c = texture2D(map, at);
-      // só o que acende: o excesso acima do branco
-      if (bright) c.rgb = min(max(c.rgb - 1.0, 0.0), 3.0);
+      vec3 c = texture2D(map, vUv + step * float(i)).rgb;
+      if (bright) c = min(max(c - 1.0, 0.0), 3.0);
       sum += c * w;
       total += w;
     }
-    gl_FragColor = sum / total;
+    gl_FragColor = vec4(sum / total, 1.0);
   }`;
 
 const FINAL = /* glsl */ `varying vec2 vUv;
@@ -97,25 +108,25 @@ const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown 
   new FullScreenQuad(new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false }));
 
 export class Post {
-  private readonly scene = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
-  private readonly small = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RedFormat, type: UnsignedByteType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }));
-  private readonly halo = [0, 1].map(() => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false }));
+  private readonly scene = new WebGLRenderTarget(1, 1, { format: RGBFormat, type: UnsignedInt101111Type, samples: 4, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
+  private readonly small = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, depthBuffer: false }));
+  private readonly halo = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGBFormat, type: UnsignedInt101111Type, depthBuffer: false }));
   private readonly unproject = new Matrix4();
   private readonly occlusion = pass(OCCLUSION, { depth: { value: this.scene.depthTexture }, unproject: { value: this.unproject }, texel: { value: new Vector2() }, scale: { value: new Vector2() } });
-  private readonly blur = pass(BLUR, { depth: { value: this.scene.depthTexture }, unproject: { value: this.unproject }, map: { value: null }, step: { value: new Vector2() }, keep: { value: true }, bright: { value: false } });
+  private readonly soften = pass(SOFTEN, { map: { value: null }, step: { value: new Vector2() } });
+  private readonly bloom = pass(BLOOM, { map: { value: null }, step: { value: new Vector2() }, bright: { value: false } });
   private readonly final = pass(FINAL, { map: { value: this.scene.texture }, shade: { value: this.small[0].texture }, halo: { value: this.halo[0].texture }, dusk: { value: new Color(0.34, 0.24, 0.18) }, toneMappingExposure: { value: 1 } });
   private readonly size = new Vector2();
 
   constructor(private readonly renderer: WebGLRenderer) {}
 
-  private soften(from: Texture, to: WebGLRenderTarget, x: number, y: number, keep: boolean, bright = false): void {
-    const u = (this.blur.material as ShaderMaterial).uniforms;
+  private run(quad: FullScreenQuad, from: Texture, to: WebGLRenderTarget, x: number, y: number): void {
+    const u = (quad.material as ShaderMaterial).uniforms;
     u.map.value = from;
     u.step.value.set(x / to.width, y / to.height);
-    u.keep.value = keep;
-    u.bright.value = bright;
+    if (u.bright) u.bright.value = from === this.scene.texture;
     this.renderer.setRenderTarget(to);
-    this.blur.render(this.renderer);
+    quad.render(this.renderer);
   }
 
   render(scene: Scene, camera: PerspectiveCamera): void {
@@ -134,10 +145,10 @@ export class Post {
     u.scale.value.set(camera.projectionMatrix.elements[0] / 2, camera.projectionMatrix.elements[5] / 2);
     renderer.setRenderTarget(small[0]);
     this.occlusion.render(renderer);
-    this.soften(small[0].texture, small[1], 1, 0, true);
-    this.soften(small[1].texture, small[0], 0, 1, true);
-    this.soften(this.scene.texture, halo[1], 1, 0, false, true);
-    this.soften(halo[1].texture, halo[0], 0, 1, false);
+    this.run(this.soften, small[0].texture, small[1], 1, 0);
+    this.run(this.soften, small[1].texture, small[0], 0, 1);
+    this.run(this.bloom, this.scene.texture, halo[1], 1, 0);
+    this.run(this.bloom, halo[1].texture, halo[0], 0, 1);
     (this.final.material as ShaderMaterial).uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
     renderer.setRenderTarget(null);
     this.final.render(renderer);
@@ -145,7 +156,7 @@ export class Post {
 
   dispose(): void {
     for (const t of [this.scene, ...this.small, ...this.halo]) t.dispose();
-    for (const p of [this.occlusion, this.blur, this.final]) {
+    for (const p of [this.occlusion, this.soften, this.bloom, this.final]) {
       (p.material as ShaderMaterial).dispose();
       p.dispose();
     }
