@@ -52,4 +52,4 @@ Em tela comum, nessas quatro vistas o relevo ainda está desligado: ele só entr
 
 Montar uma pessoa passou de 5,6 para 12,6 ms (quando ela entra ou troca de roupa), e a malha de perto, de 6 para 11 mil
 triângulos (de 0,6 para 1,2 MB por pessoa). Por isso as pessoas são montadas aos poucos, ao menos uma por quadro.
-O pacote do 3D passou de 187,7 para 197,1 KB com gzip.
+O pacote do 3D passou de 187,7 para 197,3 KB com gzip.
