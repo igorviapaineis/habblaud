@@ -55,7 +55,8 @@ import { Cars } from './cars';
 import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
-import { Casting } from './cast';
+import { tr } from '../../../shared/i18n';
+import { type Actor as Role, Casting } from './cast';
 import { doubleOf, Person, personReady } from './person';
 import { Post } from './post';
 import { Meter, PROBE } from './quality';
@@ -98,9 +99,15 @@ const DARK: Rgb = [104, 104, 128];
 const BLACK: Rgb = [0, 0, 0];
 const TV: ScreenMode[] = ['browser', 'idle', 'chat', 'code'];
 
-interface Actor {
-  ch: Character;
+interface Actor extends Spot {
   body: Person;
+  /** De quem é o corpo: pode ser o de um substituto, até o arquivo certo chegar. */
+  who: Role;
+}
+
+/** Alguém na tela, com ou sem corpo. */
+interface Spot {
+  ch: Character;
   /** Pés e topo da cabeça na tela (px CSS), e a distância da câmera. */
   feet: Vector2;
   head: Vector2;
@@ -142,7 +149,7 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
  */
 const unsaved = (): boolean =>
   !window.dispatchEvent(new Event('habblaud:reload', { cancelable: true })) ||
-  [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].some((e) => e.value !== e.defaultValue && !/^(checkbox|radio|range)$/.test(e.type));
+  [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].some((e) => e.getClientRects().length && e.value !== e.defaultValue && !/^(checkbox|radio|range)$/.test(e.type));
 
 /** O endereço como a página abriu: um link de agente ou entrega que ainda não foi seguido vai junto na volta. */
 const OPENED = location.href;
@@ -247,6 +254,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const menuCbs = new Set<(roomId: string, at: { x: number; y: number }) => void>();
   const actors = new Map<string, Actor>();
   const casting = new Casting(safeLocalStorage());
+  /** Quem ainda espera o corpo: o balão, a mão levantada e o clique já valem. */
+  const bodiless = new Map<string, Spot>();
   const areas = new Map<string, Area>();
   const insets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   const abort = new AbortController();
@@ -559,7 +568,6 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   };
 
   const spotAt = new Matrix4();
-  const [feetAt, headAt] = [new Vector2(), new Vector2()];
   const syncPeople = (now: number, dt: number) => {
     mark.visible = false;
     // montar uma pessoa leva quase um quadro: entram aos poucos (ao menos uma por quadro), e a troca de roupa espera a vez
@@ -568,6 +576,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     const seen = new Set<string>();
     casting.sync(sim.people());
     blobs.count = 0;
+    bodiless.clear();
     for (const ch of sim.people()) {
       if (ch.inside || ch.alpha <= 0.05 || now < ch.hiddenUntil) continue;
       const spot = ch.seated ? sim.spots.get(ch.atSpot) : undefined;
@@ -575,27 +584,28 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       seen.add(ch.id);
       let a = actors.get(ch.id);
       const costume = seasonalCostume(season, ch.info.seed);
-      if (!a || a.body.look !== ch.appearance || a.body.costume !== costume) {
-        const own = casting.of(ch.id);
-        const who = personReady(own) ? own : doubleOf(own);
+      const own = casting.of(ch.id);
+      const stale = !a || a.body.look !== ch.appearance || a.body.costume !== costume;
+      if (stale || a?.who !== own) {
+        // com um substituto na tela, o arquivo certo continua sendo pedido
+        const who = personReady(own) ? own : stale ? doubleOf(own) : undefined;
         if (!who) {
           // o arquivo dela ainda está chegando
-          motion = true;
+          motion ||= stale;
         } else if (!built || performance.now() < until) {
           built = true;
           builtAt = performance.now();
           dropActor(ch.id);
-          a = { ch, body: new Person(ch.appearance, who, costume), feet: new Vector2(), head: new Vector2(), depth: 0 };
+          a = { ch, who, body: new Person(ch.appearance, who, costume), feet: new Vector2(), head: new Vector2(), depth: 0 };
           people.add(a.body.root);
           actors.set(ch.id, a);
         } else motion = true;
       }
       if (!a) {
-        // sem corpo ainda, mas o balão, a mão levantada e o clique já valem
         const depth = camera.position.distanceTo(v.set(at.x, 0, at.z));
-        toScreen(at.x, 0, at.z, feetAt);
-        toScreen(at.x, 1.85, at.z, headAt);
-        hud.person(ch, { x: headAt.x, y: headAt.y, feetX: feetAt.x, feetY: feetAt.y, w: pxPerTile(depth) * 0.6, depth });
+        const [feet, head] = [toScreen(at.x, 0, at.z, new Vector2()), toScreen(at.x, 1.85, at.z, new Vector2())];
+        bodiless.set(ch.id, { ch, feet, head, depth });
+        hud.person(ch, { x: head.x, y: head.y, feetX: feet.x, feetY: feet.y, w: pxPerTile(depth) * 0.6, depth });
         continue;
       }
       a.ch = ch;
@@ -743,13 +753,13 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const pick = (x: number, y: number, click = false): Hit => {
     let best: string | null = null;
     let depth = Infinity;
-    for (const [id, a] of actors) {
+    for (const [id, a] of [...actors, ...bodiless]) {
       if (a.feet.x === OFF || a.head.x === OFF) continue;
       // distância do cursor ao segmento pés–cabeça, com a largura do corpo na escala da tela
       const len = a.feet.distanceTo(a.head) || 1;
       const t = Math.min(1, Math.max(0, ((x - a.feet.x) * (a.head.x - a.feet.x) + (y - a.feet.y) * (a.head.y - a.feet.y)) / (len * len)));
       const off = Math.hypot(x - a.feet.x - (a.head.x - a.feet.x) * t, y - a.feet.y - (a.head.y - a.feet.y) * t);
-      if (off < Math.max(7, len * 0.26) && a.depth < depth && !(click && covered(a))) {
+      if (off < Math.max(7, len * 0.26) && a.depth < depth && !(click && 'body' in a && covered(a as Actor))) {
         depth = a.depth;
         best = id;
       }
@@ -1000,11 +1010,17 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   let probe: number[] | null = null;
   /** O 3D acabou: só falta recarregar em pixel art, quando não houver texto por mandar. */
   let over = false;
+  let notice: HTMLButtonElement | null = null;
   const quit = () => {
     over = true;
     pause(true);
-    if (unsaved()) setTimeout(quit, 2000);
-    else leave3d();
+    if (!unsaved()) return leave3d();
+    if (!notice) {
+      notice = Object.assign(document.createElement('button'), { className: 'ui-btn ui-stopped', type: 'button', textContent: tr('O 3D parou. Mande o que está escrevendo, ou clique para recarregar sem mandar') });
+      notice.addEventListener('click', leave3d);
+      document.body.append(notice);
+    }
+    setTimeout(quit, 2000);
   };
   const loop = (ts: number) => {
     if (probe) {
@@ -1099,7 +1115,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       wake();
     },
     screenPositionOf: (id) => {
-      const a = actors.get(id);
+      const a = actors.get(id) ?? bodiless.get(id);
       if (!a || a.head.x < 0 || a.head.y < 0 || a.head.x > viewW || a.head.y > viewH) return null;
       return { x: a.head.x, y: a.head.y };
     },

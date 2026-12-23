@@ -68,7 +68,7 @@ rua, Natal e Halloween.
   a página nos degraus de baixo.
 - **Mão** (`handTurn` em `person.ts`): a base do giro precisa ser destra. Espelhada, os dedos ficavam dobrados em toda pose.
 - **Arquivo que não chega:** passados 15 segundos, a página abre em pixel art e a próxima visita tenta de novo. Se falta só o
-  arquivo de uma pessoa, o agente usa o corpo de alguém parecido, e o balão e o clique valem desde o começo.
+  arquivo de uma pessoa, o agente usa o corpo de alguém parecido, e o balão e o clique valem desde o começo. O corpo certo entra assim que chega.
 - **Memória de vídeo:** o corpo que ninguém usa e as texturas do acabamento desligado saem da placa.
 
 ## Não conferido

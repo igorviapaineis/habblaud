@@ -8,7 +8,7 @@ import { FILE_BYTES_MAX, FILES_BYTES_MAX, FILES_MAX } from '../../../shared/inbo
 import type { InboxDetail, InboxItem, InboxList, InboxQuestion, InboxView } from '../../../shared/types';
 import { access } from '../net/access';
 import type { UiComponent, UiContext } from './context';
-import { h, iconButton, setAttr, setText } from './dom';
+import { h, holdReload, iconButton, setAttr, setText } from './dom';
 import { formatDateTime } from './format';
 import { ICONS } from './icons';
 import { agentsOf, answerOf, callsOf, commentHint, following, issueCode, issueLabel, kindLabel, ofAgent, type AgentFilter } from './inbox-model';
@@ -137,6 +137,7 @@ export class Inbox implements UiComponent {
     if (this.view === 'recent') return;
     void this.load();
     // Aba em segundo plano: a cada 3 leituras, para o aviso de pendência nova chegar (o servidor guarda a lista 15 s).
+    holdReload(() => !!this.detail && this.dirty);
     let tick = 0;
     setInterval(() => {
       if (document.visibilityState === 'visible' || (this.view === 'mine' && ++tick % 3 === 0)) void this.load();

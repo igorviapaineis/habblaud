@@ -11991,16 +11991,6 @@ html.is-replay #world {
 }
 
 .ui-inbox__meta,
-/* A página enquanto os arquivos do escritório em 3D chegam (app.ts). */
-.ui-loading {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  color: var(--ui-muted);
-}
-
 .ui-inbox__note {
   font-size: 11.5px;
   color: var(--ui-muted);
@@ -13316,4 +13306,23 @@ button.ui-board__stuck:hover {
 
 .ui-root[data-visual-mode='light'] .ui-away__code {
   color: var(--ui-text-info);
+}
+
+/* A página enquanto os arquivos do escritório em 3D chegam (app.ts). */
+.ui-loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--ui-muted);
+}
+
+/* O 3D parou e há texto por mandar: a troca para a pixel art espera (world3d/index.ts). */
+.ui-stopped {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  z-index: 60;
+  transform: translateX(-50%);
 }

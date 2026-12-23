@@ -79,6 +79,19 @@ describe('quem é quem no prédio', () => {
     }
   });
 
+  it('quem tem rosto guardado escolhe antes do novato que chega junto', () => {
+    const box = new Map<string, string>();
+    const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
+    for (let i = 0; i < 50; i++) {
+      box.clear();
+      const old = { ...crew(1)[0], id: 'z', appearance: appearanceFromSeed(i) as Appearance };
+      new Casting(store).sync([old]);
+      const c = new Casting(store);
+      c.sync([{ ...old, id: 'a', appearance: { ...old.appearance } }, { ...old, appearance: { ...old.appearance } }]);
+      expect(c.of('a').file).not.toBe(c.of('z').file);
+    }
+  });
+
   it('o que está guardado errado, ou sem espaço para guardar, não atrapalha', () => {
     for (const junk of ['{', '{"a":1}', '[["a0",0,"Ninguem"],7]']) {
       const c = new Casting({ getItem: () => junk, setItem: () => { throw new Error('cheio'); } });

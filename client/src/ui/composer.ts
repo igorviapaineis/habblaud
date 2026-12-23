@@ -48,7 +48,7 @@ import {
 } from './composer-model';
 import type { UiContext } from './context';
 import { DictationButton, dictationAvailable, insertDictation } from './dictation';
-import { h, iconButton, setAttr, setHidden, setText, setTitle } from './dom';
+import { h, holdReload, iconButton, setAttr, setHidden, setText, setTitle } from './dom';
 import { ICONS } from './icons';
 import { fileToBase64, formatBytes } from './spawn';
 import { access } from '../net/access';
@@ -127,10 +127,8 @@ export class MessageComposer {
       class: `ui-msg__input${term ? ' ui-term__input' : ''}`,
       attrs: { rows: 1, maxlength: MESSAGE_MAX, autocomplete: 'off', enterkeyhint: 'send' },
     });
-    // a vista em 3D pergunta antes de recarregar a página: rascunho e anexo de qualquer agente seguram
-    window.addEventListener('habblaud:reload', (e) => {
-      if (this.attachments.size || [...this.drafts.values()].some((t) => t.trim())) e.preventDefault();
-    });
+    // rascunho e anexo de qualquer agente que ainda está no escritório
+    holdReload(() => [...this.drafts].some(([id, t]) => t.trim() && !!ctx.store.agent(id)) || [...this.attachments.keys()].some((id) => !!ctx.store.agent(id)));
     this.box.addEventListener('input', () => {
       this.drafts.set(this.agentId, this.box.value);
       // O rascunho nasce preso à tarefa que está na tela (modo equipe).

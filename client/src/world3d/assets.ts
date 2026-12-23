@@ -104,15 +104,18 @@ function joined(near: BufferGeometry, far: BufferGeometry): BufferGeometry {
   return g;
 }
 
-const bodies = new Map<string, Body | null>();
-/** Corpos cujo arquivo não veio na última tentativa. */
+const bodies = new Map<string, Body | 'loading' | 'failed'>();
+const arrived = (name: string): Body | null => {
+  const b = bodies.get(name);
+  return b && typeof b === 'object' ? b : null;
+};
+/** Corpos cujo arquivo não veio na última tentativa, mesmo que outra já esteja em curso. */
 const missing = new Set<string>();
 
 /** A pessoa `name`, ou null enquanto o arquivo dela não chega (o primeiro pedido começa a baixar). */
 export function bodyOf(name: string): Body | null {
-  const have = bodies.get(name);
-  if (have !== undefined) return have;
-  bodies.set(name, null);
+  if (bodies.has(name)) return arrived(name);
+  bodies.set(name, 'loading');
   gltf
     .loadAsync(`${BASE}people/${name}.glb`)
     .then((g: GLTF) => {
@@ -132,14 +135,22 @@ export function bodyOf(name: string): Body | null {
     .catch((err) => {
       console.error('[world3d]', err);
       missing.add(name);
+      bodies.set(name, 'failed');
       // tenta de novo mais tarde, sem martelar o servidor
       setTimeout(() => bodies.delete(name), 15000);
     });
   return null;
 }
 
-/** O arquivo de `name` falhou: um dos `others` que já chegou, para o agente não sumir do prédio. */
-export const standIn = (name: string, others: readonly string[]): string | undefined => (missing.has(name) ? others.find((n) => bodies.get(n)) : undefined);
+/** O arquivo de `name` falhou: um dos `others`, para o agente não sumir do prédio. Se nenhum chegou, pede um de cada vez. */
+export function standIn(name: string, others: readonly string[]): string | undefined {
+  if (!missing.has(name)) return undefined;
+  const here = others.find(arrived);
+  if (here || others.some((n) => bodies.get(n) === 'loading')) return here;
+  const next = others.find((n) => !bodies.has(n));
+  if (next) bodyOf(next);
+  return undefined;
+}
 
 /** Alguém deixou de usar o corpo: sem ninguém, a malha e as texturas saem da placa de vídeo (e voltam sozinhas se preciso). */
 export function leaveBody(b: Body): void {

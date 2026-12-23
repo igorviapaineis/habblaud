@@ -145,16 +145,20 @@ export class Casting {
     for (const id of this.roles.keys()) if (!here.has(id)) this.roles.delete(id);
     if (!fresh.length) return;
     for (const p of fresh) this.roles.delete(p.id);
-    fresh.sort((x, y) => Number(x.info.kind === 'sub') - Number(y.info.kind === 'sub') || (x.id < y.id ? -1 : 1));
+    const keptOf = (p: Member): Actor | undefined => {
+      const mine = this.saved.find((x) => x[0] === p.id && x[1] === traits(p.appearance));
+      return mine && CAST.find((a) => a.file === mine[2]);
+    };
+    const kept = new Map(fresh.map((p) => [p.id, keptOf(p)]));
+    // quem já tem rosto guardado vem antes: o novato é que desvia dele
+    fresh.sort((x, y) => Number(!kept.get(x.id)) - Number(!kept.get(y.id)) || Number(x.info.kind === 'sub') - Number(y.info.kind === 'sub') || (x.id < y.id ? -1 : 1));
     for (const { id, roomId, appearance, info } of fresh) {
       const taken = new Map<string, number>();
       for (const r of this.roles.values()) if (r.roomId === roomId) taken.set(r.actor.file, (taken.get(r.actor.file) ?? 0) + 1);
-      const sign = traits(appearance);
-      const kept = this.saved.find((x) => x[0] === id && x[1] === sign);
-      const actor = CAST.find((p) => p.file === kept?.[2]) ?? castFor(appearance, taken);
+      const actor = kept.get(id) ?? castFor(appearance, taken);
       this.roles.set(id, { look: appearance, roomId, actor });
       // a visita não volta com o mesmo id
-      if (!kept && info.kind !== 'sub') this.saved = [...this.saved.filter((x) => x[0] !== id), [id, sign, actor.file] as (typeof this.saved)[number]].slice(-KEEP);
+      if (!kept.get(id) && info.kind !== 'sub') this.saved = [...this.saved.filter((x) => x[0] !== id), [id, traits(appearance), actor.file] as (typeof this.saved)[number]].slice(-KEEP);
     }
     try {
       this.store?.setItem(KEY, JSON.stringify(this.saved));

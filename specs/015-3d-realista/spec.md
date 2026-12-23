@@ -127,7 +127,8 @@ Mesma escala, dada por quem fez: vale como comparação, não como veredito.
 Média 2,3.
 
 **Desempenho** (Retina, 3840×1576, 17 áreas, 49 pessoas), com a placa de vídeo em carga cheia, o mesmo teste da sala modelo:
-prédio, sala e meia distância em uns 11 ms por quadro, e perto em uns 13 ms. O SC-003 (12 ms na sala) vale; a vista de perto
+prédio, sala e meia distância em uns 11 ms por quadro, e perto em uns 13 ms (quadros desenhados por segundo; o cronômetro da
+placa, em Retina, soma a fila e não serve aqui). O SC-003 (12 ms na sala) vale; a vista de perto
 passa um pouco. Em uso normal, o prédio oscilou entre 53 e 60 quadros por segundo com o Mac ocupado, e as outras vistas ficaram
 em 60. O prédio usa uns 420 desenhos por quadro, e a sala inteira de perto até 1,7 milhão de triângulos, acima do guia da skill
 (300 e 750 mil).
