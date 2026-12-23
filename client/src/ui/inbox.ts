@@ -108,6 +108,8 @@ export class Inbox implements UiComponent {
       this.body,
     );
     ownPopover(this.button, this.el);
+    // a conversa fica guardada com a janela fechada, nas três visões
+    holdReload(() => !!this.detail && this.dirty);
   }
 
   render(): void {
@@ -137,7 +139,6 @@ export class Inbox implements UiComponent {
     if (this.view === 'recent') return;
     void this.load();
     // Aba em segundo plano: a cada 3 leituras, para o aviso de pendência nova chegar (o servidor guarda a lista 15 s).
-    holdReload(() => !!this.detail && this.dirty);
     let tick = 0;
     setInterval(() => {
       if (document.visibilityState === 'visible' || (this.view === 'mine' && ++tick % 3 === 0)) void this.load();

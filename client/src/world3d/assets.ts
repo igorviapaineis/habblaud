@@ -147,7 +147,9 @@ export function standIn(name: string, others: readonly string[]): string | undef
   if (!missing.has(name)) return undefined;
   const here = others.find(arrived);
   if (here || others.some((n) => bodies.get(n) === 'loading')) return here;
-  const next = others.find((n) => !bodies.has(n));
+  const free = others.filter((n) => !bodies.has(n));
+  // quem ainda não falhou primeiro: com rede lenta, recomeçar do início nunca chegaria ao fim da lista
+  const next = free.find((n) => !missing.has(n)) ?? free[0];
   if (next) bodyOf(next);
   return undefined;
 }

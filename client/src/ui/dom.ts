@@ -17,7 +17,7 @@ type Props = {
 
 /** A vista em 3D pergunta antes de recarregar a página: `busy` diz se há algo por mandar que não está num campo da tela. */
 export const holdReload = (busy: () => boolean): void =>
-  window.addEventListener('habblaud:reload', (e) => {
+  addEventListener('habblaud:reload', (e) => {
     if (busy()) e.preventDefault();
   });
 

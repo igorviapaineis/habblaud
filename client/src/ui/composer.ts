@@ -127,8 +127,8 @@ export class MessageComposer {
       class: `ui-msg__input${term ? ' ui-term__input' : ''}`,
       attrs: { rows: 1, maxlength: MESSAGE_MAX, autocomplete: 'off', enterkeyhint: 'send' },
     });
-    // rascunho e anexo de qualquer agente que ainda está no escritório
-    holdReload(() => [...this.drafts].some(([id, t]) => t.trim() && !!ctx.store.agent(id)) || [...this.attachments.keys()].some((id) => !!ctx.store.agent(id)));
+    // rascunho e anexo de qualquer agente que ainda está no escritório (o de agora, mesmo durante o timelapse)
+    holdReload(() => !!ctx.store.liveSnapshot?.agents.some(({ id }) => this.drafts.get(id)?.trim() || this.attachments.has(id)));
     this.box.addEventListener('input', () => {
       this.drafts.set(this.agentId, this.box.value);
       // O rascunho nasce preso à tarefa que está na tela (modo equipe).

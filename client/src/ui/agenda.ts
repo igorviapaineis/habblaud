@@ -8,7 +8,7 @@ import type { AgendaItem, AgendaList } from '../../../shared/types';
 import { access } from '../net/access';
 import { addDays, ahead, firstDay, period, planned, shift, slots, type CalendarView, type Slot } from './agenda-calendar';
 import type { UiComponent, UiContext } from './context';
-import { h, iconButton, setStyleVar } from './dom';
+import { h, holdReload, iconButton, setStyleVar } from './dom';
 import { formatClock, formatDateTime } from './format';
 import { ICONS } from './icons';
 import { operated, RoutineEditor } from './routine-editor';
@@ -95,6 +95,7 @@ export class Agenda implements UiComponent {
       this.foot,
     );
     ownPopover(this.button, this.el);
+    holdReload(() => !!this.editor?.dirty);
   }
 
   render(): void {

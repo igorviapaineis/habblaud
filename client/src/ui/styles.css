@@ -13324,5 +13324,11 @@ button.ui-board__stuck:hover {
   top: 72px;
   left: 50%;
   z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  height: auto;
+  padding: 8px 12px;
   transform: translateX(-50%);
+  background: var(--ui-bg-solid);
+  white-space: normal;
 }

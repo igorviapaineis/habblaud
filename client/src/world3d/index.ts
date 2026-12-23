@@ -144,8 +144,8 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
 }
 
 /**
- * Há texto escrito que recarregar a página apagaria? O que não está na tela (rascunho de outro agente, anexo) responde ao
- * aviso, como em `beforeunload`.
+ * Há texto escrito que recarregar a página apagaria? O que não está na tela (rascunho de outro agente, anexo, janela
+ * fechada) responde ao aviso, como em `beforeunload` (`holdReload` em ui/dom.ts).
  */
 const unsaved = (): boolean =>
   !window.dispatchEvent(new Event('habblaud:reload', { cancelable: true })) ||
@@ -759,7 +759,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       const len = a.feet.distanceTo(a.head) || 1;
       const t = Math.min(1, Math.max(0, ((x - a.feet.x) * (a.head.x - a.feet.x) + (y - a.feet.y) * (a.head.y - a.feet.y)) / (len * len)));
       const off = Math.hypot(x - a.feet.x - (a.head.x - a.feet.x) * t, y - a.feet.y - (a.head.y - a.feet.y) * t);
-      if (off < Math.max(7, len * 0.26) && a.depth < depth && !(click && 'body' in a && covered(a as Actor))) {
+      const own = actors.get(id);
+      if (off < Math.max(7, len * 0.26) && a.depth < depth && !(click && own && covered(own))) {
         depth = a.depth;
         best = id;
       }
@@ -1017,8 +1018,9 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     if (!unsaved()) return leave3d();
     if (!notice) {
       notice = Object.assign(document.createElement('button'), { className: 'ui-btn ui-stopped', type: 'button', textContent: tr('O 3D parou. Mande o que está escrevendo, ou clique para recarregar sem mandar') });
+      notice.setAttribute('role', 'alert');
       notice.addEventListener('click', leave3d);
-      document.body.append(notice);
+      (document.getElementById('ui') ?? document.body).append(notice);
     }
     setTimeout(quit, 2000);
   };

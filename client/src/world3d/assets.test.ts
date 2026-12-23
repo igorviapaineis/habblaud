@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** O que a rede responde: só os nomes desta lista existem. */
-const server = vi.hoisted(() => ({ files: new Set<string>(), asked: [] as string[] }));
+const server = vi.hoisted(() => ({ files: new Set<string>(), asked: [] as string[], slow: 0 }));
 vi.mock('three/addons/loaders/GLTFLoader.js', async () => {
   const { BoxGeometry, Group, Mesh, MeshStandardMaterial } = await import('three');
   return {
@@ -12,6 +12,7 @@ vi.mock('three/addons/loaders/GLTFLoader.js', async () => {
       async loadAsync(url: string) {
         const name = url.replace(/.*\/|\.glb$/g, '');
         server.asked.push(name);
+        if (server.slow) await new Promise((r) => setTimeout(r, server.slow));
         if (!server.files.has(name)) throw new Error('404');
         const scene = new Group();
         for (const part of ['corpo', 'longe']) scene.add(new Mesh(new BoxGeometry(), new MeshStandardMaterial({ name: part })));
@@ -54,6 +55,16 @@ describe('arquivo de pessoa que não chega', () => {
     await settle();
     expect(bodyOf('a')).not.toBeNull();
     expect(standIn('a', others)).toBeUndefined();
+  });
+
+  it('com falhas lentas, chega ao último da lista em vez de recomeçar', async () => {
+    const all = Array.from({ length: 12 }, (_, i) => `e${i}`);
+    server.files.add('e11');
+    server.slow = 5000;
+    bodyOf('e');
+    for (let s = 0; s < 80 && !standIn('e', all); s++) await vi.advanceTimersByTimeAsync(1000);
+    server.slow = 0;
+    expect(standIn('e', all)).toBe('e11');
   });
 
   it('com tudo fora do ar, tenta de novo mais tarde', async () => {

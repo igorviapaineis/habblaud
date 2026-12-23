@@ -26,8 +26,9 @@ do meio (0.**3**.0).
   Madeira, tijolo, tapete, árvores e plantas usam fotos de materiais de verdade, e as telas mostram código, navegador ou
   terminal. Barba, penteado e acessório que nenhuma das 23 tem podem mudar; os retratos das listas continuam em pixel art.
 - **3D que alivia sozinho:** se o computador não acompanha, a vista tira primeiro o acabamento da imagem e depois a nitidez
-  extra de tela Retina. Se nem assim der conta, volta para a pixel art, sem apagar texto que esteja sendo escrito. A
-  primeira visita baixa uns 10 MB a mais, servidos pelo próprio Habblaud; se demorar mais de 15 segundos, abre em pixel art.
+  extra de tela Retina. Se nem assim der conta, volta para a pixel art. Com texto por mandar, espera e avisa, para nada se
+  perder. A primeira visita baixa uns 10 MB a mais, servidos pelo próprio Habblaud; se demorar mais de 15 segundos, abre
+  em pixel art.
 - **Fila de decisão nas Pendências (modo equipe):** primeiro as perguntas e o que está travado, depois as revisões, as
   suas tarefas e o que você pediu a outras pessoas, sempre da mais antiga para a mais nova. Cada revisão diz qual agente
   entregou, e dá para filtrar por agente. Depois de decidir uma, a seguinte abre sozinha; "Próxima" passa adiante sem

@@ -248,7 +248,7 @@ export class RoutineEditor {
   }
 
   /** Há algo escrito que sair perderia? */
-  private get dirty(): boolean {
+  get dirty(): boolean {
     return !this.form.hidden && JSON.stringify(this.read()) !== this.clean;
   }
 

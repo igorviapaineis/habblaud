@@ -17,7 +17,7 @@ import { ANSWER_OTHER_MAX, ASK_TOOL, checkAnswers } from '../../../shared/answer
 import { riskLabel } from '../../../shared/explain';
 import type { AgentInfo, AskQuestion, PermissionAnswer, PermissionDecision, PermissionRequestInfo, PermissionSuggestionInfo, PlainRisk } from '../../../shared/types';
 import type { UiContext } from './context';
-import { h, KeyedList, setAttr, setHidden, setText, setTitle } from './dom';
+import { h, holdReload, KeyedList, setAttr, setHidden, setText, setTitle } from './dom';
 import { formatClock, formatDuration } from './format';
 import { ICONS } from './icons';
 import { diffLineKind, moreLabel, previewText, showToolInput, splitToolTitle } from './terminal';
@@ -385,6 +385,7 @@ export class PermissionCard {
     this.always = h('div', { class: 'ui-perm__always', hidden: true }, h('span', { class: 'ui-perm__always-label', text: tr('Aprovar e não perguntar de novo:') }), list);
 
     this.reason = h('textarea', { class: 'ui-perm__reason', attrs: { rows: 2, maxlength: MESSAGE_MAX, placeholder: tr('Motivo (opcional, vai para o agente). Ex.: use pnpm em vez de npm'), 'aria-label': tr('Motivo da recusa (opcional)') } });
+    holdReload(() => !!this.reason.value.trim() && !!this.ctx.agent(this.agentId)?.permission);
     this.interrupt = h('input', { type: 'checkbox', class: 'ui-perm__check' });
     this.interruptRow = h('label', { class: 'ui-perm__check-row' }, this.interrupt, h('span', { text: tr('Interromper o agente (ele para e espera você)') }));
     this.denySubmit = h('button', { class: 'ui-btn ui-perm__btn ui-perm__btn--deny', type: 'submit' }, tr('Recusar'));
