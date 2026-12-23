@@ -36,9 +36,10 @@ function along(table: readonly (readonly [number, number])[], x: number): number
 
 /**
  * Superfície fechada que passa por anéis com o mesmo número de pontos. As normais são macias, as pontas são tampadas e a UV
- * vai em tiles: `u` ao longo da peça, `v` em volta. `skin` diz os ossos de cada ponto.
+ * vai em tiles: `u` ao longo da peça, `v` em volta. `skin` diz os ossos de cada ponto. `sheet` é para pano dobrado em curva
+ * (a volta vai pela face de fora e volta pela de dentro), que fecha só a espessura.
  */
-export function loft(rings: readonly (readonly P3[])[], skin?: (ring: number, i: number) => Skin): BufferGeometry {
+export function loft(rings: readonly (readonly P3[])[], skin?: (ring: number, i: number) => Skin, sheet = false): BufferGeometry {
   const [rows, n] = [rings.length, rings[0].length];
   const body = rows * n;
   const pos = new Float32Array((body + 2) * 3);
@@ -80,7 +81,7 @@ export function loft(rings: readonly (readonly P3[])[], skin?: (ring: number, i:
     uv[v * 2] = run;
     if (skin) hold(v, skin(j, 0));
   }
-  const count = ((rows - 1) * 2 + 2) * n * 3;
+  const count = ((rows - 1) * 2 * n + (sheet ? 2 * (n - 2) : 2 * n)) * 3;
   const index = new Uint16Array(count);
   let t = 0;
   const tri = (a: number, b: number, c: number) => {
@@ -94,8 +95,17 @@ export function loft(rings: readonly (readonly P3[])[], skin?: (ring: number, i:
       tri(j + i, j + next, j + n + next);
       tri(j + i, j + n + next, j + n + i);
     }
+    if (sheet) continue;
     tri(body, next, i);
     tri(body + 1, body - n + i, body - n + next);
+  }
+  // no pano, a ponta liga a face de fora à de dentro: o leque até o meio taparia o vão da curva
+  for (let i = 0; sheet && i < n / 2 - 1; i++) {
+    const [far, end] = [n - 1 - i, body - n];
+    tri(i + 1, i, far);
+    tri(i + 1, far, far - 1);
+    tri(end + i, end + i + 1, end + far);
+    tri(end + i + 1, end + far - 1, end + far);
   }
   // para fora é o lado que deixa o volume positivo
   let volume = 0;

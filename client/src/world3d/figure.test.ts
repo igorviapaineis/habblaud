@@ -1,15 +1,17 @@
 import { type SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Appearance } from '../art/api';
+import type { Appearance, HeldItem, Pose } from '../art/api';
 import { BONE, BONES, loft, tube } from './figure';
 import { DESK_H, SEAT_Y } from './furniture';
-import { Person } from './person';
+import { joints, Person } from './person';
 import type { Costume } from './season';
 
 const HAIR = ['short', 'buzz', 'spiky', 'side_part', 'long', 'bob', 'ponytail', 'bun', 'curly', 'afro', 'mohawk', 'bald', 'wavy', 'pigtails'] as const satisfies readonly Appearance['hairStyle'][];
 const TOPS = ['tshirt', 'shirt_tie', 'hoodie', 'sweater', 'jacket', 'polo', 'blouse'] as const satisfies readonly Appearance['topStyle'][];
 const FACES = ['none', 'stubble', 'beard', 'mustache', 'goatee'] as const;
 const EXTRAS = ['none', 'glasses', 'sunglasses', 'headphones', 'cap', 'beanie', 'earrings', 'bow'] as const satisfies readonly Appearance['accessory'][];
+const POSES = ['stand', 'walk', 'run', 'sit', 'type', 'sleep', 'drink', 'use', 'raise_hand', 'talk', 'stretch', 'read', 'play', 'wait', 'cheer', 'laugh', 'game', 'rps', 'groom', 'sulk'] as const satisfies readonly Pose[];
+const HELD = ['none', 'coffee', 'water', 'papers', 'laptop', 'book', 'box', 'paddle', 'popcorn', 'controller', 'rock', 'paper', 'scissors', 'phone', 'lipstick', 'comb'] as const satisfies readonly HeldItem[];
 const COSTUMES: (Costume | undefined)[] = [undefined, 'santa', 'witch', 'pumpkin', 'vampire'];
 
 const looks = Array.from({ length: 24 }, (_, i): [Appearance, Costume | undefined] => [
@@ -33,6 +35,18 @@ describe('peças em anéis', () => {
         expect(b.clone().sub(a).cross(c.clone().sub(a)).dot(a.clone().sub(inside))).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('pano em curva fecha a espessura, sem tampar o vão', () => {
+    const arc = (r: number, y: number) => Array.from({ length: 9 }, (_, i): [number, number, number] => [Math.sin((i / 4 - 1) * 1.5) * r, y, -Math.cos((i / 4 - 1) * 1.5) * r]);
+    const p = loft([0, 1].map((y) => [...arc(1, y), ...arc(0.95, y).reverse()]), undefined, true).getAttribute('position');
+    let lid = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(p, i + k));
+      lid += Math.max(0, b.sub(a).cross(c.sub(a)).y / 2);
+    }
+    // só a ponta de cima: a área do arco de 1 até 0,95
+    expect(lid).toBeCloseTo((3 * (1 - 0.95 ** 2)) / 2, 2);
   });
 
   it('a trama fecha a volta sem dobrar de lado na emenda', () => {
@@ -78,6 +92,13 @@ describe('personagem', () => {
     expect(pull.get(BONE.arm)![0]).toBeGreaterThanOrEqual(0.15);
     expect(pull.get(BONE.elbow)![0]).toBeLessThan(0.155);
     expect(pull.get(BONE.elbow)![1]).toBeGreaterThan(0.155);
+  });
+
+  it('toda pose, com tudo o que se segura, dá ângulos válidos', () => {
+    for (const pose of POSES)
+      for (const held of HELD)
+        for (const seated of [false, true])
+          for (const t of [0, 0.37, 91.4]) for (const [k, v] of Object.entries(joints(pose, seated, held, t))) expect(Number.isFinite(v), `${pose} ${held} ${k}`).toBe(true);
   });
 
   it('quem digita pousa as mãos no teclado, sem furar a mesa', () => {

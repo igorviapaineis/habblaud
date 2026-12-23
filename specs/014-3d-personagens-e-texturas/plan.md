@@ -30,7 +30,7 @@
 ## Verificação
 
 - Testes das contas puras: escala e direção da UV, acabamento por vértice, pesos dos ossos (somam 1 e trocam na dobra),
-  todas as aparências e poses sem número inválido.
+  opções de aparência e poses sem número inválido, pano sem tampa.
 - Tempo por quadro com a placa ocupada (6 desenhos por quadro), antes e depois, na mesma sessão. O relógio da placa de
   vídeo engana quando ela satura: os quadros se sobrepõem.
 - Natal, Halloween, objetos de mão, noite e câmera girada no navegador.
@@ -50,5 +50,6 @@ tela comum; a variação entre rodadas passa de 5%):
 
 Em tela comum, nessas quatro vistas o relevo ainda está desligado: ele só entra nos últimos passos do zoom.
 
-Montar uma pessoa passou de 5,6 para 12,6 ms (uma vez, quando ela entra), e a malha de perto, de 6 para 11 mil triângulos.
+Montar uma pessoa passou de 5,6 para 12,6 ms (quando ela entra ou troca de roupa), e a malha de perto, de 6 para 11 mil
+triângulos (de 0,6 para 1,2 MB por pessoa). Por isso as pessoas são montadas aos poucos, ao menos uma por quadro.
 O pacote do 3D passou de 187,7 para 197,1 KB com gzip.
