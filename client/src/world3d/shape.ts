@@ -402,8 +402,6 @@ export class Shape {
       // o móvel pronto guarda a UV do atlas (0 a 1); o resto, em períodos do padrão
       const atlas = kind === 'prop';
       const uv = kind === 'glass' ? null : atlas ? new Uint16Array(n * 2) : new Int16Array(n * 2);
-      // peças que dobram já trazem os ossos de cada ponto (figure.ts)
-      const bones = list.every((g) => g.getAttribute('skinIndex')) ? [new Uint8Array(n * 4), new Uint8Array(n * 4)] : null;
       let at = 0;
       for (const g of list) {
         const p = g.getAttribute('position');
@@ -412,8 +410,6 @@ export class Shape {
         pos.set(p.array, at * 3);
         if (atlas) uv!.set(Array.from(g.getAttribute('uv').array, (v) => Math.round(v * 65535)), at * 2);
         else uv?.set(g.getAttribute('uv').array, at * 2);
-        bones?.[0].set(g.getAttribute('skinIndex').array, at * 4);
-        bones?.[1].set(g.getAttribute('skinWeight').array, at * 4);
         for (let i = 0; i < p.count; i++) {
           const o = (at + i) * 4;
           for (let k = 0; k < 3; k++) {
@@ -430,10 +426,6 @@ export class Shape {
       g.setAttribute('normal', new BufferAttribute(normal, 4, true));
       g.setAttribute('color', new BufferAttribute(rgba, 4, true));
       if (uv) g.setAttribute('uv', new BufferAttribute(uv, 2, atlas));
-      if (bones) {
-        g.setAttribute('skinIndex', new BufferAttribute(bones[0], 4));
-        g.setAttribute('skinWeight', new BufferAttribute(bones[1], 4, true));
-      }
       out.set(kind, g);
     }
     this.parts.clear();

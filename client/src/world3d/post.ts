@@ -112,20 +112,25 @@ const COMPACT = { format: RGBFormat, type: UnsignedInt101111Type } as const;
 const PLAIN = { format: RGBAFormat, type: HalfFloatType } as const;
 
 export class Post {
-  private readonly scene = new WebGLRenderTarget(1, 1, { ...this.colour, samples: 4, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
+  private readonly scene: WebGLRenderTarget;
   private readonly small = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, depthBuffer: false }));
-  private readonly halo = [0, 1].map(() => new WebGLRenderTarget(1, 1, { ...this.colour, depthBuffer: false }));
+  private readonly halo: WebGLRenderTarget[];
   private readonly unproject = new Matrix4();
-  private readonly occlusion = pass(OCCLUSION, { depth: { value: this.scene.depthTexture }, unproject: { value: this.unproject }, texel: { value: new Vector2() }, scale: { value: new Vector2() } });
+  private readonly occlusion: FullScreenQuad;
   private readonly soften = pass(SOFTEN, { map: { value: null }, step: { value: new Vector2() } });
   private readonly bloom = pass(BLOOM, { map: { value: null }, step: { value: new Vector2() }, bright: { value: false } });
-  private readonly final = pass(FINAL, { map: { value: this.scene.texture }, shade: { value: this.small[0].texture }, halo: { value: this.halo[0].texture }, dusk: { value: new Color(0.34, 0.24, 0.18) }, toneMappingExposure: { value: 1 } });
+  private readonly final: FullScreenQuad;
   private readonly size = new Vector2();
 
   private constructor(
     private readonly renderer: WebGLRenderer,
-    private readonly colour: typeof COMPACT | typeof PLAIN,
-  ) {}
+    colour: typeof COMPACT | typeof PLAIN,
+  ) {
+    this.scene = new WebGLRenderTarget(1, 1, { ...colour, samples: 4, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
+    this.halo = [0, 1].map(() => new WebGLRenderTarget(1, 1, { ...colour, depthBuffer: false }));
+    this.occlusion = pass(OCCLUSION, { depth: { value: this.scene.depthTexture }, unproject: { value: this.unproject }, texel: { value: new Vector2() }, scale: { value: new Vector2() } });
+    this.final = pass(FINAL, { map: { value: this.scene.texture }, shade: { value: this.small[0].texture }, halo: { value: this.halo[0].texture }, dusk: { value: new Color(0.34, 0.24, 0.18) }, toneMappingExposure: { value: 1 } });
+  }
 
   /** O acabamento, ou null se a placa de vídeo não desenha nas texturas dele. */
   static create(renderer: WebGLRenderer): Post | null {

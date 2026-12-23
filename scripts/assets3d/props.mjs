@@ -13,6 +13,7 @@ const LIST = {
   lamp: ['desk_lamp_arm_01', /./, 3600, 256, 0.02], ficus: ['potted_plant_01', /stem|pot$|leaves/, 6500, 512], philodendron: ['potted_plant_02', /./, 5000, 512], aloe: ['potted_plant_04', /./, 1800, 512],
   pachira: ['pachira_aquatica_01', /_d$/, 6500, 512], calathea: ['calathea_orbifolia_01', /_a$/, 2600, 512], credenza: ['modern_wooden_cabinet', /./, 3600, 512, 0.2], cabinet: ['drawer_cabinet', /./, 3200, 512],
   books: ['book_encyclopedia_set_01', /./, 1800, 512, 1], steeldesk: ['metal_office_desk', /./, 2800, 512], pads: ['office_notepads', /./, 400, 256],
+  streetlamp: ['street_lamp_01', /./, 1500, 256, 0.02], gardentable: ['outdoor_table_chair_set_01', /table$/, 1200, 256], gardenchair: ['outdoor_table_chair_set_01', /chair_01$/, 1500, 256], rock: ['rock_07', /./, 260, 256, 0.1],
 };
 const slots = new Map(), S = 512, COLS = 6; const parts = [];
 const slotOf = (key, px) => { if (!slots.has(key)) slots.set(key, { px, key }); return slots.get(key); };
@@ -20,7 +21,7 @@ const done = {};
 for (const [name, [model, nodes, tris, px, error = 0.03]] of Object.entries(LIST)) {
   const d = await io.read(`../src/ph/${model}/${model}.gltf`), r = d.getRoot();
   for (const n of r.listNodes()) if (n.getMesh() && !nodes.test(n.getName())) n.setMesh(null);
-  let total = 0; const prims = []; for (const n of r.listNodes()) if (n.getMesh()) for (const p of n.getMesh().listPrimitives()) { prims.push(p); total += p.getIndices().getCount() / 3; }
+  let total = 0; const prims = []; for (const n of r.listNodes()) if (n.getMesh()) for (const p of n.getMesh().listPrimitives()) { if (/glass|bulb/.test(p.getMaterial().getName())) { p.dispose(); continue; } prims.push(p); total += p.getIndices().getCount() / 3; }
   for (const p of prims) for (const s of p.listSemantics()) if (!['POSITION', 'NORMAL', 'TEXCOORD_0'].includes(s)) p.setAttribute(s, null);
   await d.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: Math.min(1, tris / total), error, lockBorder: false }));
   const pos = [], nor = [], uv = [], idx = []; const mats = [];

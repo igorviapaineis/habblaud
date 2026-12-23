@@ -1,7 +1,7 @@
 // Tubos e superfícies feitos de anéis, sem emenda: braço de cadeira, pé de banco, gorro. As medidas são em tiles.
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 
-type P3 = readonly [number, number, number];
+export type P3 = readonly [number, number, number];
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 /**

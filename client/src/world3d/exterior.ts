@@ -1,80 +1,63 @@
 // Área externa em 3D: gramado, calçada, rua, árvores e o que mais o layout espalha em volta do prédio, com os lotes vazios
 // (deck, guarda-sóis e a fachada que fecha o corredor). As mesmas posições da vista em pixel art.
-import { BufferAttribute, type BufferGeometry, Color, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILE } from '../art/api';
-import { mix } from '../art/core/color';
 import { hash32, mulberry32 } from '../../../shared/hash';
 import { CORRIDOR_Y, SOUTH_Y } from '../world/constants';
 import { layoutExterior, slotShell, type SlotShell } from '../world/layout/exterior';
 import type { AreaLayout, ExteriorProp, FloorPatch, TileRect } from '../world/layout/types';
+import { tube } from './figure';
+import { bush, flowerbed, Foliage, hedge, leafy, pine, tree } from './foliage';
 import { type Finish, levels, paint, Palette, release, Shape } from './shape';
 import { type Ground, groundOf, patch } from './surface';
 
 /** Quanto a rua e a calçada seguem além do terreno, até sumir na névoa. */
 const BEYOND = 220;
-const GREENS = ['#4f8a45', '#5f9d4f', '#457f3e', '#6fa655'];
-const BLOOMS = ['#f2c14e', '#e47aa8', '#ffffff', '#e2604f', '#8f7fd6'];
 
-/** Bola irregular, de poucas faces e sombreado macio: copa de árvore, arbusto, pedra. */
-export function lump(r: number, detail: number, rough: number, rnd: () => number): BufferGeometry {
-  const ico = new IcosahedronGeometry(r, detail);
-  ico.deleteAttribute('uv');
-  ico.deleteAttribute('normal');
-  const g = mergeVertices(ico);
-  ico.dispose();
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const k = 1 + (rnd() - 0.5) * rough;
-    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
-  }
-  g.computeVertexNormals();
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(p.count * 2), 2));
-  return g;
+/** Pano do guarda-sol: oito gomos, com a barra caída. */
+function canopy(r: number, h: number): BufferGeometry {
+  const [N, RINGS] = [48, 6];
+  const pos: number[] = [];
+  const at = (i: number, j: number) => {
+    const [a, t] = [(i / N) * Math.PI * 2, j / RINGS];
+    const between = Math.abs(Math.sin(a * 4));
+    const hem = j > RINGS;
+    const k = hem ? r * (1 - between * 0.06) : r * t * (1 - between * 0.06 * t);
+    return [Math.sin(a) * k, hem ? -0.1 : h * (1 - t ** 1.25) - between * 0.05 * t, Math.cos(a) * k];
+  };
+  for (let j = 0; j <= RINGS; j++) for (let i = 0; i < N; i++) for (const [x, y] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) pos.push(...at(i + x, j + y));
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  const solid = mergeVertices(g, 1e-4);
+  solid.computeVertexNormals();
+  return solid;
 }
 
 type PropKind = Exclude<ExteriorProp['kind'], 'paving'>;
 
-const PROPS: Record<PropKind, (s: Shape, rnd: () => number) => void> = {
-  tree: (s, rnd) => {
-    const h = 1.5 + rnd() * 0.4;
-    s.cyl(0.1, 0.17, h, '#7a5638', 0, 0, 0, 'matte', undefined, 7);
-    const c = GREENS[Math.floor(rnd() * 4)];
-    for (let i = 0; i < 6; i++) {
-      const a = i * 2.4 + rnd();
-      const out = i ? 0.42 + rnd() * 0.2 : 0;
-      s.add(lump(i ? 0.52 + rnd() * 0.16 : 0.85, 2, 0.2, rnd), mix(c, i % 2 ? '#8fc46a' : '#2f6634', rnd() * 0.3), 'leaf', Math.cos(a) * out, h + 0.45 + (i ? rnd() * 0.75 - 0.1 : 0.3), Math.sin(a) * out);
-    }
-  },
-  pine: (s, rnd) => {
-    s.cyl(0.08, 0.13, 0.6, '#6b4a34', 0, 0, 0, 'matte', undefined, 6);
-    for (let i = 0; i < 4; i++) s.cyl(0.02, 0.86 - i * 0.18, 0.95, mix('#3a6e46', '#5f9560', i * 0.18 + rnd() * 0.1), 0, 0.42 + i * 0.52, 0, 'leaf', { ry: rnd() * 3 }, 9);
-  },
-  bush: (s, rnd) => {
-    for (let i = 0; i < 3; i++) s.add(lump(0.3 + rnd() * 0.12, 2, 0.24, rnd), GREENS[(i + 1) % 4], 'leaf', (i - 1) * 0.28, 0.24 + rnd() * 0.08, (rnd() - 0.5) * 0.2);
-    for (let i = 0; i < 5; i++) s.ball(0.035, BLOOMS[Math.floor(rnd() * 5)], (rnd() - 0.5) * 0.7, 0.42 + rnd() * 0.16, 0.12 + rnd() * 0.14, 'matte', undefined, 5);
-  },
-  flowers: (s, rnd) => {
-    s.box(1.7, 0.09, 0.6, '#7a5a3e', 0, 0, 0);
-    for (let i = 0; i < 22; i++) {
-      const [x, z, h] = [(rnd() - 0.5) * 1.5, (rnd() - 0.5) * 0.42, 0.16 + rnd() * 0.14];
-      s.cyl(0.004, 0.05, h, GREENS[i % 4], x, 0.08, z, 'leaf', undefined, 4).ball(0.052, BLOOMS[Math.floor(rnd() * 5)], x, 0.1 + h, z, 'matte', { sy: 0.65 }, 5);
-    }
-  },
-  hedge: (s, rnd) => {
-    for (let i = 0; i < 4; i++) s.add(lump(0.36, 2, 0.16, rnd), GREENS[i % 4], 'leaf', -0.75 + i * 0.5, 0.3, 0, { sx: 1, sz: 0.85 });
-  },
+/** `f` recebe as folhas; o resto da peça vai em `s`. */
+export const PROPS: Record<PropKind, (s: Shape, rnd: () => number, f: Foliage) => void> = {
+  tree: (s, rnd, f) => tree(s, f, rnd),
+  pine: (s, rnd, f) => pine(s, f, rnd),
+  bush: (s, rnd, f) => bush(s, f, rnd),
+  flowers: (s, rnd, f) => flowerbed(s, f, rnd),
+  hedge: (s, rnd, f) => hedge(s, f, rnd),
   lamp: (s) => {
-    s.cyl(0.05, 0.08, 2.7, '#3a4150', 0, 0, 0, 'gloss', undefined, 8).cyl(0.13, 0.16, 0.12, '#3a4150', 0, 0, 0, 'gloss', undefined, 10);
-    s.cyl(0.2, 0.13, 0.3, '#fff0cf', 0, 2.7, 0, 'glow', undefined, 10).cyl(0.05, 0.25, 0.12, '#3a4150', 0, 3, 0, 'gloss', undefined, 10);
+    s.prop('streetlamp', 0, 0, 0, { sx: 0.78 });
+    // a lâmpada dentro da lanterna
+    s.cyl(0.075, 0.055, 0.2, '#fff0cf', 0, 2.62, 0, 'glow', undefined, 10);
   },
   bench: (s) => bench(s),
-  rock: (s, rnd) => void s.add(lump(0.34, 1, 0.3, rnd), '#a7a49c', 'matte', 0, 0.14, 0, { sy: 0.65 }).add(lump(0.18, 1, 0.3, rnd), '#97948d', 'matte', 0.38, 0.08, 0.1, { sy: 0.7 }),
+  rock: (s, rnd) => void s.prop('rock', 0, -0.02, 0, { sx: 2.6 + rnd(), ry: rnd() * 6 }, '#e8e4da').prop('rock', 0.42, -0.02, 0.1, { sx: 1.5, ry: rnd() * 6 }, '#d8d4ca'),
   parasol: (s, rnd) => {
-    const c = ['#d3604f', '#3f7fb8', '#e5b34c'][Math.floor(rnd() * 3)];
-    s.cyl(0.5, 0.5, 0.045, '#d9b48a', 0, 0.68, 0, 'wood', undefined, 18).cyl(0.035, 0.035, 2.2, '#f4ede0', 0, 0, 0, 'gloss', undefined, 8).cyl(0.24, 0.28, 0.06, '#8d95a1', 0, 0, 0, 'gloss', undefined, 14);
-    s.cyl(0.02, 1.12, 0.42, c, 0, 1.92, 0, 'fabric', undefined, 8).cyl(0.02, 0.4, 0.15, '#fff6e6', 0, 2.2, 0, 'fabric', undefined, 8);
-    for (const a of [0.5, 2.6, 4.7]) s.at(Math.sin(a) * 0.86, 0, Math.cos(a) * 0.86, a + Math.PI, () => void s.box(0.42, 0.05, 0.42, '#b57a48', 0, 0.4, 0, 'wood').box(0.42, 0.42, 0.05, '#b57a48', 0, 0.45, -0.19, 'wood').box(0.05, 0.4, 0.38, '#8a5a3c', -0.17, 0, 0, 'wood').box(0.05, 0.4, 0.38, '#8a5a3c', 0.17, 0, 0, 'wood'));
+    const c = ['#b4553f', '#41698c', '#c99a45'][Math.floor(rnd() * 3)];
+    s.prop('gardentable', 0, 0, 0, { sx: 1.15 });
+    s.cyl(0.026, 0.026, 2.3, '#b98d5c', 0, 0, 0, 'wood', undefined, 12).cyl(0.24, 0.27, 0.07, '#5c6068', 0, 0, 0, 'matte', undefined, 24).ball(0.045, '#b98d5c', 0, 2.33, 0, 'wood', undefined, 12);
+    // pano esticado entre oito varetas: a borda desce no meio de cada gomo
+    s.add(canopy(1.22, 0.46), c, 'fabric', 0, 1.86, 0);
+    for (let i = 0; i < 8; i++) s.at(0, 0, 0, i * 0.785, () => void s.add(tube([[0, 2.29, 0.05, 0.009, 0.009], [0, 1.85, 1.2, 0.007, 0.007]], 6), '#b98d5c', 'wood', 0, 0, 0));
+    for (const a of [0.5, 2.6, 4.7]) s.prop('gardenchair', Math.sin(a) * 0.86, 0, Math.cos(a) * 0.86, { ry: a + Math.PI });
   },
   totem: (s) => void s.box(0.95, 0.16, 0.42, '#8d95a1', 0, 0, 0, 'matte').box(0.78, 1.75, 0.2, '#2f3b52', 0, 0.14, 0, 'gloss', undefined, 0.03),
 };
@@ -87,14 +70,20 @@ export function bench(s: Shape): void {
 }
 
 const VARIANTS = 4;
-const models = new Map<string, Map<Finish, BufferGeometry>>();
-function model(kind: PropKind, variant: number): Map<Finish, BufferGeometry> {
+/** As folhas têm material próprio. */
+type Part = Finish | 'foliage';
+const models = new Map<string, Map<Part, BufferGeometry>>();
+function model(kind: PropKind, variant: number): Map<Part, BufferGeometry> {
   const key = `${kind}:${variant}`;
   let m = models.get(key);
   if (!m) {
     const s = new Shape();
-    PROPS[kind](s, mulberry32(hash32(key)));
-    models.set(key, (m = s.geometries()));
+    const f = new Foliage();
+    PROPS[kind](s, mulberry32(hash32(key)), f);
+    m = new Map<Part, BufferGeometry>(s.geometries());
+    const leaves = f.geometry();
+    if (leaves.getAttribute('position').count) m.set('foliage', leaves);
+    models.set(key, m);
   }
   return m;
 }
@@ -112,6 +101,7 @@ export class Exterior {
   readonly lamps: { x: number; z: number }[] = [];
   readonly bounds: TileRect;
   private readonly instanced: InstancedMesh[] = [];
+  private leaves: MeshStandardMaterial | null = null;
 
   /** `empty`: lotes sem sala; os outros ficam com a cerca viva fechada. */
   constructor(cols: number, empty: readonly number[]) {
@@ -167,7 +157,7 @@ export class Exterior {
     for (const [key, list] of groups) {
       const [kind, v] = key.split(':') as [PropKind, string];
       for (const [finish, geo] of model(kind, Number(v))) {
-        const mesh = levels(new InstancedMesh(geo, this.palette.get(finish), list.length), 0.16);
+        const mesh = finish === 'foliage' ? new InstancedMesh(geo, (this.leaves ??= leafy(this.palette)), list.length) : levels(new InstancedMesh(geo, this.palette.get(finish), list.length), 0.16);
         list.forEach((p, i) => {
           const rnd = mulberry32(p.seed);
           const natural = kind === 'tree' || kind === 'pine' || kind === 'bush' || kind === 'rock';

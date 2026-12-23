@@ -1,6 +1,6 @@
 // Móveis do escritório em 3D. Cada um é desenhado com o centro do footprint na origem, a frente virada para +Z (sul) e
 // 1 unidade = 1 tile. Quem não tem modelo aqui vira um bloco simples (a sala nunca fica com buraco).
-import { type BufferGeometry, LatheGeometry, PlaneGeometry, TorusGeometry, Vector2, type Vector3 } from 'three';
+import { ExtrudeGeometry, LatheGeometry, Shape as Shape2, TorusGeometry, Vector2, type Vector3 } from 'three';
 import { FURNITURE, TILE, type FurnitureKind } from '../art/api';
 import { mix } from '../art/core/color';
 import type { FurniturePlacement, TileRect } from '../world/layout/types';
@@ -28,43 +28,10 @@ const SEAT: Record<string, string> = { black: '#33363d', blue: '#3d5f8a', red: '
 const PUFF: Record<string, string> = { red: '#a8503f', blue: '#456a96', yellow: '#cf9f45', green: '#5b8462' };
 const BOOKS = ['#8f3f36', '#2f4f73', '#c39a4a', '#3b6650', '#5e4468', '#cfc5b2', '#6f4c36', '#3c444f', '#a8623d', '#6d8ca1', '#e4ddcf', '#24303c'];
 const FRAME = '#24262b';
-const LEAF = ['#4f8a45', '#5f9d4f', '#3f7a3f', '#74ad5a'];
 const CREAM = '#f4ede0';
 const STEEL = '#aeb4bd';
 
 const pick = <T,>(rnd: () => number, list: readonly T[]): T => list[Math.floor(rnd() * list.length) % list.length];
-
-/** Folha comprida que nasce em (0,0,0), sobe e cai para +Z. */
-function blade(len: number, width: number, bend: number): BufferGeometry {
-  // folha miúda não precisa de curva fina: uma planta tem mais de cem
-  const g = new PlaneGeometry(width, len, 2, len > 0.3 ? 7 : 3);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) / len + 0.5;
-    const a = bend * t;
-    const taper = Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.6;
-    const x = p.getX(i) * taper;
-    p.setXYZ(i, x, (len * Math.sin(a)) / bend + Math.abs(x) * 0.25, (len * (1 - Math.cos(a))) / bend);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Copa de folhas soltas em volta de um ponto. */
-export function foliage(s: Shape, rnd: () => number, x: number, y: number, z: number, r: number, n: number, size = 0.17): void {
-  s.ball(r * 0.72, '#3d7039', x, y, z, 'matte', { sy: 0.9 }, 10);
-  for (let i = 0; i < n; i++) {
-    const u = rnd() * 2 - 1;
-    const a = rnd() * Math.PI * 2;
-    const k = Math.sqrt(1 - u * u) * r * (0.72 + rnd() * 0.32);
-    s.add(blade(size, size * 0.62, 1.1), pick(rnd, LEAF), 'leaf', x + Math.cos(a) * k, y + u * r * 0.92, z + Math.sin(a) * k, { ry: Math.PI / 2 - a, rx: 0.5 - u * 0.7 });
-  }
-}
-
-function pot(s: Shape, r: number, h: number, color: string): void {
-  s.add(new LatheGeometry([new Vector2(0, 0), new Vector2(r * 0.72, 0), new Vector2(r * 0.95, h * 0.85), new Vector2(r * 1.06, h * 0.87), new Vector2(r * 1.06, h), new Vector2(r * 0.9, h), new Vector2(r * 0.86, h * 0.9), new Vector2(0, h * 0.9)], 24), color, 'gloss', 0, 0, 0);
-  s.cyl(r * 0.86, r * 0.86, 0.02, '#4c3527', 0, h * 0.89, 0);
-}
 
 const mug = (s: Shape, color: string, x: number, y: number, z: number): void => {
   s.cyl(0.042, 0.036, 0.095, color, x, y, z, 'gloss');
@@ -74,25 +41,50 @@ const mug = (s: Shape, color: string, x: number, y: number, z: number): void => 
 
 const laptop = (s: Shape, x: number, y: number, z: number, ry: number): void => {
   s.at(x, y, z, ry, () => {
-    s.box(0.4, 0.018, 0.27, STEEL, 0, 0, 0, 'metal');
-    s.slab(0.34, 0.003, 0.12, '#2b303a', 0, 0.018, -0.03);
-    s.box(0.4, 0.26, 0.014, STEEL, 0, 0.01, -0.17, 'metal', { rx: -0.25 });
-    s.slab(0.36, 0.22, 0.004, '#7fb4e6', 0, 0.03, -0.159, 'gloss', { rx: -0.25 });
+    s.box(0.36, 0.014, 0.25, '#a9adb3', 0, 0, 0, 'metal', undefined, 0.005).slab(0.3, 0.002, 0.1, '#1d1f24', 0, 0.014, -0.045).slab(0.11, 0.0015, 0.07, '#989ca3', 0, 0.014, 0.075);
+    s.at(0, 0.012, -0.125, 0, () => {
+      s.box(0.36, 0.235, 0.008, '#a9adb3', 0, 0, 0, 'metal', { rx: -0.28 }, 0.003).slab(0.342, 0.214, 0.002, '#10141c', 0, 0.012, 0.007, 'gloss', { rx: -0.28 });
+      // texto na tela
+      [0.2, 0.13, 0.24, 0.17, 0.09, 0.21].forEach((w, i) => s.slab(w, 0.008, 0.001, ['#7fb4e6', '#d8dde6', '#8fd0a0', '#e0b070'][i % 4], -0.14 + w / 2 + (i % 3) * 0.018, 0.185 - i * 0.026, 0.0105 - (0.185 - i * 0.026) * 0.04, 'glow', { rx: -0.28 }));
+    });
   });
 };
 
 const COUNTER_H = 0.92;
-/** Módulo de bancada: encosta no vizinho, sem fresta. */
-const counter = (s: Shape, drawers: boolean): void => {
-  s.slab(1, 0.1, 0.6, '#6b7280', 0, 0, -0.12).slab(1, COUNTER_H - 0.15, 0.68, '#f1ede4', 0, 0.1, -0.12, 'gloss');
-  s.box(1.002, 0.05, 0.76, '#8d6a4c', 0, COUNTER_H - 0.05, -0.1, 'wood');
-  if (drawers) for (let i = 0; i < 3; i++) s.box(0.9, 0.22, 0.02, '#fbf8f1', 0, 0.13 + i * 0.245, 0.23, 'gloss').slab(0.26, 0.02, 0.025, STEEL, 0, 0.29 + i * 0.245, 0.25, 'metal');
-  else for (const x of [-0.235, 0.235]) s.box(0.43, 0.7, 0.02, '#fbf8f1', x, 0.13, 0.23, 'gloss').slab(0.02, 0.2, 0.025, STEEL, x * 0.25, 0.48, 0.25, 'metal');
+const CABINET = '#4f5f59';
+const BRASS = '#b89a62';
+/** Porta ou frente de gaveta com moldura. */
+const front = (s: Shape, w: number, h: number, x: number, y: number, z: number, color = CABINET): void => {
+  const edge = Math.min(0.055, h * 0.24);
+  s.slab(w, h, 0.012, mix(color, '#101312', 0.12), x, y, z, 'matte');
+  for (const e of [-1, 1]) s.box(edge, h, 0.022, color, x + (e * (w - edge)) / 2, y, z + 0.004, 'matte', undefined, 0.004).box(w - edge * 2, edge, 0.021, color, x, e < 0 ? y : y + h - edge, z + 0.004, 'matte', undefined, 0.004);
+};
+/** Módulo de bancada: encosta no vizinho, sem fresta. `hole`: o tampo abre para a cuba. */
+const counter = (s: Shape, drawers: boolean, hole = false): void => {
+  s.slab(1, 0.1, 0.56, '#1f2221', 0, 0, -0.14).slab(1, COUNTER_H - 0.14, 0.64, CABINET, 0, 0.1, -0.12, 'matte');
+  const stone = '#e6e2d8';
+  if (hole) {
+    s.slab(1.002, 0.04, 0.2, stone, 0, COUNTER_H - 0.04, -0.38, 'gloss').slab(1.002, 0.04, 0.14, stone, 0, COUNTER_H - 0.04, 0.2, 'gloss');
+    for (const x of [-0.4, 0.4]) s.slab(0.202, 0.04, 0.42, stone, x, COUNTER_H - 0.04, -0.075, 'gloss');
+  } else s.box(1.002, 0.04, 0.75, stone, 0, COUNTER_H - 0.04, -0.105, 'gloss', undefined, 0.006);
+  const pull = (x: number, y: number, w: number, h: number) => s.box(w, h, 0.012, BRASS, x, y, 0.236, 'metal', undefined, 0.004);
+  if (drawers)
+    for (let i = 0; i < 3; i++) {
+      front(s, 0.97, 0.235, 0, 0.115 + i * 0.253, 0.203);
+      pull(0, 0.225 + i * 0.253, 0.2, 0.014);
+    }
+  else
+    for (const x of [-0.243, 0.243]) {
+      front(s, 0.478, 0.74, x, 0.115, 0.203);
+      pull(x * 0.28, 0.6, 0.014, 0.17);
+    }
 };
 
 /** Torneira pescoço de ganso, com o bico para +Z. */
 const tap = (s: Shape, x: number, y: number, z: number): void => {
-  s.cyl(0.014, 0.018, 0.22, STEEL, x, y, z, 'metal', undefined, 8).add(new TorusGeometry(0.055, 0.013, 6, 10, Math.PI), STEEL, 'metal', x, y + 0.22, z + 0.055, { ry: Math.PI / 2 }).cyl(0.013, 0.013, 0.05, STEEL, x, y + 0.17, z + 0.11, 'metal', undefined, 8);
+  s.cyl(0.024, 0.027, 0.02, STEEL, x, y, z, 'metal', undefined, 16);
+  s.add(tube([[x, y, z, 0.014, 0.014], [x, y + 0.2, z, 0.012, 0.012], [x, y + 0.275, z + 0.04, 0.012, 0.012], [x, y + 0.275, z + 0.11, 0.012, 0.012], [x, y + 0.2, z + 0.145, 0.012, 0.012]], 10, { side: [1, 0, 0] }), STEEL, 'metal', 0, 0, 0);
+  s.box(0.07, 0.012, 0.014, STEEL, x + 0.045, y + 0.05, z, 'metal', { rz: 0.3 }, 0.004);
 };
 
 const papers = (s: Shape, rnd: () => number, x: number, y: number, z: number): void => {
@@ -306,7 +298,8 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     for (let i = 0; i < 5; i++) s.ball(0.055, pick(o.rnd, ['#d3604f', '#e5b34c', '#7fb35a']), Math.cos(i * 1.257) * 0.09, 0.86, -0.25 + Math.sin(i * 1.257) * 0.09, 'gloss', undefined, 10);
   },
   cafe_table: (s, o) => {
-    s.cyl(0.42, 0.42, 0.04, '#d9b48a', 0, 0.68, 0, 'wood', undefined, 32).cyl(0.03, 0.03, 0.66, STEEL, 0, 0.03, 0, 'metal').cyl(0.22, 0.26, 0.03, STEEL, 0, 0, 0, 'metal');
+    s.add(new LatheGeometry([[0, 0], [0.38, 0], [0.425, 0.016], [0.425, 0.026], [0.415, 0.032], [0, 0.032]].map(([x, y]) => new Vector2(x, y)), 48), '#c39a6b', 'wood', 0, 0.688, 0);
+    s.add(new LatheGeometry([[0, 0], [0.24, 0], [0.24, 0.012], [0.08, 0.035], [0.03, 0.09], [0.027, 0.62], [0.09, 0.69], [0, 0.69]].map(([x, y]) => new Vector2(x, y)), 32), '#25272b', 'metal', 0, 0, 0);
     laptop(s, 0, 0.72, 0, 0);
     mug(s, o.accent, 0.28, 0.72, 0.08);
   },
@@ -318,11 +311,21 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     }
     s.add(new TorusGeometry(0.172, 0.007, 8, 32), '#8d9299', 'metal', 0, 0.17, 0, { rx: Math.PI / 2 });
   },
-  trash_bin: (s) => void s.cyl(0.17, 0.13, 0.38, '#7f8a99', 0, 0, 0, 'metal').ball(0.07, '#ffffff', 0.04, 0.37, 0.02, 'matte', undefined, 7).ball(0.06, '#f3efe4', -0.05, 0.37, -0.03, 'matte', undefined, 7),
+  trash_bin: (s) => {
+    s.add(new LatheGeometry([[0, 0], [0.13, 0], [0.165, 0.38], [0.172, 0.385], [0.165, 0.392], [0.156, 0.38], [0.125, 0.03], [0, 0.03]].map(([x, y]) => new Vector2(x, y)), 28), '#3c4047', 'metal', 0, 0, 0);
+    s.cyl(0.148, 0.13, 0.17, '#d9dcd9', 0, 0.13, 0, 'fabric', undefined, 20);
+    for (const [x, z, r] of [[0.05, 0.02, 0.06], [-0.05, -0.03, 0.055], [0, 0.07, 0.045]]) s.soft(r * 1.7, r * 1.4, r * 1.6, '#f3f1ea', x, 0.27, z, 'matte', { ry: x * 30, rz: z * 8 }, { r: r * 0.5, puff: 0.012 });
+  },
   printer: (s, o) => {
-    s.box(0.78, 0.56, 0.62, '#d9c3a3', 0, 0, -0.12, 'wood').box(0.34, 0.44, 0.02, '#f1e6d2', -0.185, 0.06, 0.195, 'wood').box(0.34, 0.44, 0.02, '#f1e6d2', 0.185, 0.06, 0.195, 'wood');
-    s.box(0.62, 0.3, 0.5, '#eceef1', 0, 0.56, -0.13, 'gloss', undefined, 0.05).box(0.48, 0.05, 0.3, '#3a3f4a', 0, 0.6, 0.08, 'gloss').box(0.16, 0.02, 0.08, '#5b8fe0', 0.18, 0.86, 0.02, 'gloss');
-    papers(s, o.rnd, 0, 0.65, 0.12);
+    const [shell, dark] = ['#e3e4e2', '#2c2f35'];
+    // copiadora de chão: gavetas de papel, vão de saída, vidro e painel
+    s.box(0.68, 0.62, 0.6, shell, 0, 0.04, -0.12, 'matte', undefined, 0.02).slab(0.6, 0.05, 0.52, dark, 0, 0, -0.12);
+    for (let i = 0; i < 3; i++) s.box(0.62, 0.17, 0.02, mix(shell, '#8d9299', 0.14), 0, 0.075 + i * 0.19, 0.18, 'matte', undefined, 0.006).slab(0.22, 0.022, 0.006, dark, 0, 0.19 + i * 0.19, 0.192).slab(0.05, 0.03, 0.003, '#f7f7f5', 0.25, 0.1 + i * 0.19, 0.191);
+    s.slab(0.6, 0.16, 0.5, '#1d1f24', 0, 0.66, -0.15).slab(0.5, 0.012, 0.42, mix(shell, dark, 0.3), 0.02, 0.665, -0.06);
+    for (const x of [-0.31, 0.29]) s.box(x < 0 ? 0.06 : 0.1, 0.18, 0.58, shell, x, 0.65, -0.12, 'matte', undefined, 0.012);
+    s.box(0.68, 0.12, 0.6, shell, 0, 0.82, -0.12, 'matte', undefined, 0.02).box(0.6, 0.07, 0.5, mix(shell, '#ffffff', 0.4), -0.02, 0.94, -0.16, 'matte', undefined, 0.02).box(0.4, 0.035, 0.3, '#caccca', -0.06, 1.005, -0.18, 'matte', undefined, 0.012);
+    s.at(0.16, 0.93, 0.16, 0, () => void s.box(0.3, 0.025, 0.16, dark, 0, 0, 0, 'gloss', { rx: 0.35 }, 0.008).slab(0.16, 0.003, 0.1, '#7fb4e6', -0.05, 0.027, 0, 'glow', { rx: 0.35 }).ball(0.014, '#57b06a', 0.1, 0.024, 0.02, 'glow', undefined, 8));
+    papers(s, o.rnd, 0, 0.678, -0.02);
   },
   filing_cabinet: (s) => {
     s.box(0.52, 1.12, 0.6, '#5d636c', 0, 0, -0.15, 'matte', undefined, 0.01);
@@ -337,10 +340,13 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     });
   },
   water_cooler: (s) => {
-    s.box(0.42, 0.95, 0.4, '#eef1f4', 0, 0, -0.18, 'gloss').box(0.3, 0.2, 0.05, '#5c667c', 0, 0.62, 0.02, 'gloss');
-    for (const [x, c] of [[-0.07, '#4f8fe0'], [0.07, '#e05a5a']] as const) s.box(0.05, 0.05, 0.05, c, x, 0.74, 0.05, 'gloss');
-    s.cyl(0.15, 0.15, 0.3, '#9fd4f2', 0, 1.03, -0.18, 'gloss', undefined, 18).cyl(0.06, 0.15, 0.08, '#9fd4f2', 0, 0.95, -0.18, 'gloss', undefined, 18).cyl(0.155, 0.155, 0.02, '#7fbde4', 0, 1.18, -0.18, 'gloss', undefined, 18);
-    s.cyl(0.045, 0.035, 0.3, '#ffffff', 0.25, 0.55, -0.12, 'gloss', undefined, 10);
+    s.box(0.34, 0.98, 0.34, '#eceeee', 0, 0.01, -0.18, 'matte', undefined, 0.035).box(0.26, 0.26, 0.02, '#23262b', 0, 0.64, -0.012, 'gloss', undefined, 0.01).box(0.24, 0.02, 0.09, '#8d9299', 0, 0.63, 0.03, 'metal', undefined, 0.006);
+    for (const [x, c] of [[-0.06, '#3f7fd8'], [0.06, '#d0483f']] as const) s.box(0.035, 0.05, 0.05, '#f4f5f5', x, 0.79, 0.02, 'gloss', undefined, 0.008).box(0.03, 0.012, 0.03, c, x, 0.84, 0.025, 'gloss', undefined, 0.004);
+    s.box(0.26, 0.4, 0.01, '#dfe2e2', 0, 0.12, -0.008, 'matte', undefined, 0.004);
+    // garrafão com os anéis moldados
+    const rings = [[0, 0], [0.05, 0], [0.055, 0.06], [0.13, 0.12], [0.14, 0.15], [0.132, 0.19], [0.14, 0.22], [0.14, 0.27], [0.132, 0.3], [0.14, 0.33], [0.14, 0.4], [0.12, 0.43], [0, 0.435]];
+    s.add(new LatheGeometry(rings.map(([x, y]) => new Vector2(x, y)), 32), '#8fc3e2', 'gloss', 0, 0.97, -0.18);
+    s.cyl(0.04, 0.03, 0.34, '#f6f7f7', 0.21, 0.55, -0.14, 'matte', undefined, 14);
   },
   counter: (s, o) => {
     counter(s, o.variant === 'drawers');
@@ -349,48 +355,89 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     s.cyl(0.05, 0.05, 0.2, pick(o.rnd, ['#c9713f', '#6f9bb8', '#5d9467']), 0.24, COUNTER_H, -0.26, 'gloss').cyl(0.052, 0.052, 0.03, '#8a5a3c', 0.24, COUNTER_H + 0.2, -0.26, 'wood');
   },
   counter_sink: (s) => {
-    counter(s, false);
-    s.box(0.62, 0.02, 0.42, '#c3c9d1', 0, COUNTER_H - 0.005, -0.06, 'metal').slab(0.52, 0.012, 0.32, '#5d6573', 0, COUNTER_H + 0.008, -0.04, 'gloss');
-    tap(s, 0, COUNTER_H, -0.26);
-    s.cyl(0.03, 0.03, 0.13, '#7fb35a', 0.36, COUNTER_H, -0.3, 'gloss', undefined, 10);
+    counter(s, false, true);
+    const y = COUNTER_H;
+    // cuba de inox funda, de verdade
+    s.slab(0.6, 0.01, 0.42, '#8a9097', 0, y - 0.19, -0.075, 'metal');
+    for (const x of [-0.297, 0.297]) s.slab(0.008, 0.19, 0.42, '#a3a9b0', x, y - 0.19, -0.075, 'metal');
+    for (const z of [-0.283, 0.133]) s.slab(0.6, 0.19, 0.008, '#a3a9b0', 0, y - 0.19, z, 'metal');
+    s.cyl(0.04, 0.04, 0.004, '#3b3f45', 0, y - 0.18, -0.075, 'metal', undefined, 16);
+    tap(s, 0, y, -0.33);
+    s.cyl(0.03, 0.032, 0.13, '#6f8f5a', 0.38, y, -0.32, 'gloss', undefined, 16).cyl(0.008, 0.008, 0.05, '#f2f0ea', 0.38, y + 0.13, -0.32, 'gloss', undefined, 8).soft(0.1, 0.03, 0.07, '#d9b451', 0.4, y, -0.16, 'pile', undefined, { r: 0.01 });
+    for (let i = 0; i < 4; i++) s.add(new LatheGeometry([[0, 0], [0.05, 0], [0.095, 0.014], [0.09, 0.017], [0, 0.006]].map(([a, b]) => new Vector2(a, b)), 24), '#f4f2ec', 'gloss', -0.4 + i * 0.022, y + 0.095, -0.3, { rz: 1.35 });
   },
   coffee_machine: (s) => {
     counter(s, true);
     const y = COUNTER_H;
-    s.box(0.6, 0.5, 0.36, '#343944', 0, y, -0.24, 'gloss').box(0.64, 0.06, 0.46, STEEL, 0, y, -0.18, 'metal').box(0.62, 0.12, 0.44, STEEL, 0, y + 0.4, -0.2, 'metal');
-    s.box(0.16, 0.05, 0.14, STEEL, 0, y + 0.3, 0, 'metal').cyl(0.02, 0.015, 0.05, STEEL, 0, y + 0.25, 0, 'metal', undefined, 8);
-    s.slab(0.12, 0.06, 0.01, '#7fd0ff', 0.17, y + 0.43, 0.025, 'glow').ball(0.018, '#5fd07a', -0.2, y + 0.46, 0.022, 'glow', undefined, 6).ball(0.018, '#f2c14e', -0.13, y + 0.46, 0.022, 'glow', undefined, 6);
-    mug(s, '#ffffff', 0, y + 0.06, 0);
-    s.cyl(0.11, 0.075, 0.16, '#7a5236', 0.12, y + 0.52, -0.22, 'gloss');
-    for (let i = 0; i < 3; i++) s.cyl(0.042, 0.034, 0.08, '#ffffff', -0.2 + i * 0.09, y + 0.52, -0.22, 'gloss', undefined, 10);
+    const inox = '#b4b8bd';
+    // máquina de espresso de dois grupos
+    for (const x of [-0.27, 0.27]) for (const z of [-0.38, -0.04]) s.cyl(0.018, 0.022, 0.035, '#1d1f22', x, y, z, 'matte', undefined, 12);
+    s.box(0.68, 0.07, 0.48, inox, 0, y + 0.035, -0.2, 'metal', undefined, 0.012).slab(0.6, 0.004, 0.22, '#2b2e33', 0, y + 0.105, -0.07, 'metal');
+    for (let i = 0; i < 12; i++) s.slab(0.02, 0.005, 0.2, inox, -0.275 + i * 0.05, y + 0.108, -0.07, 'metal');
+    s.box(0.64, 0.3, 0.2, '#24272c', 0, y + 0.1, -0.33, 'gloss', undefined, 0.01).box(0.7, 0.17, 0.46, '#7a2f2a', 0, y + 0.32, -0.21, 'gloss', undefined, 0.03).box(0.64, 0.045, 0.02, inox, 0, y + 0.345, 0.018, 'metal', undefined, 0.006);
+    for (const x of [-0.15, 0.15]) {
+      s.cyl(0.045, 0.05, 0.05, inox, x, y + 0.275, -0.1, 'metal', undefined, 20).cyl(0.04, 0.03, 0.03, '#8d9299', x, y + 0.247, -0.1, 'metal', undefined, 18);
+      s.add(tube([[x, y + 0.262, -0.07, 0.012, 0.012], [x, y + 0.255, 0.03, 0.015, 0.013], [x, y + 0.245, 0.09, 0.014, 0.012]], 8), '#1d1f22', 'matte', 0, 0, 0);
+    }
+    for (const x of [-0.32, 0.32]) s.add(tube([[x, y + 0.34, 0.02, 0.008, 0.008], [x, y + 0.29, 0.05, 0.008, 0.008], [x * 0.94, y + 0.15, 0.045, 0.006, 0.006]], 8), inox, 'metal', 0, 0, 0);
+    for (let i = 0; i < 4; i++) s.cyl(0.011, 0.011, 0.008, i ? '#dfe2e6' : '#ffb45a', -0.09 + i * 0.06, y + 0.4, 0.02, i ? 'metal' : 'glow', { rx: Math.PI / 2 }, 10);
+    mug(s, '#f6f4ee', 0.15, y + 0.112, -0.09);
+    for (let i = 0; i < 9; i++) s.cyl(0.036, 0.026, 0.055, '#f4f2ec', -0.25 + (i % 5) * 0.085, y + 0.49, -0.3 + Math.floor(i / 5) * 0.09, 'gloss', undefined, 14);
+    // moedor
+    s.cyl(0.055, 0.06, 0.2, '#24272c', 0.43, y, -0.3, 'gloss', undefined, 18).cyl(0.065, 0.035, 0.12, '#5a3a26', 0.43, y + 0.2, -0.3, 'gloss', undefined, 18).cyl(0.067, 0.067, 0.015, '#24272c', 0.43, y + 0.32, -0.3, 'gloss', undefined, 18);
   },
   microwave: (s) => {
     counter(s, false);
-    const y = COUNTER_H;
-    s.box(0.7, 0.38, 0.42, '#e6e9ed', 0, y, -0.2, 'gloss').box(0.44, 0.27, 0.02, '#2b303a', -0.09, y + 0.055, 0.015, 'gloss').slab(0.02, 0.25, 0.03, STEEL, 0.155, y + 0.065, 0.03, 'metal');
-    s.slab(0.12, 0.05, 0.012, '#7be08a', 0.25, y + 0.27, 0.015, 'glow');
-    for (let i = 0; i < 6; i++) s.slab(0.03, 0.025, 0.012, '#9aa2ae', 0.21 + (i % 2) * 0.07, y + 0.08 + Math.floor(i / 2) * 0.055, 0.015);
+    const y = COUNTER_H + 0.012;
+    s.box(0.56, 0.31, 0.38, '#b4b8bd', 0, y, -0.2, 'metal', undefined, 0.012).box(0.4, 0.27, 0.014, '#15171b', -0.07, y + 0.02, -0.008, 'gloss', undefined, 0.006).slab(0.31, 0.19, 0.002, '#2a2d33', -0.07, y + 0.06, 0.0005, 'gloss');
+    s.add(tube([[0.105, y + 0.05, 0.005, 0.008, 0.008], [0.105, y + 0.07, 0.03, 0.008, 0.008], [0.105, y + 0.24, 0.03, 0.008, 0.008], [0.105, y + 0.26, 0.005, 0.008, 0.008]], 8, { side: [1, 0, 0] }), '#d5d8dc', 'metal', 0, 0, 0);
+    s.box(0.12, 0.27, 0.014, '#1d2025', 0.2, y + 0.02, -0.008, 'gloss', undefined, 0.006).slab(0.08, 0.03, 0.003, '#8ff0a4', 0.2, y + 0.235, 0, 'glow');
+    for (let i = 0; i < 9; i++) s.slab(0.022, 0.016, 0.002, '#8d9299', 0.172 + (i % 3) * 0.028, y + 0.09 + Math.floor(i / 3) * 0.03, 0);
+    s.cyl(0.02, 0.02, 0.012, '#c5c9ce', 0.2, y + 0.055, 0.004, 'metal', { rx: Math.PI / 2 }, 16);
+    s.cyl(0.05, 0.055, 0.17, '#d8d2c4', 0.41, y - 0.012, -0.28, 'gloss', undefined, 20).cyl(0.052, 0.052, 0.02, '#a97f55', 0.41, y + 0.158, -0.28, 'wood', undefined, 20);
   },
   fridge: (s) => {
-    s.box(0.9, 1.92, 0.72, '#dfe5ea', 0, 0.03, -0.12, 'gloss', undefined, 0.05).box(0.86, 0.55, 0.03, '#eef2f5', 0, 1.36, 0.25, 'gloss').box(0.86, 1.27, 0.03, '#eef2f5', 0, 0.06, 0.25, 'gloss');
-    s.box(0.035, 0.3, 0.05, STEEL, -0.35, 1.46, 0.28, 'metal').box(0.035, 0.5, 0.05, STEEL, -0.35, 0.72, 0.28, 'metal');
-    s.slab(0.15, 0.19, 0.006, '#fff3b0', 0.13, 1.02, 0.267).slab(0.13, 0.16, 0.006, '#ffd1dc', 0.0, 0.86, 0.267, 'matte', { rz: 0.12 }).slab(0.05, 0.05, 0.012, '#e05a5a', 0.13, 1.19, 0.268, 'gloss');
+    const inox = '#b9bdc2';
+    s.slab(0.84, 0.08, 0.6, '#1d1f22', 0, 0, -0.14).box(0.88, 1.84, 0.62, '#54585e', 0, 0.07, -0.14, 'matte', undefined, 0.01);
+    // duas portas em cima e o gavetão do congelador
+    for (const e of [-1, 1]) {
+      s.box(0.434, 1.17, 0.055, inox, e * 0.22, 0.73, 0.2, 'metal', undefined, 0.014);
+      s.add(tube([[e * 0.045, 0.88, 0.225, 0.011, 0.011], [e * 0.045, 0.9, 0.268, 0.011, 0.011], [e * 0.045, 1.6, 0.268, 0.011, 0.011], [e * 0.045, 1.62, 0.225, 0.011, 0.011]], 10, { side: [1, 0, 0] }), '#dfe2e5', 'metal', 0, 0, 0);
+    }
+    s.box(0.874, 0.61, 0.055, inox, 0, 0.1, 0.2, 'metal', undefined, 0.014);
+    s.add(tube([[-0.32, 0.62, 0.225, 0.011, 0.011], [-0.3, 0.62, 0.268, 0.011, 0.011], [0.3, 0.62, 0.268, 0.011, 0.011], [0.32, 0.62, 0.225, 0.011, 0.011]], 10, { side: [0, 1, 0] }), '#dfe2e5', 'metal', 0, 0, 0);
+    s.box(0.19, 0.3, 0.012, '#17191d', -0.27, 1.2, 0.225, 'gloss', undefined, 0.008).slab(0.1, 0.025, 0.003, '#8fd0ff', -0.27, 1.45, 0.232, 'glow').slab(0.13, 0.13, 0.004, '#2e3238', -0.27, 1.22, 0.231, 'metal');
+    s.slab(0.13, 0.17, 0.003, '#f4e7a4', 0.27, 1.36, 0.229).slab(0.11, 0.14, 0.003, '#f2f0ea', 0.2, 1.2, 0.23, 'matte', { rz: 0.1 }).cyl(0.014, 0.014, 0.008, '#b8433b', 0.27, 1.51, 0.23, 'gloss', { rx: Math.PI / 2 }, 12).cyl(0.014, 0.014, 0.008, '#35586f', 0.2, 1.325, 0.23, 'gloss', { rx: Math.PI / 2 }, 12);
   },
   vending_machine: (s, o) => {
-    s.box(0.94, 1.95, 0.74, '#c94a52', 0, 0.02, -0.1, 'gloss', undefined, 0.05).slab(0.58, 1.25, 0.02, '#fff3d2', -0.12, 0.58, 0.272, 'glow');
-    const snacks = ['#e05a5a', '#f2c14e', '#3f7fd8', '#4cae6a', '#ec8a3c', '#8d66cf', '#e47aa8'];
-    for (let row = 0; row < 5; row++) {
-      s.slab(0.58, 0.02, 0.06, '#c9b98a', -0.12, 0.6 + row * 0.24, 0.3, 'metal');
-      for (let k = 0; k < 4; k++) s.slab(0.09, 0.15, 0.03, pick(o.rnd, snacks), -0.33 + k * 0.14, 0.62 + row * 0.24, 0.3, 'gloss');
+    const c = '#8f2a2c';
+    s.slab(0.84, 0.06, 0.62, '#17181b', 0, 0, -0.12);
+    // caixa aberta na vitrine: laterais, fundo e a coluna do painel
+    s.box(0.05, 1.86, 0.7, c, -0.43, 0.05, -0.12, 'gloss', undefined, 0.012).box(0.25, 1.86, 0.7, c, 0.33, 0.05, -0.12, 'gloss', undefined, 0.012).box(0.9, 0.17, 0.7, c, 0, 1.75, -0.12, 'gloss', undefined, 0.015).box(0.66, 0.42, 0.7, c, -0.1, 0.05, -0.12, 'gloss', undefined, 0.012);
+    s.slab(0.62, 1.29, 0.02, '#e9e6df', -0.1, 0.46, -0.44).slab(0.6, 0.02, 0.03, '#fff3d8', -0.1, 1.72, 0.15, 'glow');
+    const snacks = ['#c8453d', '#e2a93b', '#35619b', '#4c8a56', '#d4742f', '#6c4a94', '#e4dfd2'];
+    for (let r = 0; r < 5; r++) {
+      const y = 0.5 + r * 0.245;
+      s.slab(0.61, 0.014, 0.52, '#b9bdc2', -0.1, y, -0.13, 'metal').slab(0.61, 0.03, 0.008, '#f4f3ee', -0.1, y - 0.012, 0.135);
+      for (let k = 0; k < 5; k++) {
+        const [color, x] = [pick(o.rnd, snacks), -0.34 + k * 0.12];
+        if (r < 2) s.cyl(0.036, 0.036, 0.13, color, x, y + 0.014, 0.06, 'metal', undefined, 14).cyl(0.032, 0.036, 0.012, '#d5d8dc', x, y + 0.144, 0.06, 'metal', undefined, 14);
+        else s.soft(0.095, 0.16, 0.045, color, x, y + 0.014, 0.06, 'gloss', { rx: -0.08 }, { r: 0.012, puff: 0.014 }).slab(0.06, 0.05, 0.002, '#f7f1df', x, y + 0.07, 0.096, 'matte', { rx: -0.08 });
+      }
     }
-    s.slab(0.6, 1.27, 0.012, '#cfe9f4', -0.12, 0.57, 0.335, 'glass').box(0.2, 0.62, 0.03, '#2f333d', 0.32, 0.98, 0.28, 'gloss').slab(0.12, 0.06, 0.012, '#7fd0ff', 0.32, 1.46, 0.3, 'glow');
-    for (let i = 0; i < 6; i++) s.slab(0.035, 0.035, 0.012, '#d9dde3', 0.29 + (i % 2) * 0.06, 1.16 + Math.floor(i / 2) * 0.07, 0.3);
-    s.box(0.58, 0.2, 0.03, '#22262f', -0.12, 0.2, 0.275, 'gloss');
+    s.slab(0.62, 1.29, 0.01, '#cfe9f4', -0.1, 0.46, 0.21, 'glass');
+    s.box(0.18, 0.5, 0.014, '#17191d', 0.33, 1.02, 0.232, 'gloss', undefined, 0.006).slab(0.12, 0.05, 0.004, '#8fd0ff', 0.33, 1.44, 0.239, 'glow');
+    for (let i = 0; i < 12; i++) s.box(0.026, 0.026, 0.008, '#cfd3d8', 0.295 + (i % 3) * 0.035, 1.22 + Math.floor(i / 3) * 0.04, 0.239, 'metal', undefined, 0.004);
+    s.slab(0.012, 0.05, 0.006, '#c5c9ce', 0.33, 1.1, 0.24, 'metal').box(0.46, 0.15, 0.02, '#17191d', -0.1, 0.17, 0.225, 'gloss', undefined, 0.008).slab(0.5, 0.06, 0.004, '#f4f0e4', -0.1, 1.81, 0.232);
   },
   cafe_chair: (s) => {
-    s.box(0.42, 0.04, 0.4, '#d9a066', 0, 0.42, 0, 'wood').box(0.4, 0.2, 0.035, '#d9a066', 0, 0.68, -0.2, 'wood', { rx: -0.1 });
-    for (const x of [-0.17, 0.17]) {
-      s.cyl(0.014, 0.012, 0.42, '#4a505c', x, 0, 0.16, 'metal', undefined, 7).cyl(0.014, 0.012, 0.88, '#4a505c', x, 0, -0.18, 'metal', { rx: -0.05 }, 7);
+    // assento e encosto de compensado curvado
+    s.soft(0.42, 0.018, 0.41, '#b98a58', 0, 0.445, 0.01, 'wood', undefined, { r: 0.008, warp: (v) => (v.y += v.x ** 2 * 0.45 + Math.max(0, -v.z - 0.08) ** 2 * 1.6 - Math.max(0, v.z - 0.1) ** 2 * 0.9) });
+    s.soft(0.4, 0.22, 0.016, '#b98a58', 0, 0.68, -0.215, 'wood', { rx: -0.16 }, { r: 0.007, warp: (v) => (v.z += v.x ** 2 * 1.1) });
+    for (const e of [-1, 1]) {
+      s.add(tube([[e * 0.15, 0.44, 0.13, 0.011, 0.011], [e * 0.19, 0, 0.19, 0.01, 0.01]], 8), '#26282d', 'metal', 0, 0, 0);
+      s.add(tube([[e * 0.19, 0, -0.23, 0.01, 0.01], [e * 0.15, 0.42, -0.15, 0.011, 0.011], [e * 0.15, 0.5, -0.17, 0.011, 0.011], [e * 0.15, 0.86, -0.23, 0.01, 0.01]], 8), '#26282d', 'metal', 0, 0, 0);
+      s.add(tube([[e * 0.15, 0.435, -0.15, 0.009, 0.009], [e * 0.15, 0.435, 0.14, 0.009, 0.009]], 8), '#26282d', 'metal', 0, 0, 0);
     }
   },
   sofa: (s) => {
@@ -403,19 +450,23 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     for (const x of [-1.22, 1.22]) for (const z of [-0.34, 0.32]) s.cyl(0.024, 0.016, 0.14, '#7a5a42', x, 0, z, 'wood', undefined, 14);
   },
   bench: (s) => {
-    for (const z of [-0.16, 0, 0.16]) s.box(1.75, 0.05, 0.13, '#c48d5a', 0, 0.41, z, 'wood');
-    for (const x of [-0.7, 0.7]) s.box(0.06, 0.41, 0.42, '#4a505c', x, 0, 0, 'metal');
+    for (const z of [-0.165, -0.055, 0.055, 0.165]) s.box(1.75, 0.036, 0.095, '#b98a58', 0, 0.424, z, 'wood', undefined, 0.01);
+    for (const x of [-0.66, 0.66]) {
+      s.add(tube([[x, 0, 0.2, 0.02, 0.012], [x, 0.405, 0.2, 0.02, 0.012], [x, 0.412, -0.2, 0.02, 0.012], [x, 0, -0.2, 0.02, 0.012], [x, 0.006, 0.2, 0.02, 0.012]], 8, { side: [1, 0, 0] }), '#26282d', 'metal', 0, 0, 0);
+    }
   },
   reception_desk: (s, o) => {
-    s.box(2.9, 0.98, 0.16, '#a87850', 0, 0, 0.32, 'wood').box(3, 0.05, 0.36, '#f1ede4', 0, 0.98, 0.28, 'gloss').box(2.86, 0.05, 0.66, '#8d6a4c', 0, 0.72, -0.05, 'wood');
-    for (const x of [-1.4, 1.4]) s.box(0.12, 0.98, 0.72, '#a87850', x, 0, -0.02, 'wood');
-    for (let i = 0; i < 9; i++) s.slab(0.05, 0.8, 0.03, '#c99a6c', -1.2 + i * 0.3, 0.09, 0.415, 'wood');
-    s.slab(2.6, 0.03, 0.02, '#ffe0a8', 0, 0.92, 0.41, 'glow');
-    laptop(s, -0.55, 0.77, -0.08, Math.PI);
-    s.cyl(0.075, 0.09, 0.025, STEEL, 0.95, 1.03, 0.3, 'metal').ball(0.062, '#e2b659', 0.95, 1.05, 0.3, 'metal', { sy: 0.75 }, 12);
-    papers(s, o.rnd, 0.35, 0.77, -0.05);
-    s.cyl(0.05, 0.06, 0.16, '#6f9bb8', -1.15, 1.03, 0.28, 'gloss');
-    foliage(s, o.rnd, -1.15, 1.27, 0.28, 0.11, 12, 0.1);
+    const walnut = '#7d5436';
+    s.slab(2.8, 0.08, 0.1, '#1d1f22', 0, 0, 0.3).box(2.9, 0.92, 0.12, mix(walnut, '#1a120c', 0.35), 0, 0.07, 0.31, 'wood', undefined, 0.006);
+    // frente ripada, com a luz por trás do tampo e a base de pedra
+    for (let i = 0; i < 40; i++) s.box(0.045, 0.72, 0.03, walnut, -1.4 + i * 0.0718, 0.22, 0.385, 'wood', undefined, 0.006);
+    s.box(2.92, 0.14, 0.045, '#d9d4c8', 0, 0.07, 0.385, 'gloss', undefined, 0.006).slab(2.84, 0.018, 0.012, '#ffdca0', 0, 0.955, 0.378, 'glow');
+    s.box(3, 0.05, 0.38, '#e9e5db', 0, 0.98, 0.26, 'gloss', undefined, 0.01).box(2.84, 0.035, 0.62, '#b98a58', 0, 0.72, -0.06, 'wood', undefined, 0.008);
+    for (const x of [-1.45, 1.45]) s.box(0.07, 0.98, 0.76, walnut, x, 0, -0.02, 'wood', undefined, 0.006).box(0.09, 0.05, 0.42, '#e9e5db', x, 0.98, -0.12, 'gloss', undefined, 0.01);
+    laptop(s, -0.55, 0.755, -0.08, Math.PI);
+    s.add(new LatheGeometry([[0, 0], [0.062, 0], [0.062, 0.008], [0.05, 0.012], [0.048, 0.03], [0.034, 0.05], [0.012, 0.058], [0.007, 0.07], [0, 0.072]].map(([x, y]) => new Vector2(x, y)), 28), '#c9a24e', 'metal', 0.95, 1.03, 0.3);
+    papers(s, o.rnd, 0.35, 0.755, -0.05);
+    s.cyl(0.085, 0.065, 0.12, '#e9e4da', -1.15, 1.03, 0.26, 'gloss', undefined, 24).prop('calathea', -1.15, 1.13, 0.26, { ry: 2, sx: 0.52 });
   },
   pingpong_table: (s) => {
     const y = 0.74;
@@ -428,29 +479,44 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     for (const x of [-1.05, 1.05]) s.slab(0.04, 0.04, 1.1, '#3a3f4b', x, 0.18, 0, 'metal');
   },
   arcade: (s) => {
-    const c = '#5b3f9a';
-    s.box(0.82, 0.95, 0.74, c, 0, 0, -0.08, 'gloss').box(0.82, 0.95, 0.36, c, 0, 0.9, -0.27, 'gloss');
-    for (const x of [-0.4, 0.4]) s.box(0.05, 1.85, 0.66, mix(c, '#ffffff', 0.12), x, 0, -0.12, 'gloss').slab(0.052, 0.5, 0.1, '#e47aa8', x, 0.4, 0, 'gloss', { rx: 0.5 }).slab(0.053, 0.5, 0.06, '#36b0b0', x, 0.4, 0.12, 'gloss', { rx: 0.5 });
-    s.box(0.66, 0.5, 0.03, '#1a1f2e', 0, 1.08, 0.0, 'gloss', { rx: -0.3 });
-    s.box(0.8, 0.2, 0.3, '#f2c14e', 0, 1.68, -0.02, 'glow').box(0.76, 0.05, 0.32, mix(c, '#ffffff', 0.3), 0, 0.93, 0.2, 'gloss', { rx: 0.16 });
-    s.cyl(0.012, 0.012, 0.1, '#2a2e38', -0.2, 0.97, 0.2, 'metal', undefined, 6).ball(0.035, '#e05a5a', -0.2, 1.08, 0.2, 'gloss', undefined, 8);
-    ['#3f7fd8', '#f2c14e', '#4cae6a'].forEach((k, i) => s.cyl(0.028, 0.028, 0.025, k, 0.06 + i * 0.09, 0.965, 0.21, 'gloss', { rx: 0.16 }, 10));
-    s.box(0.3, 0.26, 0.02, '#33235c', 0, 0.42, 0.295, 'gloss').slab(0.03, 0.06, 0.012, '#f2a03d', -0.06, 0.55, 0.31, 'glow').slab(0.03, 0.06, 0.012, '#f2a03d', 0.06, 0.55, 0.31, 'glow');
+    const c = '#3a2a66';
+    // lateral recortada: base, painel, tela recuada e letreiro
+    const side = new Shape2([[-0.44, 0], [0.24, 0], [0.24, 0.8], [0.37, 0.9], [0.34, 0.98], [0.1, 1.05], [-0.04, 1.6], [0.16, 1.68], [0.16, 1.9], [-0.44, 1.9]].map(([z, y]) => new Vector2(z, y)));
+    const edge = () => new ExtrudeGeometry(side, { depth: 0.022, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 4 });
+    for (const x of [-0.4, 0.4]) s.add(edge(), c, 'gloss', x - 0.011, 0, 0, { ry: Math.PI / 2, sx: -1 });
+    s.slab(0.78, 0.8, 0.6, mix(c, '#0d0a16', 0.45), 0, 0.02, -0.1, 'matte').slab(0.78, 1.05, 0.3, mix(c, '#0d0a16', 0.45), 0, 0.82, -0.28, 'matte');
+    s.box(0.78, 0.56, 0.03, '#0f1118', 0, 1.05, 0.0, 'gloss', { rx: -0.3 }, 0.01).box(0.78, 0.19, 0.04, '#f0b85a', 0, 1.695, 0.12, 'glow', undefined, 0.008).slab(0.5, 0.075, 0.004, '#8f2a4c', 0, 1.75, 0.142);
+    s.box(0.78, 0.04, 0.3, '#1b1d25', 0, 0.9, 0.2, 'gloss', { rx: 0.24 }, 0.01);
+    for (const x of [-0.22, 0.14]) {
+      s.cyl(0.03, 0.03, 0.008, '#8d9299', x, 0.945, 0.2, 'metal', { rx: 0.24 }, 16).cyl(0.007, 0.007, 0.075, '#c5c9ce', x, 0.945, 0.2, 'metal', undefined, 8).ball(0.024, '#c8453d', x, 1.035, 0.2, 'gloss', undefined, 14);
+      ['#35619b', '#e2a93b', '#4c8a56'].forEach((k, i) => s.cyl(0.017, 0.017, 0.012, k, x + 0.075 + i * 0.045, 0.945 + (i % 2) * 0.005, 0.2 - (i % 2) * 0.03, 'gloss', { rx: 0.24 }, 14));
+    }
+    s.box(0.32, 0.34, 0.015, '#1b1d25', 0, 0.3, 0.205, 'metal', undefined, 0.006);
+    for (const x of [-0.07, 0.07]) s.box(0.05, 0.07, 0.01, '#8d9299', x, 0.5, 0.215, 'metal', undefined, 0.004).slab(0.012, 0.035, 0.004, '#ff9a3d', x, 0.515, 0.222, 'glow');
   },
   toilet_stall: (s) => {
-    const c = '#a9c4cf';
-    for (const x of [-0.97, 0.97]) s.slab(0.05, 1.75, 1.8, c, x, 0.14, 0, 'gloss');
-    for (const [x, w] of [[-0.72, 0.5], [0.72, 0.5]] as const) s.slab(w, 1.75, 0.05, c, x, 0.14, 0.9, 'gloss');
-    s.slab(2, 0.05, 0.06, STEEL, 0, 1.9, 0.9, 'metal');
-    for (const x of [-0.97, -0.47, 0.47, 0.97]) s.cyl(0.022, 0.022, 0.15, STEEL, x, 0, 0.9, 'metal', undefined, 6);
-    s.box(0.42, 0.4, 0.2, '#ffffff', 0, 0.42, -0.78, 'gloss').cyl(0.2, 0.14, 0.4, '#ffffff', 0, 0, -0.42, 'gloss', { sz: 1.25 }, 18).cyl(0.215, 0.215, 0.04, '#eef2f5', 0, 0.4, -0.42, 'gloss', { sz: 1.25 }, 20).cyl(0.13, 0.13, 0.005, '#a9c9de', 0, 0.44, -0.4, 'gloss', { sz: 1.25 }, 16);
-    s.cyl(0.055, 0.055, 0.12, '#ffffff', -0.88, 0.7, -0.4, 'matte', { rz: Math.PI / 2 }, 12);
+    const c = '#8b9a97';
+    for (const x of [-0.97, 0.97]) s.box(0.04, 1.75, 1.8, c, x, 0.14, 0, 'matte', undefined, 0.006);
+    for (const x of [-0.72, 0.72]) s.box(0.5, 1.75, 0.04, c, x, 0.14, 0.9, 'matte', undefined, 0.006);
+    s.box(2, 0.045, 0.05, STEEL, 0, 1.89, 0.9, 'metal', undefined, 0.006);
+    for (const x of [-0.97, -0.47, 0.47, 0.97]) s.cyl(0.018, 0.018, 0.15, STEEL, x, 0, 0.9, 'metal', undefined, 12).cyl(0.035, 0.038, 0.015, STEEL, x, 0, 0.9, 'metal', undefined, 14);
+    // vaso: pé e bacia torneados, mais compridos que largos
+    const white = '#f5f4f0';
+    s.add(new LatheGeometry([[0, 0], [0.12, 0], [0.115, 0.03], [0.1, 0.14], [0.13, 0.24], [0.185, 0.34], [0.195, 0.385], [0.165, 0.395], [0.15, 0.35], [0.08, 0.24], [0, 0.22]].map(([x, y]) => new Vector2(x, y)), 36), white, 'gloss', 0, 0, -0.42, { sz: 1.28 });
+    s.add(new TorusGeometry(0.168, 0.022, 10, 36), white, 'gloss', 0, 0.402, -0.42, { rx: Math.PI / 2, sy: 1.28, sz: 0.6 }).cyl(0.1, 0.1, 0.004, '#9fc0d0', 0, 0.27, -0.41, 'gloss', { sz: 1.28 }, 20);
+    s.box(0.4, 0.36, 0.17, white, 0, 0.42, -0.79, 'gloss', undefined, 0.03).box(0.42, 0.035, 0.19, white, 0, 0.78, -0.785, 'gloss', undefined, 0.014).cyl(0.022, 0.022, 0.008, STEEL, 0, 0.815, -0.785, 'metal', undefined, 16).soft(0.36, 0.4, 0.03, white, 0, 0.42, -0.675, 'gloss', { rx: -0.1 }, { r: 0.014 });
+    s.box(0.02, 0.09, 0.05, STEEL, -0.94, 0.72, -0.4, 'metal', undefined, 0.004).cyl(0.052, 0.052, 0.11, '#fbfaf6', -0.88, 0.7, -0.4, 'matte', { rz: Math.PI / 2 }, 20);
+    s.cyl(0.05, 0.04, 0.26, '#3c4047', 0.7, 0, -0.75, 'matte', undefined, 18);
   },
   sink: (s) => {
-    s.box(0.98, 0.09, 0.56, '#ffffff', 0, 0.8, -0.18, 'gloss').cyl(0.21, 0.21, 0.012, '#c3d8e2', 0, 0.885, -0.13, 'gloss', { sz: 0.75 }, 22).cyl(0.03, 0.03, 0.004, '#7d8592', 0, 0.898, -0.13, 'metal', undefined, 10);
-    s.cyl(0.05, 0.065, 0.8, '#eef2f5', 0, 0, -0.26, 'gloss');
-    tap(s, 0, 0.89, -0.37);
-    s.cyl(0.032, 0.032, 0.12, '#e47aa8', 0.33, 0.89, -0.32, 'gloss', undefined, 10).cyl(0.01, 0.01, 0.05, '#ffffff', 0.33, 1.01, -0.32, 'gloss', undefined, 6);
+    // gabinete suspenso, tampo de pedra e cuba de apoio
+    s.box(0.96, 0.36, 0.48, '#8a6242', 0, 0.42, -0.22, 'wood', undefined, 0.008).slab(0.94, 0.012, 0.004, '#4a3222', 0, 0.6, 0.022).box(0.98, 0.04, 0.54, '#e6e2d8', 0, 0.78, -0.2, 'gloss', undefined, 0.006);
+    for (const y of [0.565, 0.74]) s.box(0.2, 0.012, 0.012, '#26282d', 0, y, 0.026, 'metal', undefined, 0.004);
+    s.add(new LatheGeometry([[0, 0], [0.12, 0], [0.19, 0.05], [0.215, 0.115], [0.205, 0.118], [0.178, 0.06], [0.11, 0.022], [0, 0.018]].map(([x, y]) => new Vector2(x, y)), 40), '#f8f7f3', 'gloss', 0, 0.82, -0.17, { sz: 0.82 });
+    s.cyl(0.022, 0.022, 0.004, '#7d8592', 0, 0.84, -0.17, 'metal', undefined, 16);
+    tap(s, 0, 0.82, -0.39);
+    s.cyl(0.03, 0.032, 0.11, '#a9714e', 0.36, 0.82, -0.28, 'gloss', undefined, 18).add(tube([[0.36, 0.93, -0.28, 0.006, 0.006], [0.36, 0.97, -0.28, 0.006, 0.006], [0.36, 0.975, -0.24, 0.005, 0.005]], 8), '#26282d', 'metal', 0, 0, 0);
+    s.soft(0.16, 0.05, 0.12, '#e8e2d4', -0.36, 0.82, -0.26, 'pile', undefined, { r: 0.02 });
   },
   floor_lamp: (s) => {
     s.cyl(0.15, 0.155, 0.022, FRAME, 0, 0, 0, 'metal', undefined, 36).cyl(0.009, 0.011, 1.5, FRAME, 0, 0.02, 0, 'metal', undefined, 12);
@@ -461,7 +527,7 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
 
 /** Porta do reservado (peça à parte, que gira): dobradiça na origem, de frente para +Z. */
 export const STALL_HINGE = { x: -0.45, z: 0.9 } as const;
-export const stallDoor = (s: Shape): void => void s.box(0.9, 1.68, 0.04, '#c7d9e0', 0.45, 0.17, 0, 'gloss').box(0.03, 0.12, 0.05, STEEL, 0.79, 0.95, 0.04, 'metal');
+export const stallDoor = (s: Shape): void => void s.box(0.9, 1.68, 0.035, '#a4b1ad', 0.45, 0.17, 0, 'matte', undefined, 0.006).box(0.03, 0.12, 0.05, STEEL, 0.79, 0.95, 0.04, 'metal', undefined, 0.006);
 /** Luzinha de livre (verde) ou ocupado (vermelha). */
 export const stallLight = (s: Shape, busy: boolean): void => void s.slab(0.12, 0.045, 0.012, busy ? '#e0554f' : '#5fb074', 0.79, 1.14, 0.026, 'glow');
 

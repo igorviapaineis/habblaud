@@ -18,6 +18,8 @@ export interface Kit {
   tiles: Map<Tile, { map: Texture; normalMap: Texture }>;
   /** Camadas de padrão empilhadas (pattern.ts). */
   patterns: HTMLImageElement;
+  /** Folhas, ramos e flores recortados (foliage.ts). */
+  foliage: Texture;
 }
 
 export interface Body {
@@ -45,7 +47,9 @@ const tile = async (name: Tile): Promise<{ map: Texture; normalMap: Texture }> =
 /** Baixa o que todo o prédio usa. Sem isto a vista em 3D não abre. */
 export async function loadKit(): Promise<void> {
   if (kit) return;
-  const [motion, props, tiles, patterns] = await Promise.all([gltf.loadAsync(`${BASE}motion.glb`), gltf.loadAsync(`${BASE}props.glb`), Promise.all(TILES.map(tile)), images.loadAsync(`${BASE}tiles/patterns.webp`)]);
+  const [motion, props, tiles, patterns, foliage] = await Promise.all([gltf.loadAsync(`${BASE}motion.glb`), gltf.loadAsync(`${BASE}props.glb`), Promise.all(TILES.map(tile)), images.loadAsync(`${BASE}tiles/patterns.webp`), images.loadAsync(`${BASE}tiles/foliage.webp`)]);
+  foliage.colorSpace = SRGBColorSpace;
+  foliage.anisotropy = 4;
   const meshes = props.scene.children as Mesh[];
   for (const m of meshes) {
     // a compressão guarda a posição em inteiros, com a escala no nó
@@ -59,6 +63,7 @@ export async function loadKit(): Promise<void> {
     propMaterial: meshes[0].material as MeshStandardMaterial,
     tiles: new Map(TILES.map((name, i) => [name, tiles[i]])),
     patterns: patterns.image as HTMLImageElement,
+    foliage,
   };
   (kit.propMaterial.map as Texture).anisotropy = 8;
 }
