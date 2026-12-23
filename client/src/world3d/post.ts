@@ -38,7 +38,10 @@ const OCCLUSION = /* glsl */ `varying vec2 vUv;
     for (int i = 0; i < 8; i++) {
       float k = (float(i) + 0.5) / 8.0;
       float a = turn + float(i) * 2.4;
-      vec3 v = viewAt(vUv + vec2(cos(a), sin(a)) * reach * k) - p;
+      vec2 at = vUv + vec2(cos(a), sin(a)) * reach * k;
+      // fora da imagem não há profundidade: a da borda, repetida, desenharia faixas no chão
+      if (at != clamp(at, 0.0, 1.0)) continue;
+      vec3 v = viewAt(at) - p;
       float d2 = dot(v, v);
       sum += max(0.0, dot(v, n) - 0.012 + p.z * 0.0006) / (d2 + 0.012) * pow(max(0.0, 1.0 - d2 / (RADIUS * RADIUS * 2.0)), 2.0);
     }
