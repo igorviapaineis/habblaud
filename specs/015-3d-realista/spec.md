@@ -103,3 +103,6 @@ Mesma escala e mesmas câmeras.
 | Desempenho medido | 2,5 | 2 | sala 10,4 a 11,2 ms e prédio 10,8 a 11,7 ms por quadro (Retina, 13 salas, 49 pessoas) |
 
 Média 2,3. A meia distância chegou a uma medida de 13 ms, e o prédio soma 959 mil triângulos, acima dos 750 mil do guia.
+
+Semelhança com o agente, medida em 400 aparências: homem e mulher sempre certos; em 45% o tom de pele fica longe do
+desenhado, porque o elenco da sala modelo tem 4 pessoas e nenhuma mulher de pele escura. É o primeiro item do elenco inteiro.

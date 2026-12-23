@@ -42,7 +42,7 @@ const OCCLUSION = /* glsl */ `varying vec2 vUv;
       float d2 = dot(v, v);
       sum += max(0.0, dot(v, n) - 0.012 + p.z * 0.0006) / (d2 + 0.012) * pow(max(0.0, 1.0 - d2 / (RADIUS * RADIUS * 2.0)), 2.0);
     }
-    gl_FragColor = vec4(clamp(1.0 - sum * 0.094, 0.0, 1.0), -p.z, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(1.0 - sum * 0.16, 0.0, 1.0), -p.z, 0.0, 1.0);
   }`;
 
 /** Desfoque da oclusão numa direção: só mistura pontos na mesma profundidade. */
@@ -94,7 +94,7 @@ const FINAL = /* glsl */ `varying vec2 vUv;
     c += texture2D(halo, vUv).rgb * 0.35;
     c = NeutralToneMapping(c);
     // cor de foto: um pouco mais de contraste e de cor, e as bordas mais escuras
-    c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.12);
     c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.05);
     vec2 v = vUv - 0.5;
     c *= 1.0 - dot(v, v) * 0.22;

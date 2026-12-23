@@ -53,10 +53,12 @@ rua, Natal e Halloween.
 
 ## Falta para o prédio inteiro
 
-- Elenco maior, com desempate para não repetir a mesma pessoa numa sala.
+- Elenco maior, primeiro nos tons de pele que faltam, com desempate para não repetir a mesma pessoa numa sala.
 - Árvores, arbustos, carros, copa, banheiro, recepção, sala de jogos e as festas (Natal e Halloween).
 - Gramado: de longe a repetição da foto aparece.
 - Qualidade que baixa sozinha em máquina fraca, e sem o acabamento no modo de economia.
 - Menos triângulos no prédio visto de longe.
+- Teste de suporte da placa de vídeo ao acabamento da imagem (`post.ts`): sem ele, a cena sai direto em vez de tela preta.
+- Poses no sofá, pufe e banco e objetos na mão, ainda não vistos na tela.
 - Testes de personagem e de luz reescritos (os antigos medem o boneco que saiu), limpeza do código que sobrou e créditos
-  com as licenças.
+  com as licenças, antes de qualquer push: o repositório é público.
