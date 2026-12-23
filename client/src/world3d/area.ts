@@ -1,11 +1,11 @@
 // Uma área do prédio em 3D (sala, recepção, banheiros, copa, lounge ou corredor), montada do mesmo AreaLayout da vista em
 // pixel art e nas mesmas coordenadas: 1 unidade = 1 tile do prédio, x para leste e z para o sul. Não decide nada: só desenha.
-import { type BufferGeometry, CanvasTexture, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, type Texture } from 'three';
+import { type BufferGeometry, CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, type Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { drawBoard, drawScreen, furnitureSprites } from '../art';
+import { type drawBoard, drawScreen, furnitureSprites } from '../art';
 import { FURNITURE, TILE, type RoomTheme, type ScreenMode, type WallStyle } from '../art/api';
 import { mix } from '../art/core/color';
-import { hash32 } from '../../../shared/hash';
+import { hash32, mulberry32 } from '../../../shared/hash';
 import type { SeasonalTheme } from '../world/api';
 import { ENTRANCE_ROW } from '../world/layout/corridor';
 import type { AreaLayout, FloorPatch, TileRect, WallItemPlacement } from '../world/layout/types';
@@ -13,8 +13,9 @@ import { seasonalRugColor, seasonalWallStyle } from '../world/render/seasonal';
 import { ARCADE_SCREEN, drawFurniture, furnitureCenter, furnitureYaw, SCREEN, STALL_HINGE, stallDoor, stallLight } from './furniture';
 import { drawGarland, drawOverDoor, drawSeasonProp, seasonProp } from './season';
 import { type Block, heightTexture } from './light';
+import { BOARD_PX, DESK_PX, drawDesktop, drawKanban } from './screens';
 import { paint, Palette, release, Shape } from './shape';
-import { type Ground, groundOf, patch, WALL_H, wallpaper } from './surface';
+import { type Coat, coats, type Ground, groundOf, panel, patch, WALL_H } from './surface';
 import { wallCut } from './view';
 
 /** Altura do que sobra da parede abaixada. */
@@ -67,7 +68,7 @@ export interface AreaInfo {
   extra?: FloorPatch[];
 }
 
-const ATLAS = 256;
+const ATLAS = 512;
 
 function drawDial(c: CanvasRenderingContext2D, x: number, y: number, r: number, date: Date): void {
   c.fillStyle = '#fffaf0';
@@ -88,30 +89,43 @@ function drawDial(c: CanvasRenderingContext2D, x: number, y: number, r: number, 
 }
 
 let sky: CanvasTexture | null = null;
-/** Céu com nuvens e morros, para a janela. */
+/** O que se vê pela janela, fora de foco como numa foto tirada de dentro: céu claro, copas de árvore e um pouco de sol. */
 const landscape = (): CanvasTexture =>
-  (sky ??= paint(256, 224, (c) => {
-    const { width: w, height: h } = c.canvas;
-    const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#7cc0f0');
-    g.addColorStop(0.7, '#dff1fb');
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(255,255,255,.9)';
-    for (const [x, y, r] of [[0.2, 0.28, 0.07], [0.28, 0.25, 0.1], [0.37, 0.29, 0.07], [0.7, 0.42, 0.05], [0.77, 0.4, 0.075]]) {
-      c.beginPath();
-      c.arc(x * w, y * h, r * w, 0, 7);
-      c.fill();
+  (sky ??= paint(320, 256, (c) => {
+    // desenhado pequeno e ampliado: é o que desfoca
+    const small = Object.assign(document.createElement('canvas'), { width: 40, height: 32 });
+    const k = small.getContext('2d')!;
+    const g = k.createLinearGradient(0, 0, 0, 32);
+    g.addColorStop(0, '#a9d0ee');
+    g.addColorStop(0.55, '#eef6fa');
+    g.addColorStop(1, '#dfe9d8');
+    k.fillStyle = g;
+    k.fillRect(0, 0, 40, 32);
+    const rnd = mulberry32(12);
+    for (let i = 0; i < 170; i++) {
+      const y = 15 + rnd() * 17;
+      k.fillStyle = `${pickOf(rnd, ['#7da06a', '#5d8450', '#93b27a', '#4d7247', '#b4cc92'])}b0`;
+      k.beginPath();
+      k.arc(rnd() * 40, y, 1 + rnd() * 2.6, 0, 7);
+      k.fill();
     }
-    for (const [y, color] of [[0.72, '#9ccf8a'], [0.84, '#6fb064']] as const) {
-      c.fillStyle = color;
-      c.beginPath();
-      c.moveTo(0, h);
-      for (let x = 0; x <= w; x += 4) c.lineTo(x, h * y + Math.sin((x / w) * 7 + y * 20) * h * 0.05);
-      c.lineTo(w, h);
-      c.fill();
-    }
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(small, 0, 0, c.canvas.width, c.canvas.height);
   }));
+const pickOf = <T,>(rnd: () => number, list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
+
+/** Cortina: um pano em pregas, mais abertas embaixo. */
+function drape(w: number, h: number, folds: number): PlaneGeometry {
+  const g = new PlaneGeometry(w, h, folds * 8, 4);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const low = 0.5 - p.getY(i) / h;
+    p.setX(i, p.getX(i) * (0.94 + low * 0.1));
+    p.setZ(i, Math.sin((p.getX(i) / w) * folds * Math.PI * 2) * (0.02 + low * 0.016));
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 const posters = new Map<string, CanvasTexture>();
 /** Quadros e cartazes: os mesmos da vista em pixel art. */
@@ -201,10 +215,11 @@ export class AreaModel {
     }
     layout.rugs.forEach((r, i) => {
       const [x, z, w, d] = [r.x / TILE, r.y / TILE, r.w / TILE, r.h / TILE];
-      const band = (inset: number, color: string, y: number) => this.solid.slab(w - inset * 2, 0.004, d - inset * 2, color, x + w / 2, y, z + d / 2, 'fabric');
+      const band = (inset: number, color: string, y: number) => this.solid.slab(w - inset * 2, 0.004, d - inset * 2, color, x + w / 2, y, z + d / 2, 'pile');
       const y = 0.012 + i * 0.012;
-      const color = seasonalRugColor(season, r.color);
-      const line = season === 'none' ? mix(color, '#fff6e6', 0.6) : season === 'christmas' ? '#ddb66e' : '#e5a457';
+      // lã tingida: a cor da vista em pixel art, sem o brilho dela
+      const color = season === 'none' ? mix(r.color, '#8b8378', 0.5) : seasonalRugColor(season, r.color);
+      const line = season === 'none' ? mix(color, '#f4ecdc', 0.5) : season === 'christmas' ? '#ddb66e' : '#e5a457';
       band(0, color, y);
       if (d < 1.4) return;
       band(0.16, line, y + 0.002);
@@ -265,7 +280,7 @@ export class AreaModel {
       });
       if (f.kind === 'toilet_stall') this.stall(f.id, p.x, p.z);
       if (f.kind === 'floor_lamp') this.lamps.push(p);
-      if (f.kind === 'desk' || f.kind === 'desk_back') this.show('desk', f.id, 32, 18, this.root, p.x, p.z, yaw, SCREEN, seed, layout.spots.find((x) => x.deskId === f.id)?.id);
+      if (f.kind === 'desk' || f.kind === 'desk_back') this.show('desk', f.id, DESK_PX.w, DESK_PX.h, this.root, p.x, p.z, yaw, SCREEN, seed, layout.spots.find((x) => x.deskId === f.id)?.id);
       if (f.kind === 'arcade') this.show('arcade', f.id, 32, 24, this.root, p.x, p.z, yaw, ARCADE_SCREEN, seed);
     }
     this.solid.blocks = null;
@@ -280,9 +295,6 @@ export class AreaModel {
       canvas.width = canvas.height = ATLAS;
       const tex = new CanvasTexture(canvas);
       tex.colorSpace = SRGBColorSpace;
-      tex.magFilter = NearestFilter;
-      tex.minFilter = LinearFilter;
-      tex.generateMipmaps = false;
       this.atlas = { ctx: canvas.getContext('2d')!, tex, x: 0, y: 0, row: 0 };
       this.owned.push(tex);
     }
@@ -362,7 +374,7 @@ export class AreaModel {
     upper.position.y = STUB;
     this.root.add(upper);
     const high = new Shape();
-    const cloth = new Map<string, { style: WallStyle; low: BufferGeometry[]; high: BufferGeometry[] }>();
+    const cloth = new Map<Ground, { low: BufferGeometry[]; high: BufferGeometry[] }>();
     const both = (y0: number, y1: number, fn: (s: Shape, from: number, to: number, base: number) => void) => {
       if (y0 < STUB) fn(this.solid, y0, Math.min(STUB, y1), 0);
       if (y1 > STUB) fn(high, Math.max(STUB, y0), y1, STUB);
@@ -375,27 +387,31 @@ export class AreaModel {
         both(y0, y1, (s, a, b, base) => put(s, () => s.slab(u1 - u0, b - a, 0.03, '#cfe9f4', mid, a - base, -THICK / 2, 'glass')));
         return;
       }
-      const key = `${style.base}|${style.trim}|${style.pattern}`;
-      const c = cloth.get(key) ?? cloth.set(key, { style, low: [], high: [] }).get(key)!;
-      both(y0, y1, (s, a, b, base) => {
-        put(s, () => s.slab(u1 - u0, b - a, THICK - 0.01, '#e9dcc6', mid, a - base, -THICK / 2 - 0.005));
-        const g = new PlaneGeometry(u1 - u0, b - a);
-        const uv = g.getAttribute('uv');
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, (u0 + uv.getX(i) * (u1 - u0)) / 2, (a + uv.getY(i) * (b - a)) / WALL_H);
-        g.translate(mid, (a + b) / 2 - base, 0);
-        g.rotateY(yaw);
-        g.translate(ox, 0, oz);
-        (base ? c.high : c.low).push(g);
-      });
+      both(y0, y1, (s, a, b, base) => put(s, () => s.slab(u1 - u0, b - a, THICK - 0.01, '#d9d3c8', mid, a - base, -THICK / 2 - 0.005)));
+      let from = 0;
+      for (const coat of coats(style)) {
+        const [lo, hi] = [Math.max(y0, from), Math.min(y1, coat.to)];
+        from = coat.to;
+        if (hi - lo < 0.005) continue;
+        const c = cloth.get(coat.kind) ?? cloth.set(coat.kind, { low: [], high: [] }).get(coat.kind)!;
+        both(lo, hi, (_, a, b, base) => {
+          const g = panel(u0, u1, a, b, coat.kind, coat.color);
+          g.translate(mid, (a + b) / 2 - base, 0);
+          g.rotateY(yaw);
+          g.translate(ox, 0, oz);
+          (base ? c.high : c.low).push(g);
+        });
+        if (coat.trim) both(lo, hi, (s, a, b, base) => put(s, () => this.dado(s, coat, u0, u1, a, b, base)));
+      }
     };
     for (const span of spans) {
       const u = (w: number) => w * flip;
       const [s0, s1] = [Math.min(u(span.a), u(span.b)), Math.max(u(span.a), u(span.b))];
       const { style } = span;
       const glass = style.pattern === 'glass';
-      const trim = style.trim ?? '#b99f7a';
-      const top = mix(trim, '#5a4232', 0.45);
-      const skirt = mix(trim, '#ffffff', 0.35);
+      // o corte da parede é escuro, como em planta; o rodapé, branco
+      const top = '#4a4642';
+      const skirt = '#f1eee7';
       const holes = span.holes.map((h) => ({ ...h, a: Math.min(u(h.a), u(h.b)), b: Math.max(u(h.a), u(h.b)) })).sort((p, q) => p.a - q.a);
       let at = s0;
       const solids: [number, number][] = [];
@@ -410,7 +426,7 @@ export class AreaModel {
         const mid = (a + b) / 2;
         put(this.solid, () => {
           if (glass) this.solid.box(b - a, 0.08, 0.1, '#aab2be', mid, 0, -THICK / 2, 'metal');
-          else this.solid.box(b - a, 0.13, 0.03, skirt, mid, 0, 0.012, 'gloss').slab(b - a, 0.02, THICK, top, mid, STUB - 0.012, -THICK / 2);
+          else this.solid.box(b - a, 0.13, 0.03, skirt, mid, 0, 0.012, 'matte', undefined, 0.006).slab(b - a, 0.02, THICK, top, mid, STUB - 0.012, -THICK / 2);
         });
         if (glass)
           for (let x = a; x <= b + 0.01; x += (b - a) / Math.max(1, Math.round((b - a) / 1.4)))
@@ -418,17 +434,18 @@ export class AreaModel {
       }
       for (const h of holes) {
         piece(h.a, h.b, h.h, WALL_H, style);
-        const [jamb, kind] = h.door ? ['#8a5a3c', 'wood' as const] : ['#c3c9d1', 'metal' as const];
+        const [jamb, kind] = h.door ? ['#f1eee7', 'matte' as const] : ['#c3c9d1', 'metal' as const];
         for (const x of [h.a + 0.045, h.b - 0.045]) both(0, h.h, (s, y0, y1, base) => put(s, () => s.box(0.09, y1 - y0, THICK + 0.1, jamb, x, y0 - base, -THICK / 2, kind)));
         put(high, () => high.box(h.b - h.a, 0.1, THICK + 0.1, jamb, (h.a + h.b) / 2, h.h - STUB - 0.05, -THICK / 2, kind));
         if (h.door) put(this.solid, () => this.solid.slab(h.b - h.a, 0.03, 0.26, '#a8703f', (h.a + h.b) / 2, -0.014, -THICK / 2, 'wood'));
       }
-      put(high, () => high.box(s1 - s0, 0.07, 0.05, glass ? '#aab2be' : skirt, (s0 + s1) / 2, WALL_H - STUB - 0.07, 0.02, 'gloss').slab(s1 - s0, 0.03, THICK + 0.01, top, (s0 + s1) / 2, WALL_H - STUB, -THICK / 2));
+      put(high, () => high.box(s1 - s0, 0.08, 0.04, glass ? '#aab2be' : skirt, (s0 + s1) / 2, WALL_H - STUB - 0.08, 0.012, 'matte').slab(s1 - s0, 0.03, THICK + 0.01, top, (s0 + s1) / 2, WALL_H - STUB, -THICK / 2));
     }
     const { season } = this.info;
     if (season !== 'none' && side === 'north') for (const { a, b } of spans) put(high, () => drawGarland(high, season, a + 0.1, b - 0.1, WALL_H - STUB));
-    for (const { style, low, high: tall } of cloth.values()) {
-      const mat = this.palette.add(new MeshStandardMaterial({ ...wallpaper(style), roughness: 0.92 }));
+    for (const [kind, { low, high: tall }] of cloth) {
+      const { map, normalMap, roughness } = groundOf(kind);
+      const mat = this.palette.add(new MeshStandardMaterial({ map, normalMap, roughness, vertexColors: true }));
       for (const [list, into] of [[low, this.root], [tall, upper]] as const) {
         if (!list.length) continue;
         const m = new Mesh(mergeGeometries(list)!, mat);
@@ -440,6 +457,26 @@ export class AreaModel {
     // a parede não faz sombra: o sol "entra" como se ela estivesse sempre abaixada, em qualquer ângulo da câmera
     upper.add(high.build(this.palette, false));
     this.walls.push({ side, upper, open: true, cut: false, k: 1 });
+  }
+
+  /** Meia parede trabalhada, entre as alturas `a` e `b`: ripas de madeira ou molduras, com o arremate no topo. */
+  private dado(s: Shape, { trim, color, to }: Coat, u0: number, u1: number, a: number, b: number, base: number): void {
+    const [w, mid] = [u1 - u0, (u0 + u1) / 2];
+    if (trim === 'slats') {
+      const n = Math.max(1, Math.round(w / 0.085));
+      for (let i = 0; i < n; i++) s.slab(0.05, b - a, 0.022, '#a87f58', u0 + ((i + 0.5) / n) * w, a - base, 0.011, 'wood');
+    } else {
+      // uma moldura a cada tanto, com o miolo na cor da parede
+      const n = Math.max(1, Math.round(w / 1.05));
+      const [lo, hi] = [0.24, to - 0.12];
+      for (let i = 0; i < n; i++) {
+        const [x0, x1] = [u0 + (i / n) * w + 0.09, u0 + ((i + 1) / n) * w - 0.09];
+        if (x1 - x0 < 0.2) continue;
+        for (const x of [x0, x1]) if (Math.min(b, hi) > Math.max(a, lo)) s.slab(0.03, Math.min(b, hi) - Math.max(a, lo), 0.014, color, x, Math.max(a, lo) - base, 0.007);
+        for (const y of [lo, hi]) if (y >= a && y < b) s.slab(x1 - x0 + 0.03, 0.03, 0.014, color, (x0 + x1) / 2, y - base - 0.015, 0.007);
+      }
+    }
+    if (b >= to - 0.001) s.box(w, 0.045, 0.045, trim === 'slats' ? '#a87f58' : '#f1eee7', mid, to - base - 0.02, 0.02, trim === 'slats' ? 'wood' : 'matte', undefined, 0.008);
   }
 
   /** Item de parede, montado de frente para +Z com a base no chão e levado para a parede dele. */
@@ -475,15 +512,15 @@ export class AreaModel {
           (m.material as Material).dispose();
           m.material = this.views.add(new MeshStandardMaterial({ map: landscape(), roughness: 0.15 }));
           if (season === 'christmas') for (let i = 0; i < 7; i++) s.ball(0.13, '#f4f8fa', -0.66 + i * 0.22, 0.95, 0.06, 'matte', { sy: 0.45 + ((seed >> i) & 1) * 0.25, sz: 0.5 }, 8);
-          frame(1.5, 1.2, 1.6, '#f7f2e8');
-          s.box(0.045, 1.2, 0.05, '#f7f2e8', 0, 1, 0.03, 'wood').box(1.5, 0.045, 0.05, '#f7f2e8', 0, 1.62, 0.03, 'wood').box(1.85, 0.05, 0.2, '#f7f2e8', 0, 0.9, 0.08, 'wood');
-          // cortinas
-          s.cyl(0.018, 0.018, 2.15, '#b98a4a', 0, 1.28, 0.13, 'metal', { rz: Math.PI / 2 }, 6);
-          for (const e of [-1, 1]) for (let i = 0; i < 5; i++) s.cyl(0.05, 0.062, 1.5, mix(accent, '#fff3dd', i % 2 ? 0.42 : 0.52), e * (0.98 - i * 0.075), 0.84, 0.12, 'fabric', undefined, 7);
+          // caixilho branco fundo, peitoril e cortina de linho em pregas
+          frame(1.5, 1.2, 1.6, '#f4f1ea', 0.06);
+          s.box(0.04, 1.2, 0.045, '#f4f1ea', 0, 1, 0.025, 'matte', undefined, 0.008).box(1.5, 0.035, 0.045, '#f4f1ea', 0, 1.78, 0.025, 'matte', undefined, 0.008).box(1.78, 0.035, 0.17, '#f4f1ea', 0, 0.915, 0.08, 'matte', undefined, 0.01);
+          s.cyl(0.011, 0.011, 2.2, '#33363d', 0, 1.28, 0.11, 'metal', { rz: Math.PI / 2 }, 10);
+          for (const e of [-1, 1]) s.ball(0.024, '#33363d', e * 1.1, 2.38, 0.11, 'metal', undefined, 12).add(drape(0.42, 1.92, 5), mix(accent, '#ece5d8', 0.72), 'fabric', e * 0.86, 1.41, 0.11);
           break;
         }
         case 'whiteboard':
-          live('board', 80, 35, { y: 1.55, z: 0.03, w: 2.5, h: 1.09 });
+          live('board', BOARD_PX.w, BOARD_PX.h, { y: 1.55, z: 0.03, w: 2.5, h: 1.09 });
           frame(2.5, 1.09, 1.55, '#c3c9d1', 0.045);
           s.box(1.5, 0.03, 0.1, '#c3c9d1', 0, 0.93, 0.07, 'metal');
           break;
@@ -511,7 +548,7 @@ export class AreaModel {
             0.045,
             true,
           );
-          s.box(2.2, 0.55, 0.05, '#6b4a38', 0, 2.045, 0.012, 'wood');
+          s.box(2.2, 0.55, 0.05, '#33363d', 0, 2.045, 0.012, 'matte');
           break;
         case 'poster':
         case 'painting': {
@@ -527,7 +564,7 @@ export class AreaModel {
           s.box(0.09, 0.14, 0.02, '#ffffff', 0, 1.15, 0.01, 'gloss').box(0.03, 0.055, 0.02, '#e4e7eb', 0, 1.19, 0.022, 'gloss');
           break;
         case 'tv':
-          s.box(1.86, 1.08, 0.07, '#20242c', 0, 1.06, 0.05, 'gloss', undefined, 0.03).box(1.5, 0.3, 0.3, '#8a5a3c', 0, 0.36, 0.17, 'wood').box(0.9, 0.05, 0.1, '#20242c', 0, 0.66, 0.2, 'gloss');
+          s.box(1.86, 1.08, 0.07, '#20242c', 0, 1.06, 0.05, 'gloss', undefined, 0.012).prop('credenza', 0, 0, 0.24, { sx: 0.8 }).box(0.9, 0.05, 0.1, '#20242c', 0, 0.56, 0.24, 'gloss');
           live('tv', 64, 36, { y: 1.6, z: 0.09, w: 1.72, h: 0.96 });
           break;
         case 'mirror':
@@ -642,12 +679,10 @@ export class AreaModel {
     const { ctx, tex } = this.atlas;
     for (const l of this.live) {
       if (l.kind === 'clock') drawDial(ctx, l.x, l.y, l.w / 2, new Date(now));
-      else if (l.kind === 'board') {
-        ctx.fillStyle = '#fbfcfd';
-        ctx.fillRect(l.x, l.y, l.w, l.h);
-        drawBoard(ctx, { x: l.x + 2, y: l.y + 2, w: l.w - 4, h: l.h - 4 }, state.board, now);
-      } else if (l.kind === 'desk') drawScreen(ctx, l, state.screen(l.seat), now, l.seed);
-      else drawScreen(ctx, l, state[l.kind].mode, now, state[l.kind].seed);
+      else if (l.kind === 'board') drawKanban(ctx, l, state.board);
+      else if (l.kind === 'desk') drawDesktop(ctx, l, state.screen(l.seat), now, l.seed);
+      // a TV e o fliperama mostram o programa da vista em pixel art, que o filtro da textura amacia
+      else if (!drawDesktop(ctx, l, state[l.kind].mode, now, state[l.kind].seed)) drawScreen(ctx, l, state[l.kind].mode, now, state[l.kind].seed);
     }
     tex.needsUpdate = true;
   }

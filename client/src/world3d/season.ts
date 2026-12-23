@@ -111,7 +111,7 @@ export function drawHat(s: Shape, costume: Costume, r: number): void {
   if (costume === 'santa') {
     // gorro mole, com a ponta caída para o lado
     s.add(tube([[0, 0.055, -0.01, r * 1.1, r * 1.12], [0, 0.13, -0.016, r * 1.03, r * 1.05], [0.004, 0.195, -0.022, r * 0.8, r * 0.82], [0.03, 0.25, -0.03, r * 0.52, r * 0.55], [0.085, 0.283, -0.04, r * 0.32, r * 0.34], [0.15, 0.27, -0.045, r * 0.2, r * 0.22], [0.195, 0.22, -0.045, r * 0.12, r * 0.12]], 18), '#c93945', 'fabric', 0, 0, 0);
-    s.add(new TorusGeometry(r * 1.07, 0.034, 9, 26), '#fff3d9', 'curly', 0, 0.075, -0.01, { rx: Math.PI / 2 - 0.1 }).ball(0.042, '#fff3d9', 0.205, 0.195, -0.045, 'curly', undefined, 12);
+    s.add(new TorusGeometry(r * 1.07, 0.034, 9, 26), '#fff3d9', 'pile', 0, 0.075, -0.01, { rx: Math.PI / 2 - 0.1 }).ball(0.042, '#fff3d9', 0.205, 0.195, -0.045, 'pile', undefined, 12);
   } else if (costume === 'witch') {
     s.cyl(0.3, 0.3, 0.016, '#372641', 0, 0.1, -0.01, 'fabric', { rx: -0.1 }, 20).add(new ConeGeometry(r * 0.92, 0.36, 14), '#50336f', 'fabric', 0, 0.28, -0.03, { rx: -0.16 }).cyl(r * 0.9, r * 0.95, 0.045, '#e9a548', 0, 0.115, -0.012, 'fabric', { rx: -0.1 }, 16);
   } else if (costume === 'pumpkin') {

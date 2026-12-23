@@ -1,0 +1,102 @@
+// Arquivos da vista em 3D (specs/015-3d-realista): pessoas e movimentos do Microsoft Rocketbox (MIT) e móveis e superfícies do
+// Poly Haven (CC0), já reduzidos por scripts/assets3d. Tudo sai do próprio Habblaud; nada é buscado em outro servidor.
+import { type AnimationClip, BufferAttribute, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const BASE = '/assets/3d/';
+/** Superfícies que ladrilham, com o relevo em `<nome>_n`. */
+export const TILES = ['wood', 'wood_dark', 'brick', 'plaster', 'carpet', 'rug', 'marble', 'terrazzo', 'grass', 'sidewalk', 'street'] as const;
+export type Tile = (typeof TILES)[number];
+
+export interface Kit {
+  clips: Map<string, AnimationClip>;
+  /** Velocidade (m/s) com que cada passo foi gravado: o pé não escorrega. */
+  pace: Map<string, number>;
+  props: Map<string, BufferGeometry>;
+  propMaterial: MeshStandardMaterial;
+  tiles: Map<Tile, { map: Texture; normalMap: Texture }>;
+  /** Camadas de padrão empilhadas (pattern.ts). */
+  patterns: HTMLImageElement;
+}
+
+export interface Body {
+  scene: Object3D;
+  /** Cor média da roupa de cima, em RGB de 0 a 255. */
+  top: [number, number, number];
+  /** Caixa da cabeça com o cabelo, em metros, com a pessoa parada. */
+  skull: [number, number, number, number, number, number];
+}
+
+const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const images = new TextureLoader();
+let kit: Kit | null = null;
+
+const tile = async (name: Tile): Promise<{ map: Texture; normalMap: Texture }> => {
+  const [map, normalMap] = await Promise.all([images.loadAsync(`${BASE}tiles/${name}.webp`), images.loadAsync(`${BASE}tiles/${name}_n.webp`)]);
+  map.colorSpace = SRGBColorSpace;
+  for (const t of [map, normalMap]) {
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.anisotropy = 8;
+  }
+  return { map, normalMap };
+};
+
+/** Baixa o que todo o prédio usa. Sem isto a vista em 3D não abre. */
+export async function loadKit(): Promise<void> {
+  if (kit) return;
+  const [motion, props, tiles, patterns] = await Promise.all([gltf.loadAsync(`${BASE}motion.glb`), gltf.loadAsync(`${BASE}props.glb`), Promise.all(TILES.map(tile)), images.loadAsync(`${BASE}tiles/patterns.webp`)]);
+  const meshes = props.scene.children as Mesh[];
+  for (const m of meshes) {
+    // a compressão guarda a posição em inteiros, com a escala no nó
+    m.updateMatrix();
+    m.geometry = plain(m.geometry).applyMatrix4(m.matrix);
+  }
+  kit = {
+    clips: new Map(motion.animations.map((a) => [a.name, a])),
+    pace: new Map(Object.entries(motion.scene.userData as Record<string, { speed?: number }>).flatMap(([k, v]) => (v.speed ? [[k, v.speed] as const] : []))),
+    props: new Map(meshes.map((m) => [m.name, m.geometry])),
+    propMaterial: meshes[0].material as MeshStandardMaterial,
+    tiles: new Map(TILES.map((name, i) => [name, tiles[i]])),
+    patterns: patterns.image as HTMLImageElement,
+  };
+  (kit.propMaterial.map as Texture).anisotropy = 8;
+}
+
+/** Os atributos em números comuns, para juntar com as peças desenhadas em código. */
+function plain(g: BufferGeometry): BufferGeometry {
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+  }
+  return g;
+}
+
+export function kitOf(): Kit {
+  if (!kit) throw new Error('os arquivos do 3D ainda não chegaram');
+  return kit;
+}
+
+const bodies = new Map<string, Body | null>();
+
+/** A pessoa `name`, ou null enquanto o arquivo dela não chega (o primeiro pedido começa a baixar). */
+export function bodyOf(name: string): Body | null {
+  const have = bodies.get(name);
+  if (have !== undefined) return have;
+  bodies.set(name, null);
+  gltf.loadAsync(`${BASE}people/${name}.glb`).then(
+    (g: GLTF) => {
+      // as medidas vêm na malha
+      let extras = {} as Pick<Body, 'top' | 'skull'>;
+      g.scene.traverse((o) => void (o.userData.skull && (extras = o.userData as typeof extras)));
+      bodies.set(name, { scene: g.scene, top: extras.top, skull: extras.skull });
+    },
+    (err) => {
+      console.error('[world3d]', err);
+      // tenta de novo mais tarde, sem martelar o servidor
+      setTimeout(() => bodies.delete(name), 15000);
+    },
+  );
+  return null;
+}

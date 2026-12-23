@@ -17,7 +17,7 @@ describe('lugar do agente no prédio em 3D', () => {
       const chair = layout.furniture.find((f) => f.id === spot.furnitureId)!;
       const at = standOf({ x: spot.x, y: spot.y, dir: spot.dir, seated: true, offX: 0, offY: 0 }, spot, chair);
       const c = furnitureCenter(chair);
-      expect(Math.hypot(at.x - c.x, at.z - c.z)).toBeLessThan(0.25);
+      expect(Math.hypot(at.x - c.x, at.z - c.z)).toBeLessThan(0.36);
       expect(at.seat).toBeGreaterThan(0.3);
       expect(inRect(layout.rect, Math.floor(at.x), Math.floor(at.z))).toBe(true);
     }

@@ -53,11 +53,14 @@ import { Cars } from './cars';
 import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
-import { Person } from './person';
+import { Person, personReady } from './person';
+import { Post } from './post';
 import { closeUp, reliefAt } from './light';
 import { detail, paint } from './shape';
 import { WALL_H } from './surface';
 import { direction, fitDistance, standOf, type Vec } from './view';
+
+export { loadKit } from './assets';
 
 const art: ArtModule = artModule;
 const FOV = 30;
@@ -163,15 +166,19 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const fog = (scene.fog = new Fog(SKY.clone(), 100, 200));
   const pmrem = new PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.22;
+  scene.environmentIntensity = 0.34;
   pmrem.dispose();
-  const sun = new DirectionalLight('#ffd9a0', SUN);
+  const sun = new DirectionalLight('#ffe9cd', SUN);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW, SHADOW);
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 4;
   // o resto da luz (céu, preenchimento, luminárias) está em light.ts
   scene.add(sun, sun.target);
+
+  const post = new Post(renderer);
+  /** Sem o acabamento da imagem (post.ts). */
+  const plain = new URLSearchParams(location.search).has('simples');
 
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   const controls = new OrbitControls(camera, canvas);
@@ -541,7 +548,11 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       let a = actors.get(ch.id);
       const costume = seasonalCostume(season, ch.info.seed);
       if (!a || a.body.look !== ch.appearance || a.body.costume !== costume) {
-        if (!built || performance.now() < until) {
+        if (!personReady(ch.appearance)) {
+          // o arquivo dela ainda está chegando
+          motion = true;
+          if (!a) continue;
+        } else if (!built || performance.now() < until) {
           built = true;
           dropActor(ch.id);
           a = { ch, body: new Person(ch.appearance, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
@@ -616,7 +627,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
         a.model.root.visible = anim.floor > 0.05;
       }
       // de longe as telas são meia dúzia de pixels: basta uma troca de vez em quando
-      a.model.draw(now, far ? 900 : 160, {
+      a.model.draw(now, far || Math.hypot(x + w / 2 - controls.target.x, y + 7 - controls.target.z) > 26 ? 900 : 200, {
         screen: (seat) => screenOf(a.room, seat),
         tv,
         arcade: { mode: arcade === null ? 'idle' : 'game', seed: arcade ?? 3 },
@@ -916,7 +927,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     detail.far = pxPerTile(d) < FAR;
     closeUp.value = reliefAt(pxPerTile(d) * renderer.getPixelRatio());
     renderer.info.reset();
-    renderer.render(scene, camera);
+    if (plain) renderer.render(scene, camera);
+    else post.render(scene, camera);
     hud.draw(now, dt, options, { agent: selection?.type === 'agent' ? selection.id : null, hover });
     if (soundCbs.size && !playback) {
       ear.setView(viewW, viewH, 1);
@@ -1072,6 +1084,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       cars.dispose();
       effects.dispose();
       glow.dispose();
+      post.dispose();
       hud.destroy();
       renderer.dispose();
     },

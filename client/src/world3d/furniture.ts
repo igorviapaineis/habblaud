@@ -1,10 +1,11 @@
 // Móveis do escritório em 3D. Cada um é desenhado com o centro do footprint na origem, a frente virada para +Z (sul) e
 // 1 unidade = 1 tile. Quem não tem modelo aqui vira um bloco simples (a sala nunca fica com buraco).
-import { type BufferGeometry, CircleGeometry, LatheGeometry, PlaneGeometry, TorusGeometry, Vector2 } from 'three';
+import { type BufferGeometry, LatheGeometry, PlaneGeometry, TorusGeometry, Vector2, type Vector3 } from 'three';
 import { FURNITURE, TILE, type FurnitureKind } from '../art/api';
 import { mix } from '../art/core/color';
 import type { FurniturePlacement, TileRect } from '../world/layout/types';
 import { mulberry32 } from '../../../shared/hash';
+import { tube } from './figure';
 import type { Shape } from './shape';
 
 interface Look {
@@ -22,10 +23,11 @@ export const YAW = { down: 0, up: Math.PI, right: Math.PI / 2, left: -Math.PI / 
 export const ARCADE_SCREEN = { x: 0, y: 1.33, z: 0.03, w: 0.58, h: 0.42, rx: -0.3 } as const;
 export const SCREEN = { x: 0, y: DESK_H + 0.42, z: -0.115, w: 0.82, h: 0.47 } as const;
 
-const WOOD: Record<string, string> = { wood: '#c48d5a', white: '#f3f0ea', dark: '#6b4a38' };
-const SEAT: Record<string, string> = { black: '#444a57', blue: '#4f7fc0', red: '#c95a4c', green: '#5f9c6c', gray: '#8f97a4' };
-const PUFF: Record<string, string> = { red: '#d3604f', blue: '#5585c4', yellow: '#e5b34c', green: '#67a36d' };
-const BOOKS = ['#b5483d', '#2f5d8c', '#d9a441', '#3f7f5f', '#7a4b8c', '#d8cdb8', '#8a5a3c', '#46505f', '#c9713f', '#6f9bb8'];
+const WOOD: Record<string, string> = { wood: '#c39a6b', white: '#eeebe4', dark: '#6a4a36' };
+const SEAT: Record<string, string> = { black: '#33363d', blue: '#3d5f8a', red: '#94483e', green: '#47705a', gray: '#767c85' };
+const PUFF: Record<string, string> = { red: '#a8503f', blue: '#456a96', yellow: '#cf9f45', green: '#5b8462' };
+const BOOKS = ['#8f3f36', '#2f4f73', '#c39a4a', '#3b6650', '#5e4468', '#cfc5b2', '#6f4c36', '#3c444f', '#a8623d', '#6d8ca1', '#e4ddcf', '#24303c'];
+const FRAME = '#24262b';
 const LEAF = ['#4f8a45', '#5f9d4f', '#3f7a3f', '#74ad5a'];
 const CREAM = '#f4ede0';
 const STEEL = '#aeb4bd';
@@ -100,17 +102,24 @@ const papers = (s: Shape, rnd: () => number, x: number, y: number, z: number): v
 function bookRow(s: Shape, rnd: () => number, x0: number, x1: number, y: number, z: number, maxH: number): void {
   let x = x0;
   while (x < x1 - 0.05) {
-    if (rnd() < 0.09 && x < x1 - 0.3) {
+    if (rnd() < 0.07 && x < x1 - 0.3) {
       // um enfeite no meio dos livros
-      if (rnd() < 0.5) s.cyl(0.05, 0.075, 0.2, pick(rnd, ['#e8d9bd', '#6f9bb8', '#c9713f']), x + 0.13, y, z, 'gloss');
-      else s.box(0.17, 0.2, 0.03, '#8a5a3c', x + 0.13, y, z, 'wood').slab(0.13, 0.15, 0.004, '#f2e3c4', x + 0.13, y + 0.025, z + 0.016);
+      if (rnd() < 0.5) s.cyl(0.05, 0.075, 0.2, pick(rnd, ['#e8d9bd', '#6d8ca1', '#a8623d']), x + 0.13, y, z, 'gloss', undefined, 20);
+      else s.box(0.17, 0.2, 0.03, FRAME, x + 0.13, y, z, 'matte').slab(0.13, 0.15, 0.004, '#e9e0cd', x + 0.13, y + 0.025, z + 0.016);
       x += 0.28;
       continue;
     }
-    const w = 0.035 + rnd() * 0.045;
-    const h = maxH * (0.68 + rnd() * 0.28);
-    s.slab(w, h, 0.22, pick(rnd, BOOKS), x + w / 2, y, z, 'matte', rnd() < 0.06 ? { rz: 0.14 } : undefined);
-    x += w + 0.004;
+    // coleção: alguns volumes iguais lado a lado
+    const n = rnd() < 0.3 ? 3 + Math.floor(rnd() * 3) : 1;
+    const [w, h, d, color] = [0.024 + rnd() * 0.034, maxH * (0.62 + rnd() * 0.3), 0.18 + rnd() * 0.05, pick(rnd, BOOKS)];
+    const band = rnd() < 0.55 ? mix(color, '#f0dfb4', 0.6) : null;
+    const lean = n === 1 && rnd() < 0.08 ? 0.13 : 0;
+    for (let i = 0; i < n && x + w < x1; i++) {
+      s.slab(w, h, d, color, x + w / 2, y, z + 0.1 - d / 2, 'matte', lean ? { rz: lean } : undefined);
+      if (band && !lean) s.slab(w * 0.98, h * 0.1, 0.002, band, x + w / 2, y + h * 0.72, z + 0.101);
+      x += w + 0.002;
+    }
+    if (lean) x += 0.03;
   }
 }
 
@@ -131,132 +140,127 @@ function shelving(s: Shape, w: number, h: number, d: number, rows: number, color
 
 const desk: Maker = (s, o) => {
   const top = WOOD[o.variant ?? 'wood'] ?? WOOD.wood;
-  const leg = o.variant === 'white' ? '#d9c3a3' : mix(top, '#3a2417', 0.22);
-  s.box(1.94, 0.055, 0.94, top, 0, DESK_H - 0.055, 0, 'wood');
-  // gaveteiro, pé lateral e painel da frente
-  s.box(0.44, DESK_H - 0.09, 0.8, leg, 0.7, 0.03, -0.02, 'wood');
-  for (let i = 0; i < 3; i++) s.box(0.39, 0.19, 0.02, top, 0.7, 0.07 + i * 0.215, 0.385, 'wood').cyl(0.012, 0.012, 0.12, STEEL, 0.7, 0.105 + i * 0.215, 0.405, 'metal', { rz: Math.PI / 2 }, 8);
-  s.box(0.06, DESK_H - 0.06, 0.84, leg, -0.9, 0, 0, 'wood').slab(1.4, 0.42, 0.03, leg, -0.2, 0.3, -0.38, 'wood');
-  // biombo baixo da ilha, na cor da sala
-  s.box(1.9, 0.36, 0.035, mix(o.accent, '#e9e2d4', 0.45), 0, DESK_H - 0.02, -0.475, 'fabric');
+  const white = o.variant === 'white';
+  const body = o.variant === 'dark' ? '#2f3238' : '#e6e3dc';
+  const steel = o.variant === 'dark' ? FRAME : white ? '#c9ccd0' : '#3b3e45';
+  s.box(1.94, 0.032, 0.94, top, 0, DESK_H - 0.032, 0, white ? 'matte' : 'wood', undefined, 0.008);
+  // pés de aço em quadro, com travessa
+  for (const x of [-0.9, 0.9]) {
+    for (const z of [-0.41, 0.41]) s.box(0.05, DESK_H - 0.032, 0.05, steel, x, 0, z, 'metal', undefined, 0.006);
+    s.box(0.05, 0.045, 0.8, steel, x, DESK_H - 0.078, 0, 'metal', undefined, 0.006).box(0.05, 0.03, 0.8, steel, x, 0.02, 0, 'metal', undefined, 0.006);
+  }
+  s.box(1.76, 0.05, 0.03, steel, 0, DESK_H - 0.085, -0.41, 'metal', undefined, 0.006).slab(1.1, 0.07, 0.12, '#3b3e45', -0.2, DESK_H - 0.16, -0.32, 'metal');
+  // gaveteiro com rodízio
+  s.box(0.4, 0.56, 0.58, body, 0.62, 0.05, 0.04, 'matte', undefined, 0.012);
+  for (let i = 0; i < 3; i++) s.box(0.385, [0.24, 0.145, 0.145][i], 0.016, body, 0.62, [0.057, 0.303, 0.454][i], 0.335, 'matte', undefined, 0.005).slab(0.12, 0.008, 0.014, '#8d9299', 0.62, [0.272, 0.425, 0.576][i], 0.346, 'metal');
+  for (const x of [0.46, 0.78]) for (const z of [-0.2, 0.28]) s.cyl(0.022, 0.022, 0.03, '#1c1d21', x, 0.01, z, 'gloss', { rz: Math.PI / 2 }, 10);
+  // biombo de feltro da ilha, na cor da sala
+  s.soft(1.86, 0.4, 0.04, mix(o.accent, '#8a8780', 0.62), 0, DESK_H - 0.02, -0.485, 'felt', undefined, { r: 0.018 });
   // monitor (a tela é uma malha à parte: muda com o que o agente faz)
-  s.box(0.32, 0.018, 0.2, '#30343e', 0, DESK_H, -0.16, 'gloss').box(0.05, 0.2, 0.035, '#30343e', 0, DESK_H, -0.2, 'gloss');
-  s.box(SCREEN.w + 0.05, SCREEN.h + 0.05, 0.04, '#262a33', SCREEN.x, SCREEN.y - SCREEN.h / 2 - 0.025, SCREEN.z - 0.025, 'gloss');
+  s.box(0.26, 0.012, 0.19, '#2b2d33', 0, DESK_H, -0.15, 'metal', undefined, 0.004).box(0.05, 0.34, 0.018, '#2b2d33', 0, DESK_H + 0.005, -0.166, 'metal', undefined, 0.005);
+  s.box(SCREEN.w + 0.024, SCREEN.h + 0.034, 0.022, '#17181c', SCREEN.x, SCREEN.y - SCREEN.h / 2 - 0.022, SCREEN.z - 0.013, 'gloss', undefined, 0.006).soft(0.5, 0.3, 0.05, '#1d1f24', SCREEN.x, SCREEN.y - 0.15, SCREEN.z - 0.04, 'matte', undefined, { r: 0.02 });
   // teclado, mouse e o que cada um deixa na mesa
-  s.box(0.46, 0.022, 0.15, '#eceef1', -0.04, DESK_H, 0.31);
-  for (let r = 0; r < 3; r++) for (let k = 0; k < 11; k++) s.slab(0.031, 0.008, 0.031, '#ffffff', -0.24 + k * 0.04, DESK_H + 0.021, 0.27 + r * 0.04);
-  s.ball(0.034, '#eceef1', 0.29, DESK_H + 0.01, 0.32, 'gloss', { sy: 0.55, sz: 1.5 });
-  mug(s, pick(o.rnd, [o.accent, '#ffffff', '#5b8fe0', '#e2604f']), 0.5, DESK_H, 0.12);
+  const [shell, key] = white ? ['#d9dce0', '#f4f5f6'] : ['#26282d', '#3a3d44'];
+  s.soft(0.8, 0.004, 0.32, '#3f434b', 0.08, DESK_H, 0.29, 'felt', undefined, { r: 0.0015 });
+  s.box(0.44, 0.014, 0.14, shell, -0.04, DESK_H + 0.004, 0.3, 'matte', { rx: 0.03 }, 0.004);
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 14; k++) if (r < 3 || k < 3 || k > 8 || k === 5) s.slab(r === 3 && k === 5 ? 0.17 : 0.025, 0.006, 0.026, key, -0.24 + k * 0.0305, DESK_H + 0.019 - r * 0.0008, 0.252 + r * 0.031, 'matte');
+  s.soft(0.062, 0.034, 0.105, shell, 0.29, DESK_H + 0.004, 0.31, 'matte', undefined, { r: 0.016 });
+  mug(s, pick(o.rnd, [o.accent, '#f2f0ea', '#3d5f8a', '#a8503f']), 0.5, DESK_H, 0.1);
   papers(s, o.rnd, -0.66, DESK_H, 0.16);
   const extra = o.rnd();
-  if (extra < 0.34) {
-    s.cyl(0.07, 0.08, 0.02, '#c9713f', -0.72, DESK_H, -0.22, 'gloss').cyl(0.011, 0.011, 0.34, STEEL, -0.72, DESK_H, -0.22, 'metal', { rz: -0.2 }, 8);
-    s.cyl(0.035, 0.095, 0.1, '#c9713f', -0.64, DESK_H + 0.3, -0.2, 'gloss', { rz: 0.35 });
-  } else if (extra < 0.67) {
-    s.at(-0.7, DESK_H, -0.24, 0, () => {
-      pot(s, 0.065, 0.1, CREAM);
-      for (let i = 0; i < 9; i++) s.add(blade(0.2, 0.045, 1.3), pick(o.rnd, LEAF), 'leaf', 0, 0.09, 0, { ry: (i / 9) * Math.PI * 2 });
-    });
-  } else {
+  if (extra < 0.36) s.prop('lamp', -0.78, DESK_H, -0.2, { ry: 0.9, sx: 0.62 });
+  else if (extra < 0.68) s.prop('aloe', -0.74, DESK_H, -0.22, { ry: extra * 40, sx: 1.05 });
+  else {
     let y = DESK_H;
     for (let i = 0; i < 4; i++) {
-      const h = 0.03 + o.rnd() * 0.02;
-      s.slab(0.24, h, 0.17, pick(o.rnd, BOOKS), -0.7, y, -0.24, 'matte', { ry: (o.rnd() - 0.5) * 0.4 });
+      const h = 0.022 + o.rnd() * 0.02;
+      const [w, turn, c] = [0.2 + o.rnd() * 0.05, (o.rnd() - 0.5) * 0.4, pick(o.rnd, BOOKS)];
+      s.box(w, h, 0.16, c, -0.74, y, -0.22, 'matte', { ry: turn }, 0.004).slab(w - 0.012, h - 0.008, 0.164, '#efe9da', -0.738, y + 0.004, -0.22, 'matte', { ry: turn });
       y += h;
     }
   }
+  if (o.rnd() < 0.5) s.box(0.17, 0.012, 0.23, '#33363d', 0.72, DESK_H, -0.18, 'leather', { ry: -0.2 }, 0.004);
 };
 
-const chair: Maker = (s, o) => {
+/** Quanto a cadeira de escritório entra embaixo da mesa. */
+export const TUCK = 0.12;
+
+const chair: Maker = (s, o) => void s.at(0, 0, TUCK, 0, () => chairBody(s, o));
+
+const chairBody: Maker = (s, o) => {
   const c = SEAT[o.variant ?? 'black'] ?? SEAT.black;
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
-    s.box(0.25, 0.03, 0.04, '#3a3f4a', Math.sin(a) * 0.14, 0.06, Math.cos(a) * 0.14, 'gloss', { ry: a + Math.PI / 2 });
-    s.ball(0.032, '#22252c', Math.sin(a) * 0.25, 0.034, Math.cos(a) * 0.25, 'gloss', undefined, 8);
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    s.add(tube([[x * 0.03, 0.1, z * 0.03, 0.026, 0.02], [x * 0.16, 0.085, z * 0.16, 0.021, 0.015], [x * 0.29, 0.062, z * 0.29, 0.014, 0.01]], 8, { side: [z, 0, -x] }), '#3a3d44', 'metal', 0, 0, 0);
+    for (const e of [-0.013, 0.013]) s.cyl(0.028, 0.028, 0.014, '#17181b', x * 0.29 + z * e, 0.021, z * 0.29 - x * e, 'gloss', { rx: 0, rz: Math.PI / 2, ry: a }, 12);
   }
-  s.cyl(0.025, 0.03, 0.34, STEEL, 0, 0.08, 0, 'metal');
-  s.box(0.5, 0.1, 0.48, c, 0, 0.4, 0, 'fabric', undefined, 0.045);
-  s.box(0.05, 0.3, 0.03, '#3a3f4a', 0, 0.42, -0.26, 'gloss', { rx: -0.08 });
-  s.box(0.46, 0.5, 0.08, c, 0, 0.62, -0.27, 'fabric', { rx: -0.12 }, 0.038);
-  for (const x of [-0.27, 0.27]) s.box(0.03, 0.2, 0.03, '#3a3f4a', x, 0.45, -0.06, 'gloss').box(0.055, 0.03, 0.27, '#3a3f4a', x, 0.64, -0.02, 'gloss');
+  s.cyl(0.035, 0.04, 0.1, '#26282d', 0, 0.075, 0, 'gloss', undefined, 16).cyl(0.017, 0.017, 0.24, '#b9bdc4', 0, 0.16, 0, 'metal', undefined, 14).box(0.24, 0.045, 0.26, '#26282d', 0, 0.375, -0.02, 'matte', undefined, 0.015);
+  // assento com a borda da frente caída e encosto curvo, com apoio na lombar
+  s.soft(0.52, 0.095, 0.5, c, 0, 0.41, 0.01, 'fabric', undefined, { r: 0.042, puff: 0.012, warp: (v) => (v.y -= Math.max(0, v.z - 0.08) ** 2 * 0.55 + v.x ** 2 * -0.12) });
+  const back = (v: Vector3) => {
+    v.z += v.x ** 2 * 0.75 + Math.cos((v.y + 0.12) * 6) * 0.022 - v.y * 0.16;
+    v.x *= 1 - Math.max(0, v.y) * 0.3;
+  };
+  s.soft(0.47, 0.6, 0.062, c, 0, 0.56, -0.27, 'fabric', undefined, { r: 0.03, puff: 0.008, warp: back });
+  s.soft(0.36, 0.44, 0.03, '#26282d', 0, 0.6, -0.312, 'matte', undefined, { r: 0.014, warp: back });
+  s.add(tube([[0, 0.4, -0.12, 0.03, 0.014], [0, 0.405, -0.27, 0.032, 0.014], [0, 0.5, -0.345, 0.034, 0.014], [0, 0.72, -0.345, 0.028, 0.012]], 8, { side: [1, 0, 0] }), '#26282d', 'matte', 0, 0, 0);
+  for (const e of [-1, 1]) {
+    s.add(tube([[e * 0.12, 0.4, -0.02, 0.022, 0.01], [e * 0.275, 0.405, -0.03, 0.022, 0.011], [e * 0.3, 0.47, -0.04, 0.022, 0.012], [e * 0.3, 0.635, -0.05, 0.02, 0.012]], 8, { side: [0, 0, 1] }), '#26282d', 'matte', 0, 0, 0);
+    s.soft(0.07, 0.03, 0.25, '#2f3238', e * 0.3, 0.632, -0.03, 'matte', undefined, { r: 0.014 });
+  }
 };
 
 const bookshelf: Maker = (s, o) => {
   s.at(0, 0, -0.24, 0, () => {
-    const ys = shelving(s, 1.86, 2.02, 0.4, 5, '#a8703f');
+    const ys = shelving(s, 1.86, 2.02, 0.36, 5, '#b48a5e');
     for (const y of ys) bookRow(s, o.rnd, -0.86, 0.86, y, 0.03, 0.34);
-    s.at(0.6, 2.08, 0, 0, () => {
-      pot(s, 0.09, 0.13, '#e8d9bd');
-      for (let i = 0; i < 11; i++) s.add(blade(0.4, 0.05, 2.1), pick(o.rnd, LEAF), 'leaf', 0, 0.12, 0, { ry: (i / 11) * Math.PI * 2 });
-    });
-    s.box(0.4, 0.16, 0.26, '#d8c3a0', -0.45, 2.08, 0, 'fabric');
+    s.prop('calathea', 0.55, 2.08, 0, { ry: 1, sx: 0.62 }).cyl(0.1, 0.08, 0.13, '#e9e4da', 0.55, 2.06, 0, 'gloss', undefined, 24);
+    s.box(0.4, 0.16, 0.26, '#b7a688', -0.45, 2.08, 0, 'fabric');
   });
 };
 
 const binders: Maker = (s, o) => {
   s.at(0, 0, -0.24, 0, () => {
-    const ys = shelving(s, 0.9, 1.72, 0.4, 4, '#b98252');
-    ys.forEach((y, r) => {
-      if (r === 0) return void s.box(0.36, 0.26, 0.3, '#d8c3a0', -0.2, y, 0.02, 'fabric').box(0.36, 0.26, 0.3, '#8fa3b8', 0.2, y, 0.02, 'fabric');
-      for (let i = 0; i < 9; i++) s.slab(0.075, 0.31, 0.26, pick(o.rnd, ['#4a78b8', '#e08a3e', '#5d9467', '#4a78b8']), -0.34 + i * 0.085, y, 0.03).slab(0.045, 0.09, 0.003, '#ffffff', -0.34 + i * 0.085, y + 0.16, 0.162);
-    });
+    s.prop('cabinet', 0, 0, 0, { sx: 0.86 });
+    // pastas e caixas nas prateleiras de cima
+    const box = (w: number, h: number, c: string, x: number, y: number) => s.box(w, h, 0.24, c, x, y, 0, 'fabric', undefined, 0.008);
+    box(0.26, 0.17, '#b7a688', -0.26, 1.24);
+    box(0.24, 0.15, '#7f93a6', 0.05, 1.24);
+    for (let i = 0; i < 6; i++) s.slab(0.055, 0.27, 0.22, pick(o.rnd, ['#33475f', '#8f4a37', '#3f5e4c', '#33475f']), -0.3 + i * 0.06, 0.86, 0).slab(0.034, 0.08, 0.002, '#f2efe6', -0.3 + i * 0.06, 0.99, 0.111);
+    s.prop('aloe', 0.28, 0.86, 0, { sx: 1.1, ry: 2 });
   });
 };
 
 const tallPlant: Maker = (s, o) => {
-  const { rnd } = o;
+  const turn = o.rnd() * 6.28;
   if (o.variant === 'palm') {
-    pot(s, 0.23, 0.36, CREAM);
-    s.cyl(0.035, 0.055, 0.75, '#8a6a48', 0, 0.3, 0, 'matte', { rz: 0.05 });
-    for (let i = 0; i < 15; i++) s.add(blade(0.85 + rnd() * 0.25, 0.17, 1.5 + rnd() * 0.7), pick(rnd, LEAF), 'leaf', 0, 1, 0, { ry: i * 2.4 });
-  } else if (o.variant === 'monstera') {
-    pot(s, 0.23, 0.34, '#c9713f');
-    for (let i = 0; i < 12; i++) {
-      const a = i * 2.4;
-      const h = 0.55 + rnd() * 0.75;
-      const out = 0.16 + rnd() * 0.22;
-      s.cyl(0.011, 0.013, h, '#5b8a4a', (Math.sin(a) * out) / 2, 0.3, (Math.cos(a) * out) / 2, 'matte', { rx: Math.cos(a) * 0.28, rz: -Math.sin(a) * 0.28 }, 6);
-      s.add(new CircleGeometry(0.17 + rnd() * 0.06, 14), pick(rnd, LEAF), 'leaf', Math.sin(a) * out * 1.25, 0.32 + h, Math.cos(a) * out * 1.25, { ry: a, rx: -0.9, sy: 1.25 });
-    }
-  } else if (o.variant === 'bonsai') {
-    s.box(0.62, 0.42, 0.62, '#7a5236', 0, 0, 0, 'wood').box(0.5, 0.12, 0.34, '#4f6f8c', 0, 0.42, 0, 'gloss');
-    s.cyl(0.035, 0.06, 0.34, '#7a5638', -0.03, 0.5, 0, 'matte', { rz: 0.35 }).cyl(0.025, 0.035, 0.3, '#7a5638', -0.03, 0.76, 0, 'matte', { rz: -0.5 });
-    foliage(s, rnd, -0.14, 0.92, 0, 0.17, 40, 0.09);
-    foliage(s, rnd, 0.13, 1.08, 0.02, 0.2, 50, 0.09);
-  } else {
-    pot(s, 0.23, 0.36, '#dfe6ea');
-    s.cyl(0.028, 0.045, 0.8, '#8a6a48', 0, 0.3, 0);
-    foliage(s, rnd, 0, 1.36, 0, 0.42, 150);
-  }
+    planter(s, 0.24, 0.4, '#e9e4da');
+    s.prop('pachira', 0, 0.36, 0, { ry: turn, sx: 0.78 });
+  } else if (o.variant === 'monstera') s.prop('philodendron', 0, 0, 0, { ry: turn, sx: 1.42 });
+  else if (o.variant === 'bonsai') {
+    s.box(0.5, 0.42, 0.5, '#7a5a42', 0, 0, 0, 'wood');
+    s.prop('ficus', 0, 0.42, 0, { ry: turn, sx: 0.68 });
+  } else s.prop('ficus', 0, 0, 0, { ry: turn, sx: 1.16 });
 };
 
 const smallPlant: Maker = (s, o) => {
-  const { rnd } = o;
-  pot(s, 0.17, 0.24, pick(rnd, ['#c9713f', CREAM, '#6f9bb8']));
-  if (o.variant === 'flower') {
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.4;
-      const r = 0.05 + rnd() * 0.12;
-      const h = 0.26 + rnd() * 0.16;
-      s.cyl(0.007, 0.007, h, '#5b8a4a', Math.sin(a) * r, 0.2, Math.cos(a) * r, 'matte', undefined, 5);
-      const c = pick(rnd, ['#e47aa8', '#f2c14e', '#e2604f', '#ffffff']);
-      for (let k = 0; k < 5; k++) s.ball(0.03, c, Math.sin(a) * r + Math.cos(k * 1.257) * 0.036, 0.21 + h, Math.cos(a) * r + Math.sin(k * 1.257) * 0.036, 'matte', { sy: 0.5 }, 7);
-      s.ball(0.022, '#f0b03a', Math.sin(a) * r, 0.22 + h, Math.cos(a) * r, 'matte', undefined, 7);
-    }
-    for (let i = 0; i < 12; i++) s.add(blade(0.24, 0.07, 1.4), pick(rnd, LEAF), 'leaf', 0, 0.2, 0, { ry: i * 2.4 });
-  } else if (o.variant === 'succulent') {
-    for (let ring = 0; ring < 3; ring++) for (let i = 0; i < 9 - ring * 2; i++) s.cyl(0.004, 0.034, 0.2 - ring * 0.02, pick(rnd, ['#7fb08a', '#8fbf95', '#6a9f7c']), 0, 0.2, 0, 'matte', { ry: (i / (9 - ring * 2)) * Math.PI * 2 + ring, rx: 0.95 - ring * 0.35 }, 6);
-  } else for (let i = 0; i < 26; i++) s.add(blade(0.34 + rnd() * 0.16, 0.055, 1.5 + rnd()), pick(rnd, LEAF), 'leaf', 0, 0.21, 0, { ry: i * 2.4 });
+  const turn = o.rnd() * 6.28;
+  if (o.variant === 'succulent') s.prop('aloe', 0, 0, 0, { ry: turn, sx: 1.7 });
+  else if (o.variant === 'flower') s.prop('philodendron', 0, 0, 0, { ry: turn, sx: 0.58 });
+  else {
+    planter(s, 0.17, 0.24, pick(o.rnd, ['#a8623d', '#e9e4da', '#6d8ca1']));
+    s.prop('calathea', 0, 0.2, 0, { ry: turn, sx: 0.95 });
+  }
 };
 
-const armchair: Maker = (s) => {
-  const c = '#4f74ad';
-  s.box(0.86, 0.26, 0.8, c, 0, 0.1, 0, 'fabric', undefined, 0.07).box(0.58, 0.14, 0.6, mix(c, '#ffffff', 0.12), 0, 0.33, 0.06, 'fabric', undefined, 0.06);
-  s.box(0.86, 0.62, 0.2, c, 0, 0.26, -0.32, 'fabric', { rx: -0.1 }, 0.08);
-  for (const x of [-0.37, 0.37]) s.box(0.17, 0.4, 0.74, c, x, 0.16, 0.02, 'fabric', undefined, 0.07);
-  s.box(0.34, 0.3, 0.12, CREAM, 0.08, 0.45, -0.16, 'fabric', { rx: -0.3, rz: 0.12 }, 0.05);
-  for (const x of [-0.34, 0.34]) for (const z of [-0.3, 0.3]) s.cyl(0.03, 0.02, 0.1, '#5a3b27', x, 0, z, 'wood', undefined, 8);
-};
+/** Vaso de cerâmica com terra. */
+function planter(s: Shape, r: number, h: number, color: string): void {
+  s.add(new LatheGeometry([[0, 0], [r * 0.7, 0], [r * 0.78, 0.015], [r * 0.94, h * 0.55], [r, h * 0.97], [r * 0.985, h], [r * 0.93, h], [r * 0.9, h * 0.9], [0, h * 0.9]].map(([x, y]) => new Vector2(x, y)), 36), color, 'gloss', 0, 0, 0);
+  s.cyl(r * 0.89, r * 0.89, 0.02, '#3a2a20', 0, h * 0.89, 0, 'pile', undefined, 24);
+}
+
+const armchair: Maker = (s, o) => void (o.rnd() < 0.5 ? s.prop('armchair', 0, 0, 0, { sx: 0.88 }) : s.prop('lounge', 0, 0, 0, { sx: 0.82 }));
 
 const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
   desk,
@@ -270,17 +274,26 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
   armchair,
   beanbag: (s, o) => {
     const c = PUFF[o.variant ?? 'red'] ?? PUFF.red;
-    s.add(new LatheGeometry([[0, 0], [0.34, 0.02], [0.43, 0.13], [0.38, 0.29], [0.24, 0.42], [0.1, 0.48], [0, 0.49]].map(([x, y]) => new Vector2(x, y)), 26), c, 'fabric', 0, 0, 0, { rx: 0.14 });
-    s.ball(0.035, mix(c, '#000000', 0.25), 0, 0.49, 0.06, 'fabric', undefined, 8);
+    const wave = o.rnd() * 6;
+    const g = new LatheGeometry([[0, 0], [0.3, 0], [0.4, 0.05], [0.44, 0.14], [0.42, 0.24], [0.34, 0.34], [0.22, 0.43], [0.1, 0.485], [0, 0.49]].map(([x, y]) => new Vector2(x, y)), 40);
+    // gomos e dobras do pano, e o fundo onde se senta
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      const a = Math.atan2(z, x);
+      const k = 1 + (Math.abs(Math.sin(a * 3 + wave)) ** 0.5 - 0.8) * 0.06 + Math.sin(a * 9 + y * 30) * 0.008;
+      p.setXYZ(i, x * k, y - Math.max(0, 0.3 - Math.hypot(x, z - 0.12)) * 0.32, z * k);
+    }
+    g.computeVertexNormals();
+    s.add(g, c, 'fabric', 0, 0, 0, { rx: 0.1 });
   },
   coffee_table: (s, o) => {
-    s.box(1.5, 0.05, 0.72, '#b57a48', 0, 0.36, 0, 'wood').box(1.34, 0.03, 0.58, '#9c6538', 0, 0.14, 0, 'wood');
-    for (const x of [-0.68, 0.68]) for (const z of [-0.29, 0.29]) s.cyl(0.03, 0.022, 0.37, '#8a5a3c', x, 0, z, 'wood', undefined, 10);
-    papers(s, o.rnd, -0.4, 0.41, 0.05);
-    s.slab(0.24, 0.02, 0.3, o.accent, 0.42, 0.41, 0.08, 'gloss', { ry: 0.3 }).slab(0.24, 0.02, 0.3, '#5b8fe0', 0.44, 0.43, 0.06, 'gloss', { ry: -0.1 });
-    mug(s, '#ffffff', -0.05, 0.41, 0.18);
-    s.cyl(0.03, 0.06, 0.18, '#6f9bb8', 0.05, 0.41, -0.12, 'gloss');
-    for (let i = 0; i < 5; i++) s.ball(0.035, i % 2 ? '#f2c14e' : '#e47aa8', 0.05 + Math.sin(i * 1.3) * 0.07, 0.68 + (i % 3) * 0.04, -0.12 + Math.cos(i * 1.3) * 0.07, 'matte', undefined, 8).cyl(0.005, 0.005, 0.2, '#5b8a4a', 0.05 + Math.sin(i * 1.3) * 0.035, 0.53, -0.12 + Math.cos(i * 1.3) * 0.035, 'matte', undefined, 5);
+    s.prop('coffee', 0, 0, 0, { ry: Math.PI / 2, sx: 1.15 });
+    const y = 0.45;
+    papers(s, o.rnd, -0.36, y, 0.02);
+    s.box(0.22, 0.018, 0.28, '#33475f', 0.34, y, 0.02, 'gloss', { ry: 0.3 }, 0.004).box(0.2, 0.016, 0.26, '#c39a4a', 0.35, y + 0.018, 0, 'gloss', { ry: -0.1 }, 0.004);
+    mug(s, '#f2f0ea', -0.04, y, 0.14);
+    s.prop('aloe', 0.06, y, -0.12, { sx: 0.9 });
   },
   meeting_table: (s, o) => {
     s.box(2.8, 0.06, 1.7, '#c48d5a', 0, 0.7, 0, 'wood', undefined, 0.03);
@@ -298,9 +311,12 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     mug(s, o.accent, 0.28, 0.72, 0.08);
   },
   stool: (s, o) => {
-    s.cyl(0.23, 0.21, 0.08, mix(o.accent, '#ffffff', 0.15), 0, 0.44, 0, 'fabric');
-    for (let i = 0; i < 4; i++) s.cyl(0.018, 0.014, 0.46, '#8a5a3c', Math.sin(i * 1.571 + 0.785) * 0.17, 0, Math.cos(i * 1.571 + 0.785) * 0.17, 'wood', { rx: -Math.cos(i * 1.571 + 0.785) * 0.12, rz: Math.sin(i * 1.571 + 0.785) * 0.12 }, 8);
-    s.add(new TorusGeometry(0.17, 0.01, 6, 24), STEEL, 'metal', 0, 0.2, 0, { rx: Math.PI / 2 });
+    s.add(new LatheGeometry([[0, 0], [0.18, 0], [0.205, 0.015], [0.212, 0.045], [0.195, 0.075], [0.12, 0.09], [0, 0.092]].map(([x, y]) => new Vector2(x, y)), 32), mix(o.accent, '#5a5650', 0.6), 'leather', 0, 0.44, 0);
+    for (let i = 0; i < 4; i++) {
+      const [x, z] = [Math.sin(i * 1.571 + 0.785), Math.cos(i * 1.571 + 0.785)];
+      s.add(tube([[x * 0.13, 0.45, z * 0.13, 0.017, 0.017], [x * 0.2, 0, z * 0.2, 0.011, 0.011]], 10, { side: [z, 0, -x] }), '#b48a5e', 'wood', 0, 0, 0);
+    }
+    s.add(new TorusGeometry(0.172, 0.007, 8, 32), '#8d9299', 'metal', 0, 0.17, 0, { rx: Math.PI / 2 });
   },
   trash_bin: (s) => void s.cyl(0.17, 0.13, 0.38, '#7f8a99', 0, 0, 0, 'metal').ball(0.07, '#ffffff', 0.04, 0.37, 0.02, 'matte', undefined, 7).ball(0.06, '#f3efe4', -0.05, 0.37, -0.03, 'matte', undefined, 7),
   printer: (s, o) => {
@@ -309,8 +325,8 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     papers(s, o.rnd, 0, 0.65, 0.12);
   },
   filing_cabinet: (s) => {
-    s.box(0.62, 1.12, 0.6, '#8f9aa8', 0, 0, -0.15, 'gloss');
-    for (let i = 0; i < 4; i++) s.box(0.55, 0.24, 0.02, '#a5afbc', 0, 0.05 + i * 0.265, 0.15, 'gloss').box(0.18, 0.025, 0.03, '#e3e7ec', 0, 0.19 + i * 0.265, 0.17, 'metal');
+    s.box(0.52, 1.12, 0.6, '#5d636c', 0, 0, -0.15, 'matte', undefined, 0.01);
+    for (let i = 0; i < 4; i++) s.box(0.49, 0.255, 0.018, '#6a717b', 0, 0.035 + i * 0.268, 0.15, 'matte', undefined, 0.006).box(0.15, 0.016, 0.024, '#c4c8ce', 0, 0.2 + i * 0.268, 0.168, 'metal', undefined, 0.004).slab(0.08, 0.035, 0.002, '#f2efe6', 0, 0.235 + i * 0.268, 0.16);
     s.box(0.3, 0.13, 0.22, '#d8c3a0', -0.08, 1.12, -0.15, 'fabric');
   },
   glass_partition: (s, o) => {
@@ -378,13 +394,13 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     }
   },
   sofa: (s) => {
-    const c = '#5f7fa8';
-    const light = mix(c, '#ffffff', 0.14);
-    s.box(2.7, 0.24, 0.84, mix(c, '#1a2433', 0.18), 0, 0.09, -0.04, 'fabric').box(2.7, 0.6, 0.24, c, 0, 0.22, -0.38, 'fabric', { rx: -0.08 }, 0.08);
-    for (const x of [-1.33, 1.33]) s.box(0.24, 0.5, 0.86, c, x, 0.09, -0.03, 'fabric', undefined, 0.09);
-    for (let i = 0; i < 3; i++) s.box(0.78, 0.15, 0.62, light, (i - 1) * 0.8, 0.31, 0.06, 'fabric', undefined, 0.05).box(0.76, 0.36, 0.16, light, (i - 1) * 0.8, 0.44, -0.24, 'fabric', { rx: -0.16 }, 0.06);
-    s.box(0.34, 0.32, 0.12, '#e5b34c', -0.98, 0.47, -0.1, 'fabric', { rx: -0.3, rz: 0.12 }, 0.05).box(0.34, 0.32, 0.12, '#d3604f', 0.98, 0.47, -0.1, 'fabric', { rx: -0.3, rz: -0.1 }, 0.05);
-    for (const x of [-1.25, 1.25]) for (const z of [-0.36, 0.3]) s.cyl(0.03, 0.022, 0.1, '#6b4a38', x, 0, z, 'wood', undefined, 8);
+    const c = '#5d6b7a';
+    s.soft(2.6, 0.2, 0.84, mix(c, '#1a2433', 0.12), 0, 0.13, -0.02, 'fabric', undefined, { r: 0.05 });
+    s.soft(2.62, 0.62, 0.24, c, 0, 0.16, -0.37, 'fabric', { rx: -0.08 }, { r: 0.09 });
+    for (const x of [-1.32, 1.32]) s.soft(0.22, 0.5, 0.88, c, x, 0.13, -0.01, 'fabric', undefined, { r: 0.085, puff: 0.01 });
+    for (let i = 0; i < 3; i++) s.soft(0.805, 0.17, 0.66, c, (i - 1) * 0.81, 0.295, 0.07, 'fabric', undefined, { r: 0.055, puff: 0.03 }).soft(0.8, 0.42, 0.18, c, (i - 1) * 0.81, 0.43, -0.22, 'fabric', { rx: -0.2 }, { r: 0.07, puff: 0.035 });
+    s.soft(0.42, 0.4, 0.14, '#cf9f45', -0.98, 0.47, -0.05, 'felt', { rx: -0.35, rz: 0.12 }, { r: 0.06, puff: 0.04 }).soft(0.42, 0.4, 0.14, '#a8503f', 0.98, 0.47, -0.05, 'felt', { rx: -0.35, rz: -0.1 }, { r: 0.06, puff: 0.04 });
+    for (const x of [-1.22, 1.22]) for (const z of [-0.34, 0.32]) s.cyl(0.024, 0.016, 0.14, '#7a5a42', x, 0, z, 'wood', undefined, 14);
   },
   bench: (s) => {
     for (const z of [-0.16, 0, 0.16]) s.box(1.75, 0.05, 0.13, '#c48d5a', 0, 0.41, z, 'wood');
@@ -436,7 +452,11 @@ const MAKERS: Partial<Record<FurnitureKind, Maker>> = {
     tap(s, 0, 0.89, -0.37);
     s.cyl(0.032, 0.032, 0.12, '#e47aa8', 0.33, 0.89, -0.32, 'gloss', undefined, 10).cyl(0.01, 0.01, 0.05, '#ffffff', 0.33, 1.01, -0.32, 'gloss', undefined, 6);
   },
-  floor_lamp: (s) => void s.cyl(0.17, 0.19, 0.035, '#6b4a38', 0, 0, 0, 'wood').cyl(0.016, 0.016, 1.45, '#b98a4a', 0, 0.03, 0, 'metal', undefined, 10).cyl(0.17, 0.27, 0.32, '#ffe6bd', 0, 1.4, 0, 'glow', undefined, 28),
+  floor_lamp: (s) => {
+    s.cyl(0.15, 0.155, 0.022, FRAME, 0, 0, 0, 'metal', undefined, 36).cyl(0.009, 0.011, 1.5, FRAME, 0, 0.02, 0, 'metal', undefined, 12);
+    // cúpula de linho, aberta em cima e embaixo
+    s.add(new LatheGeometry([[0.255, 0], [0.19, 0.3], [0.185, 0.3], [0.25, 0]].map(([x, y]) => new Vector2(x, y)), 40), '#f6dfb8', 'glow', 0, 1.38, 0);
+  },
 };
 
 /** Porta do reservado (peça à parte, que gira): dobradiça na origem, de frente para +Z. */

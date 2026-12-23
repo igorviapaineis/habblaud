@@ -32,7 +32,7 @@ export async function start(): Promise<void> {
   // do 3D não baixou (rede), fica a pixel art desta vez e a próxima visita tenta de novo.
   let world: WorldApi | null = null;
   if (opens3d(params, prefs)) {
-    const m = await import('./world3d').catch((err) => void console.error('[world3d]', err));
+    const m = await import('./world3d').then(async (x) => (await x.loadKit(), x)).catch((err) => void console.error('[world3d]', err));
     if (m && !(world = m.createWorld3d(worldCanvas, store))) forget3d(safeLocalStorage());
   }
   world ??= createWorld(worldCanvas, store);

@@ -1,126 +1,125 @@
-// Personagem em 3D: os ossos e as poses. As peças do corpo, nas cores e no estilo da aparência que o agente já tem, estão em
-// figure.ts. As poses são ângulos de articulação; a troca de uma para outra é amaciada, então ninguém "pula" de quadro.
-import { Bone, BufferAttribute, type BufferGeometry, type Color, Group, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+// Personagem em 3D: uma pessoa pronta (assets.ts), com o movimento gravado que mais combina com a pose e, por cima dele, os
+// ajustes que não vêm gravados: mãos no teclado, mão levantada, cabeça que acompanha. A troca de uma pose para outra é macia.
+import { type AnimationAction, AnimationMixer, type Bone, Color, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, type SkinnedMesh, Sphere, Vector3 } from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Appearance, HeldItem, Pose } from '../art/api';
-import { BONE, BONES, drawAccessory, drawArm, drawHead, drawHips, drawLeg, drawTorso, HEAD } from './figure';
+import { type Body, bodyOf, kitOf } from './assets';
+import { castFor } from './cast';
+import { DESK_H } from './furniture';
 import { type Costume, drawCape, drawHat } from './season';
-import { levels, Palette, release, Shape } from './shape';
+import { Palette, release, Shape } from './shape';
 
-const HIP = 0.8;
-const THIGH = 0.37;
-const UPPER = 0.27;
-const FORE = 0.25;
-/** Centro da cabeça, a partir do quadril. */
-const NECK = 0.745;
+/** Raio da cabeça com que os chapéus foram desenhados (season.ts). */
+const HEAD = 0.175;
 
-/** Ângulos (rad). Braço e coxa: positivo = para a frente. `Out` = abre para o lado. */
-interface Joints {
+/** Onde o pulso vai: para o lado de fora do corpo (`x`), altura e para a frente, em metros. */
+interface Reach {
+  x: number;
+  /** A partir do quadril; com `floor`, a partir do chão. */
+  y: number;
+  z: number;
+  floor?: boolean;
+  /** 0 = palma para dentro (segurando um copo), 1 = para baixo (no teclado). */
+  palm: number;
+  /** Para onde os dedos apontam: 0 = para a frente, 1 = para cima. */
+  up: number;
+}
+
+/** O que a pose muda no movimento gravado. Ângulos em rad. */
+export interface Tune {
+  clip: 'idle' | 'sit' | 'walk' | 'talk';
+  left: Reach | null;
+  right: Reach | null;
   lean: number;
   twist: number;
   nod: number;
   turn: number;
-  armL: number;
-  armLOut: number;
-  elbowL: number;
-  armR: number;
-  armROut: number;
-  elbowR: number;
-  legL: number;
-  kneeL: number;
-  legR: number;
-  kneeR: number;
   lift: number;
-  /** Giro do antebraço: 0 com as palmas para dentro, 1 com elas para baixo. */
-  palm: number;
 }
 
-const REST: Joints = { lean: 0, twist: 0, nod: 0, turn: 0, armL: 0, armLOut: 0.1, elbowL: 0.15, armR: 0, armROut: 0.1, elbowR: 0.15, legL: 0, kneeL: 0, legR: 0, kneeR: 0, lift: 0, palm: 0 };
+const at = (x: number, y: number, z: number, palm = 0, up = 0): Reach => ({ x, y, z, palm, up });
 
-/** Articulações da pose no instante `t` (s). Pura. */
-export function joints(pose: Pose, seated: boolean, held: HeldItem, t: number, speed = 1): Joints {
-  const j: Joints = { ...REST, lift: Math.sin(t * 1.9) * 0.004, nod: Math.sin(t * 0.7) * 0.03, turn: Math.sin(t * 0.43) * 0.12 };
-  const both = (arm: number, elbow: number, out = 0.1) => Object.assign(j, { armL: arm, armR: arm, elbowL: elbow, elbowR: elbow, armLOut: out, armROut: out });
-  if (seated) Object.assign(j, { legL: 1.5, legR: 1.5, kneeL: 1.5, kneeR: 1.5 }, { armL: 0.45, armR: 0.45, elbowL: 0.9, elbowR: 0.9 });
+/** Ajustes da pose no instante `t` (s). Pura. */
+export function tune(pose: Pose, seated: boolean, held: HeldItem, t: number): Tune {
+  const o: Tune = { clip: seated ? 'sit' : 'idle', left: null, right: null, lean: 0, twist: 0, nod: 0, turn: 0, lift: 0 };
+  const both = (x: number, y: number, z: number, palm = 0, up = 0) => {
+    o.left = at(x, y, z, palm, up);
+    o.right = at(x, y, z, palm, up);
+  };
+  const s = Math.sin;
+  // com algo na mão, ela fica à frente do corpo
+  if (held === 'box') both(0.17, 0.12, 0.3);
+  else if (held !== 'none') o.right = at(0.2, seated ? 0.24 : 0.16, 0.27, 0, 0.1);
   switch (pose) {
     case 'walk':
-    case 'run': {
-      const fast = pose === 'run';
-      const ph = t * (fast ? 13 : 8.4) * speed;
-      const a = Math.sin(ph) * (fast ? 0.85 : 0.52);
-      Object.assign(j, { legL: a, legR: -a, armL: -a * 0.85, armR: a * 0.85, lean: fast ? 0.2 : 0.04, lift: Math.abs(Math.cos(ph)) * 0.035, turn: 0, twist: Math.sin(ph) * 0.07 });
-      j.kneeL = Math.max(0, -Math.cos(ph)) * (fast ? 1.3 : 0.8) + 0.06;
-      j.kneeR = Math.max(0, Math.cos(ph)) * (fast ? 1.3 : 0.8) + 0.06;
-      j.elbowL = j.elbowR = fast ? 1.3 : 0.35;
-      if (held !== 'none') Object.assign(j, { armR: 0.5, elbowR: 1.1 });
-      if (held === 'box') Object.assign(j, { armL: 0.5, elbowL: 1.1 });
+    case 'run':
+      o.clip = 'walk';
+      if (pose === 'run') o.lean = 0.16;
       break;
-    }
     case 'type': {
-      both(0.75, 1.06, 0.02);
-      j.palm = 0.9;
-      j.elbowL += Math.sin(t * 17) * 0.045;
-      j.elbowR += Math.sin(t * 15 + 2) * 0.045;
-      Object.assign(j, { lean: 0.07, nod: 0.1 + Math.sin(t * 0.8) * 0.03, turn: Math.sin(t * 0.37) * 0.1 });
+      const key = (k: number): Reach => ({ x: 0.1 + s(t * 2.1 + k) * 0.025, y: DESK_H + 0.06 + Math.max(0, s(t * (15 + k) + k * 2)) * 0.012, z: 0.29, floor: true, palm: 1, up: -0.12 });
+      Object.assign(o, { left: key(0), right: key(1.7), lean: 0.05, nod: 0.12 + s(t * 0.8) * 0.03, turn: s(t * 0.37) * 0.1 });
       break;
     }
     case 'raise_hand':
-      Object.assign(j, { armR: 2.95, armROut: 0.12 + Math.sin(t * 5.5) * 0.14, elbowR: 0.12 + Math.sin(t * 5.5) * 0.1, twist: -0.05, nod: -0.12, turn: 0, lift: j.lift + 0.012 });
+      Object.assign(o, { right: at(0.27 + s(t * 5.5) * 0.06, seated ? 0.98 : 1.02, 0.08, 0.5, 1), nod: -0.1, twist: -0.05 });
       break;
     case 'sleep':
-      both(0.35, 1.2, -0.02);
-      Object.assign(j, { lean: 0.2, nod: 0.55 + Math.sin(t * 1.1) * 0.04, turn: 0.15 });
+      Object.assign(o, { left: { ...at(0.04, DESK_H + 0.07, 0.36, 1), floor: true }, right: { ...at(0.06, DESK_H + 0.07, 0.4, 1), floor: true }, lean: 0.42, nod: 0.5 + s(t * 1.1) * 0.03, turn: 0.2 });
       break;
     case 'read':
-      both(0.7, 1.25, -0.08);
-      Object.assign(j, { nod: 0.32, turn: Math.sin(t * 0.9) * 0.06 });
+      both(0.11, seated ? 0.3 : 0.34, 0.3, 0.1, 0.3);
+      Object.assign(o, { nod: 0.34, turn: s(t * 0.9) * 0.06 });
       break;
-    case 'drink':
-      Object.assign(j, { armR: 0.8 + Math.sin(t * 1.3) * 0.25, elbowR: 1.9 });
+    case 'drink': {
+      const sip = 0.5 + 0.5 * s(t * 1.1);
+      Object.assign(o, { right: at(0.2 - sip * 0.13, 0.24 + sip * 0.34, 0.27 - sip * 0.08, 0, 0.1 + sip * 0.5), nod: -sip * 0.12 });
       break;
+    }
     case 'groom':
-      Object.assign(j, { armR: 1.45 + Math.sin(t * 5) * 0.08, elbowR: 1.75 + Math.sin(t * 5) * 0.12, nod: -0.06, turn: Math.sin(t * 0.8) * 0.2 });
+      Object.assign(o, { right: at(0.13, 0.66 + s(t * 5) * 0.03, 0.14, 0.3, 0.9), nod: -0.05, turn: s(t * 0.8) * 0.2 });
       break;
     case 'use':
-      Object.assign(j, { armR: 1.25, elbowR: 0.35 + Math.sin(t * 6) * 0.12 });
+      Object.assign(o, { right: at(0.14, 0.36 + s(t * 6) * 0.02, 0.42, 0.8, 0.1), nod: 0.12 });
       break;
     case 'talk':
-      Object.assign(j, { armR: 0.55 + Math.sin(t * 3.1) * 0.25, elbowR: 1.15 + Math.sin(t * 4.3) * 0.25, armL: 0.3 + Math.sin(t * 2.3) * 0.12, elbowL: 0.9 });
+      if (!seated) o.clip = 'talk';
+      else Object.assign(o, { right: at(0.24 + s(t * 2.3) * 0.05, 0.27 + s(t * 3.1) * 0.05, 0.28, 0.2, 0.3), left: at(0.22, 0.2 + s(t * 2.7 + 1) * 0.04, 0.26, 0.4, 0.1), nod: s(t * 1.7) * 0.05 });
       break;
     case 'stretch':
-    case 'cheer':
-      both(2.85, 0.25 + Math.sin(t * (pose === 'cheer' ? 9 : 1.6)) * 0.15, 0.22);
-      Object.assign(j, { lean: -0.08, nod: -0.2, lift: pose === 'cheer' ? Math.abs(Math.sin(t * 7)) * 0.07 : 0.01 });
+    case 'cheer': {
+      const hop = pose === 'cheer';
+      both(0.3 + s(t * (hop ? 9 : 1.6)) * 0.05, 1.04 + s(t * (hop ? 9 : 1.6)) * 0.04, 0.02, 0.5, 1);
+      Object.assign(o, { lean: -0.08, nod: -0.22, lift: hop && !seated ? Math.abs(s(t * 7)) * 0.06 : 0 });
       break;
+    }
     case 'wait':
-      both(0.62, 1.75, -0.22);
-      Object.assign(j, { lean: -0.06 });
+      if (held !== 'none') break;
+      // braços cruzados: cada pulso no cotovelo do outro lado
+      Object.assign(o, { left: at(-0.1, 0.27, 0.23, 0.6, 0.2), right: at(-0.12, 0.31, 0.26, 0.6, 0.2), lean: -0.05 });
       break;
     case 'sulk':
-      Object.assign(j, { nod: 0.45, lean: 0.12 });
+      Object.assign(o, { nod: 0.42, lean: 0.12 });
       break;
     case 'game':
-      both(0.62, 1.05, -0.14);
-      j.elbowL += Math.sin(t * 11) * 0.05;
-      j.elbowR += Math.sin(t * 13 + 1) * 0.05;
-      Object.assign(j, { lean: 0.2, nod: 0.02, turn: Math.sin(t * 1.7) * 0.08, twist: Math.sin(t * 1.3) * 0.08 });
+      both(0.09 + s(t * 11) * 0.004, 0.22 + s(t * 13) * 0.006, 0.29, 0.6, 0.1);
+      Object.assign(o, { lean: 0.14, turn: s(t * 1.7) * 0.08, twist: s(t * 1.3) * 0.06 });
       break;
     case 'play': {
       // o braço da raquete vai e volta no tempo da bola (1,1 s por troca)
-      const swing = Math.sin(t * 5.7);
-      Object.assign(j, { armR: 0.75 + swing * 0.5, armROut: 0.45 - swing * 0.4, elbowR: 0.8, armL: 0.35, armLOut: 0.35, elbowL: 0.9, lean: 0.18, twist: swing * 0.25 });
-      Object.assign(j, { legL: 0.28, legR: 0.12, kneeL: 0.42, kneeR: 0.3, lift: Math.abs(swing) * 0.02 });
+      const swing = s(t * 5.7);
+      Object.assign(o, { right: at(0.3 - swing * 0.26, 0.24 + swing * 0.1, 0.38, 0, 0.1), left: at(0.3, 0.16, 0.2, 0.7), lean: 0.2, twist: swing * 0.22 });
       break;
     }
     case 'rps':
-      if (held === 'none') Object.assign(j, { armR: 0.75 + Math.abs(Math.sin(t * 5)) * 0.5, elbowR: 1.25, armL: 0.3, elbowL: 1.2 });
-      else Object.assign(j, { armR: 1.3, elbowR: 0.25, armL: 0.2, elbowL: 0.6, lean: 0.08 });
+      o.right = held === 'none' ? at(0.14, 0.2 + Math.abs(s(t * 5)) * 0.16, 0.32) : at(0.12, 0.28, 0.44);
+      o.left = at(0.1, 0.16, 0.24, 1);
       break;
     case 'laugh':
-      Object.assign(j, { armR: 0.45, armROut: -0.3, elbowR: 1.75, armL: 0.3, elbowL: 0.6, lean: -0.06 + Math.sin(t * 16) * 0.035, nod: -0.24 + Math.sin(t * 16) * 0.05, turn: 0, lift: Math.abs(Math.sin(t * 8)) * 0.012 });
+      Object.assign(o, { right: at(0.02, 0.14, 0.2, 0.2), lean: -0.05 + s(t * 16) * 0.025, nod: -0.2 + s(t * 16) * 0.04 });
       break;
   }
-  return j;
+  return o;
 }
 
 function heldModel(item: HeldItem, skin: string): Shape | null {
@@ -128,47 +127,47 @@ function heldModel(item: HeldItem, skin: string): Shape | null {
   switch (item) {
     case 'coffee':
     case 'water':
-      s.cyl(0.04, 0.032, 0.1, item === 'coffee' ? '#ffffff' : '#9fd0f0', 0, -0.05, 0.03, 'gloss');
+      s.cyl(0.042, 0.034, 0.1, item === 'coffee' ? '#f4f1ea' : '#9fd0f0', 0, -0.05, 0.01, 'gloss', undefined, 20).cyl(0.036, 0.036, 0.004, item === 'coffee' ? '#3f2414' : '#c9e6f7', 0, 0.044, 0.01, 'gloss', undefined, 16);
       break;
     case 'papers':
     case 'book':
-      s.slab(0.24, 0.012, 0.18, item === 'book' ? '#b5483d' : '#ffffff', 0.13, 0, 0.05, 'matte', { rx: 0.4 });
-      if (item === 'book') s.slab(0.225, 0.014, 0.165, '#fbf5e6', 0.13, 0.008, 0.05, 'matte', { rx: 0.4 });
+      s.slab(0.24, 0.012, 0.18, item === 'book' ? '#8f3a32' : '#fbfaf6', 0.11, 0, 0.05, 'matte', { rx: 0.4 });
+      if (item === 'book') s.slab(0.225, 0.014, 0.165, '#fbf5e6', 0.11, 0.008, 0.05, 'matte', { rx: 0.4 });
       break;
     case 'laptop':
-      s.box(0.34, 0.016, 0.23, '#aeb4bd', 0.13, -0.03, 0.09, 'metal').box(0.34, 0.22, 0.012, '#aeb4bd', 0.13, -0.02, 0.21, 'metal', { rx: 0.25 }).slab(0.31, 0.19, 0.004, '#7fb4e6', 0.13, -0.005, 0.2, 'gloss', { rx: 0.25 });
+      s.box(0.34, 0.016, 0.23, '#aeb4bd', 0.13, -0.03, 0.05, 'metal').box(0.34, 0.22, 0.012, '#aeb4bd', 0.13, -0.02, 0.17, 'metal', { rx: 0.25 }).slab(0.31, 0.19, 0.004, '#7fb4e6', 0.13, -0.005, 0.16, 'gloss', { rx: 0.25 });
       break;
     case 'phone':
-      s.box(0.06, 0.11, 0.01, '#22252c', 0, 0, 0.03, 'gloss');
+      s.box(0.07, 0.15, 0.008, '#16181d', 0, -0.02, 0.02, 'gloss');
       break;
     case 'box':
-      s.box(0.34, 0.24, 0.28, '#c99a6c', 0.19, -0.08, 0.14, 'fabric').slab(0.342, 0.03, 0.06, '#e8d3b0', 0.19, 0.045, 0.281);
+      s.box(0.34, 0.24, 0.28, '#b98d5c', 0.17, -0.1, 0.06, 'matte').slab(0.342, 0.03, 0.06, '#dcc7a2', 0.17, 0.025, 0.201);
       break;
     case 'paddle':
-      s.cyl(0.014, 0.014, 0.1, '#c48d5a', 0, 0, 0.05, 'wood', { rx: Math.PI / 2 }, 8).cyl(0.085, 0.085, 0.02, '#d3423a', 0, 0.04, 0.17, 'matte', { rz: Math.PI / 2 }, 18);
+      s.cyl(0.014, 0.014, 0.1, '#c48d5a', 0, 0, 0.05, 'wood', { rx: Math.PI / 2 }, 8).cyl(0.085, 0.085, 0.02, '#c0392f', 0, 0.04, 0.17, 'matte', { rz: Math.PI / 2 }, 24);
       break;
     case 'popcorn':
-      s.cyl(0.07, 0.052, 0.13, '#e05a5a', 0.03, -0.06, 0.05, 'gloss', undefined, 12);
-      for (let i = 0; i < 9; i++) s.ball(0.026, i % 3 ? '#fff3c9' : '#ffe08a', 0.03 + Math.cos(i * 2.4) * 0.045, 0.08 + (i % 2) * 0.016, 0.05 + Math.sin(i * 2.4) * 0.045, 'matte', undefined, 6);
+      s.cyl(0.07, 0.052, 0.13, '#d64f4f', 0.03, -0.06, 0.03, 'gloss', undefined, 18);
+      for (let i = 0; i < 14; i++) s.ball(0.02, i % 3 ? '#fff3c9' : '#ffe08a', 0.03 + Math.cos(i * 2.4) * 0.045, 0.075 + (i % 3) * 0.013, 0.03 + Math.sin(i * 2.4) * 0.045, 'matte', undefined, 6);
       break;
     case 'controller':
-      s.box(0.15, 0.03, 0.08, '#2f3440', 0.16, 0, 0.05, 'gloss').ball(0.03, '#2f3440', 0.09, 0, 0.02, 'gloss', undefined, 8).ball(0.03, '#2f3440', 0.23, 0, 0.02, 'gloss', undefined, 8).ball(0.012, '#e05a5a', 0.2, 0.033, 0.06, 'gloss', undefined, 6).ball(0.012, '#5fd07a', 0.12, 0.033, 0.06, 'gloss', undefined, 6);
+      s.box(0.15, 0.03, 0.08, '#2f3440', 0.1, 0, 0.03, 'gloss').ball(0.03, '#2f3440', 0.03, 0, 0.01, 'gloss', undefined, 10).ball(0.03, '#2f3440', 0.17, 0, 0.01, 'gloss', undefined, 10).ball(0.01, '#e05a5a', 0.14, 0.03, 0.04, 'gloss', undefined, 6).ball(0.01, '#5fd07a', 0.06, 0.03, 0.04, 'gloss', undefined, 6);
       break;
     // a mão da rodada aparece maior que a do corpo, para dar para ler de cima
     case 'rock':
-      s.ball(0.075, skin, 0, 0, 0.05, 'matte', { sy: 0.85 }, 10);
+      s.ball(0.075, skin, 0, 0, 0.03, 'skin', { sy: 0.85 }, 14);
       break;
     case 'paper':
-      s.box(0.12, 0.025, 0.16, skin, 0, 0, 0.09);
+      s.box(0.12, 0.025, 0.16, skin, 0, 0, 0.07, 'skin');
       break;
     case 'scissors':
-      s.ball(0.055, skin, 0, 0, 0.03, 'matte', undefined, 10).cyl(0.014, 0.014, 0.14, skin, 0.03, -0.07, 0.12, 'matte', { rx: Math.PI / 2, rz: -0.35 }, 7).cyl(0.014, 0.014, 0.14, skin, -0.03, -0.07, 0.12, 'matte', { rx: Math.PI / 2, rz: 0.35 }, 7);
+      s.ball(0.055, skin, 0, 0, 0.02, 'skin', undefined, 12).cyl(0.014, 0.014, 0.14, skin, 0.03, -0.07, 0.11, 'skin', { rx: Math.PI / 2, rz: -0.35 }, 8).cyl(0.014, 0.014, 0.14, skin, -0.03, -0.07, 0.11, 'skin', { rx: Math.PI / 2, rz: 0.35 }, 8);
       break;
     case 'lipstick':
-      s.cyl(0.013, 0.013, 0.05, '#2f3440', 0, 0, 0.03, 'gloss', undefined, 8).cyl(0.004, 0.011, 0.025, '#d3304f', 0, 0.05, 0.03, 'gloss', undefined, 8);
+      s.cyl(0.013, 0.013, 0.05, '#2f3440', 0, 0, 0.03, 'gloss', undefined, 8).cyl(0.004, 0.011, 0.025, '#b3283f', 0, 0.05, 0.03, 'gloss', undefined, 8);
       break;
     case 'comb':
-      s.slab(0.02, 0.15, 0.035, '#3f7fd8', 0, -0.02, 0.03, 'gloss');
+      s.slab(0.02, 0.15, 0.035, '#33363d', 0, -0.02, 0.03, 'gloss');
       break;
     default:
       return null;
@@ -176,87 +175,175 @@ function heldModel(item: HeldItem, skin: string): Shape | null {
   return s;
 }
 
-/** O corpo é uma malha só, com um osso por articulação e um de meio ângulo em cada dobra: uma chamada de desenho por pessoa. */
+/**
+ * Tinge a roupa de cima com a cor do agente: o alfa da textura diz onde é pano, e a dobra e a costura vêm do claro e do
+ * escuro do original, medidos contra a média dele.
+ */
+const DYE = {
+  key: 'person',
+  pars: 'uniform vec3 dye;\n  uniform float dyeMean;',
+  apply: /* glsl */ `#include <map_fragment>
+  #ifdef USE_MAP
+    float fold = dot(diffuseColor.rgb / max(diffuse, vec3(0.001)), vec3(0.2126, 0.7152, 0.0722)) / dyeMean;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * dye * clamp(mix(1.0, fold, 0.85), 0.0, 2.2), sampledDiffuseColor.a);
+  #endif`,
+} as const;
+
+/** Cor do agente em tecido de verdade: menos viva que a do desenho. */
+function cloth(hex: string): Color {
+  const c = new Color(hex);
+  const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
+  return c.setHSL(hsl.h, hsl.s * 0.62, Math.min(0.78, 0.08 + hsl.l * 0.82));
+}
+
+const UP = new Vector3(0, 1, 0);
+const [v0, v1, v2, v3, v4, v5] = Array.from({ length: 6 }, () => new Vector3());
+const [q0, q1, q2] = Array.from({ length: 3 }, () => new Quaternion());
+const m0 = new Matrix4();
+const place = (o: Object3D, out: Vector3) => out.setFromMatrixPosition(o.matrixWorld);
+
+interface Limb {
+  upper: Object3D;
+  lower: Object3D;
+  end: Object3D;
+}
+
+/** Vira `o` no mundo por `turn`, com força `k`, e refaz a matriz dele e dos filhos. */
+function swing(o: Object3D, turn: Quaternion, k = 1): void {
+  o.parent!.getWorldQuaternion(q1);
+  // no espaço do pai: inverso(pai) * giro * pai
+  q2.copy(q1).invert().multiply(turn).multiply(q1).multiply(o.quaternion);
+  if (k < 1) o.quaternion.slerp(q2, k);
+  else o.quaternion.copy(q2);
+  o.updateMatrixWorld(true);
+}
+
+/** Leva a ponta de um braço ou perna até `target` (mundo), com a dobra para o lado de `pole`. */
+function solve({ upper, lower, end }: Limb, target: Vector3, pole: Vector3, k: number): void {
+  const [s, e, w] = [place(upper, v0), place(lower, v1), place(end, v2)];
+  const [a, b] = [s.distanceTo(e), e.distanceTo(w)];
+  const to = v3.copy(target).sub(s);
+  const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, to.length()));
+  to.normalize();
+  const x = (a * a - b * b + d * d) / (2 * d);
+  const side = v4.copy(pole).addScaledVector(to, -pole.dot(to)).normalize();
+  const elbow = v5.copy(s).addScaledVector(to, x).addScaledVector(side, Math.sqrt(Math.max(0, a * a - x * x)));
+  const goal = to.multiplyScalar(d).add(s).clone();
+  swing(upper, q0.setFromUnitVectors(e.sub(s).normalize(), elbow.sub(s).normalize()), k);
+  place(lower, v1);
+  place(end, v2);
+  swing(lower, q0.setFromUnitVectors(v2.sub(v1).normalize(), goal.sub(v1).normalize()), k);
+}
+
+interface Arm extends Limb {
+  /** Dos dedos e do lado do indicador para o osso da mão. */
+  frame: Quaternion;
+  side: 1 | -1;
+  /** Alvo e força de agora: chegam aos da pose aos poucos. */
+  now: Reach;
+  k: number;
+}
+
+/** O arquivo da pessoa já chegou? O primeiro pedido começa a baixar. */
+export const personReady = (look: Appearance): boolean => !!bodyOf(castFor(look).file);
+
 export class Person {
   /** Pés na origem, olhando para +Z. */
   readonly root = new Group();
   private readonly palette = new Palette();
-  private readonly mesh: SkinnedMesh;
-  private readonly bones = Array.from({ length: BONES }, () => new Bone());
-  private readonly body = this.bones[BONE.body];
-  private readonly torso = this.bones[BONE.torso];
-  private readonly head = this.bones[BONE.head];
-  private now: Joints = { ...REST };
+  private readonly rig: Object3D;
+  private readonly mixer: AnimationMixer;
+  private readonly sex: 'f' | 'm';
+  private readonly bones = new Map<string, Object3D>();
+  private readonly meshes: SkinnedMesh[] = [];
+  private readonly arms: [Arm, Arm];
+  private readonly legs: [Limb, Limb];
+  /** Pé chapado no chão, visto do corpo, e a altura do tornozelo. */
+  private readonly soles: Quaternion[];
+  private readonly ankle: number;
+  private readonly grip = new Object3D();
+  private readonly crown = new Object3D();
+  private action: AnimationAction | null = null;
+  private clip = '';
+  private readonly now = { lean: 0, twist: 0, nod: 0, turn: 0, lift: 0 };
   private seat = 0;
+  private speed = 1;
   private held: HeldItem = 'none';
   private heldMesh: Group | null = null;
   private placed = false;
+  private readonly height: number;
 
   constructor(readonly look: Appearance, readonly costume?: Costume) {
-    // com chapéu de fantasia, o cabelo alto e o boné dão lugar a ele
-    const a: Appearance = costume && costume !== 'vampire' ? { ...look, accessory: ['cap', 'beanie', 'headphones', 'bow'].includes(look.accessory) ? 'none' : look.accessory, hairStyle: ['afro', 'spiky', 'mohawk', 'curly'].includes(look.hairStyle) ? 'short' : look.hairStyle } : look;
-    const { bones, body, torso, head } = this;
-    [1, -1].forEach((side, i) => {
-      const put = (bone: number, into: Bone, x: number, y: number) => {
-        bones[bone + i].position.set(x, y, 0);
-        into.add(bones[bone + i]);
-      };
-      put(BONE.arm, torso, side * 0.192, 0.425);
-      put(BONE.shoulder, torso, side * 0.192, 0.425);
-      put(BONE.fore, bones[BONE.arm + i], 0, -UPPER);
-      put(BONE.elbow, bones[BONE.arm + i], 0, -UPPER);
-      put(BONE.leg, body, side * 0.078, -0.02);
-      put(BONE.hip, body, side * 0.078, -0.02);
-      put(BONE.shin, bones[BONE.leg + i], 0, -THIGH);
-      put(BONE.knee, bones[BONE.leg + i], 0, -THIGH);
+    const { file, look: sex } = castFor(look);
+    const body = bodyOf(file) as Body;
+    this.sex = sex;
+    this.rig = clone(body.scene);
+    this.root.add(this.rig);
+    this.root.updateMatrixWorld(true);
+    const dye = cloth(look.top);
+    const mean = new Color().setRGB(body.top[0] / 255, body.top[1] / 255, body.top[2] / 255, 'srgb');
+    this.rig.traverse((o) => {
+      if (/^Bip01/.test(o.name)) this.bones.set(o.name, o as Bone);
+      if (!(o as SkinnedMesh).isSkinnedMesh) return;
+      const m = o as SkinnedMesh;
+      const src = m.material as MeshStandardMaterial;
+      const hair = src.name === 'fios';
+      const mat = new MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughness: hair ? 0.75 : 0.72, metalness: 0 });
+      if (hair) Object.assign(mat, { alphaTest: 0.4, side: src.side });
+      if (mat.map) mat.map.anisotropy = 8;
+      m.material = this.palette.add(mat, hair ? undefined : { ...DYE, uniforms: { dye: { value: dye }, dyeMean: { value: Math.max(0.02, 0.2126 * mean.r + 0.7152 * mean.g + 0.0722 * mean.b) } } });
+      m.castShadow = m.receiveShadow = true;
+      // folga para o braço erguido: evita refazer a esfera a cada pose
+      m.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.4);
+      this.meshes.push(m);
     });
-    head.position.y = NECK;
-    torso.add(head);
-    body.add(torso);
-    body.updateMatrixWorld(true);
-    const pieces: BufferGeometry[] = [];
-    const at = new Vector3();
-    /** Peças presas a um osso só, desenhadas a partir dele; as que dobram já dizem os seus. */
-    const build = (bone: number | null, draw: (s: Shape) => void) => {
-      const s = new Shape();
-      draw(s);
-      for (const g of s.geometries().values()) {
-        if (bone !== null) {
-          const n = g.getAttribute('position').count;
-          g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(n * 4).fill(bone), 4));
-          const weight = new Uint8Array(n * 4);
-          for (let i = 0; i < n; i++) weight[i * 4] = 255;
-          g.setAttribute('skinWeight', new BufferAttribute(weight, 4, true));
-          at.setFromMatrixPosition(bones[bone].matrixWorld);
-          g.translate(at.x, at.y, at.z);
-        }
-        pieces.push(g);
-      }
+    const bone = (name: string) => this.bones.get(`Bip01_${name}`)!;
+    const arm = (s: 'L' | 'R', side: 1 | -1): Arm => {
+      const end = bone(`${s}_Hand`);
+      const tip = bone(`${s}_Finger2`).position.clone().normalize();
+      const index = bone(`${s}_Finger1`).position.clone().sub(bone(`${s}_Finger4`).position);
+      index.addScaledVector(tip, -index.dot(tip)).normalize();
+      const frame = new Quaternion().setFromRotationMatrix(m0.makeBasis(v0.copy(tip).cross(index).normalize().clone(), index, tip)).invert();
+      return { upper: bone(`${s}_UpperArm`), lower: bone(`${s}_Forearm`), end, frame, side, now: at(0.2, 0, 0.1), k: 0 };
     };
-    build(BONE.torso, (s) => {
-      drawTorso(s, a);
-      if (costume === 'vampire') drawCape(s);
-    });
-    build(BONE.head, (s) => {
-      drawHead(s, a, a.accessory === 'cap' || a.accessory === 'beanie' || (!!costume && costume !== 'vampire'));
-      drawAccessory(s, a);
-      if (costume) drawHat(s, costume, HEAD);
-    });
-    build(null, (s) => {
-      drawHips(s, a);
-      for (const i of [0, 1]) {
-        drawArm(s, a, i);
-        drawLeg(s, a, i);
+    this.arms = [arm('L', 1), arm('R', -1)];
+    this.legs = [
+      { upper: bone('L_Thigh'), lower: bone('L_Calf'), end: bone('L_Foot') },
+      { upper: bone('R_Thigh'), lower: bone('R_Calf'), end: bone('R_Foot') },
+    ];
+    this.soles = this.legs.map((l) => l.end.getWorldQuaternion(new Quaternion()));
+    this.ankle = place(this.legs[0].end, v0).y;
+    // a mão direita segura: Z ao longo dos dedos e Y para o lado do polegar
+    const right = this.arms[1];
+    this.grip.quaternion.copy(right.frame).invert();
+    this.grip.position.set(0, 0, 0.085).applyQuaternion(this.grip.quaternion);
+    right.end.add(this.grip);
+    const [x0, , z0, x1, y1, z1] = body.skull;
+    this.height = y1;
+    const head = bone('Head');
+    if (costume) {
+      head.add(this.crown);
+      this.crown.quaternion.copy(head.getWorldQuaternion(q0)).invert();
+      // o chapéu foi desenhado para uma cabeça redonda de raio HEAD
+      const k = Math.min(0.72, ((x1 - x0) / 2 + 0.012) / HEAD);
+      this.crown.scale.setScalar(k);
+      this.crown.position.copy(head.worldToLocal(v0.set((x0 + x1) / 2, y1 - HEAD * k * 0.92, Math.max(z0, -0.13) * 0.5 + z1 * 0.5)));
+      const s = new Shape();
+      if (costume === 'vampire') {
+        const back = bone('Spine2');
+        const cape = new Object3D();
+        cape.quaternion.copy(back.getWorldQuaternion(q0)).invert();
+        cape.position.copy(back.worldToLocal(v0.set(0, y1 - 0.83, -0.02)));
+        cape.scale.setScalar(1.02);
+        back.add(cape);
+        drawCape(s);
+        cape.add(s.build(this.palette));
+      } else {
+        drawHat(s, costume, HEAD);
+        this.crown.add(s.build(this.palette));
       }
-    });
-    this.mesh = levels(new SkinnedMesh(mergeGeometries(pieces)!, this.palette.get('matte')), 0.07);
-    for (const g of pieces) g.dispose();
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.add(body);
-    this.mesh.bind(new Skeleton(bones));
-    // folga para o braço erguido e para quem deita na mesa: evita refazer a esfera a cada pose
-    this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.35);
-    this.root.add(this.mesh);
+    }
+    this.mixer = new AnimationMixer(this.rig);
   }
 
   /** Luz do lugar onde a pessoa está: o tom, a sombra dos móveis em volta e as luminárias de `from`. */
@@ -267,67 +354,133 @@ export class Person {
 
   /** De longe, a sombra vira só a mancha no chão. */
   set shadow(on: boolean) {
-    this.mesh.castShadow = on;
+    for (const m of this.meshes) m.castShadow = on;
   }
 
   /** Altura do topo da cabeça agora, para o balão. */
   get top(): number {
-    return this.body.position.y + NECK + HEAD * 1.25;
+    return this.height - (this.seat > 0.02 ? 0.92 - this.seat - 0.1 : 0);
   }
 
-  update(at: { x: number; z: number; seat: number; yaw: number }, pose: Pose, held: HeldItem, t: number, dt: number): void {
-    const seated = at.seat > 0;
-    const k = this.placed ? 1 - Math.exp(-dt * 16) : 1;
-    const p = this.root.position;
-    const jump = !this.placed || Math.hypot(at.x - p.x, at.z - p.z) > 2;
-    p.x += (at.x - p.x) * (jump ? 1 : k);
-    p.z += (at.z - p.z) * (jump ? 1 : k);
-    let turn = at.yaw - this.root.rotation.y;
-    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    this.root.rotation.y += turn * (jump ? 1 : 1 - Math.exp(-dt * 10));
-    this.seat += (at.seat - this.seat) * k;
-    const goal = joints(pose, seated, held, t);
-    const j = this.now;
-    for (const key of Object.keys(goal) as (keyof Joints)[]) j[key] += (goal[key] - j[key]) * k;
-    this.placed = true;
-    // em pé, o quadril desce um pouco no passo aberto; sentado, fica na altura do assento
-    const stand = HIP - 0.1 * (1 - Math.cos(Math.max(Math.abs(j.legL), Math.abs(j.legR))));
-    const s = at.seat > 0 || this.seat > 0.02 ? Math.min(1, this.seat / Math.max(0.05, at.seat || 0.5)) : 0;
-    this.body.position.y = stand * (1 - s) + (this.seat + 0.075) * s + j.lift;
-    this.torso.rotation.set(j.lean, j.twist, 0);
-    this.head.rotation.set(j.nod, j.turn, 0);
-    /** Vira um osso e, na metade do ângulo, o que alisa a dobra dele. */
-    const bend = (bone: number, half: number, x: number, z = 0, y = 0) => {
-      this.bones[bone].rotation.set(x, y, z);
-      this.bones[half].rotation.set(x / 2, y / 2, z / 2);
-    };
-    const palm = j.palm * (Math.PI / 2);
-    bend(BONE.arm, BONE.shoulder, -j.armL, j.armLOut);
-    bend(BONE.arm + 1, BONE.shoulder + 1, -j.armR, -j.armROut);
-    bend(BONE.fore, BONE.elbow, -j.elbowL, 0, -palm);
-    bend(BONE.fore + 1, BONE.elbow + 1, -j.elbowR, 0, palm);
-    bend(BONE.leg, BONE.hip, -j.legL);
-    bend(BONE.leg + 1, BONE.hip + 1, -j.legR);
-    bend(BONE.shin, BONE.knee, j.kneeL);
-    bend(BONE.shin + 1, BONE.knee + 1, j.kneeR);
-    if (held !== this.held) {
-      this.held = held;
-      if (this.heldMesh) {
-        release(this.heldMesh);
-        this.heldMesh.removeFromParent();
-      }
-      this.heldMesh = heldModel(held, this.look.skin)?.build(this.palette, false) ?? null;
-      if (this.heldMesh) {
-        this.heldMesh.position.y = -FORE - 0.02;
-        this.heldMesh.rotation.x = Math.PI / 2;
-        this.bones[BONE.fore + 1].add(this.heldMesh);
-      }
+  private play(name: Tune['clip'], rate: number): void {
+    const { clips } = kitOf();
+    const clip = clips.has(`${this.sex}_${name}`) ? `${this.sex}_${name}` : `m_${name}`;
+    if (clip !== this.clip) {
+      const next = this.mixer.clipAction(clips.get(clip)!);
+      next.reset().play();
+      // cada um começa num ponto do movimento: ninguém se mexe em coro
+      next.time = Math.random() * next.getClip().duration;
+      if (this.action) this.action.crossFadeTo(next, 0.35, false);
+      else next.setEffectiveWeight(1);
+      this.action = next;
+      this.clip = clip;
     }
+    this.action!.timeScale = rate;
+  }
+
+  update(to: { x: number; z: number; seat: number; yaw: number }, pose: Pose, held: HeldItem, t: number, dt: number): void {
+    const { root, now, bones } = this;
+    const k = this.placed ? 1 - Math.exp(-dt * 16) : 1;
+    const soft = this.placed ? 1 - Math.exp(-dt * 9) : 1;
+    const p = root.position;
+    const jump = !this.placed || Math.hypot(to.x - p.x, to.z - p.z) > 2;
+    const [x, z] = [p.x, p.z];
+    p.x += (to.x - p.x) * (jump ? 1 : k);
+    p.z += (to.z - p.z) * (jump ? 1 : k);
+    let turn = to.yaw - root.rotation.y;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    root.rotation.y += turn * (jump ? 1 : 1 - Math.exp(-dt * 10));
+    this.seat += (to.seat - this.seat) * k;
+    const goal = tune(pose, to.seat > 0, held, t);
+    // o passo acompanha a velocidade de verdade
+    const walked = jump || !dt ? 1 : Math.hypot(p.x - x, p.z - z) / dt;
+    this.speed += (walked - this.speed) * Math.min(1, dt * 6);
+    const pace = kitOf().pace.get(`${this.sex}_walk`) ?? 1.1;
+    this.play(goal.clip, goal.clip === 'walk' ? Math.min(2.6, Math.max(0.6, this.speed / pace)) : 1);
+    this.mixer.update(dt);
+    for (const key of Object.keys(now) as (keyof typeof now)[]) now[key] += (goal[key] - now[key]) * soft;
+    this.placed = true;
+
+    const hip = bones.get('Bip01')!;
+    root.updateMatrixWorld(true);
+    const s = Math.min(1, this.seat / Math.max(0.05, to.seat || 0.5));
+    if (s > 0.02) {
+      // sentado: o quadril vai para o assento, e os pés ficam onde estavam
+      const feet = this.legs.map((l) => place(l.end, new Vector3()));
+      const flat = this.legs.map((l, i) => l.end.getWorldQuaternion(new Quaternion()).slerp(q1.copy(root.quaternion).multiply(this.soles[i]), 0.85));
+      // o movimento foi gravado com os pés recolhidos: aqui eles pousam à frente da cadeira
+      feet.forEach((f, i) => {
+        v0.copy(f).sub(p).applyQuaternion(q2.copy(root.quaternion).invert());
+        v0.set((i ? -1 : 1) * Math.max(0.09, Math.abs(v0.x) * 0.8), this.ankle, Math.max(0.3 + i * 0.05, v0.z));
+        f.copy(v0).applyQuaternion(root.quaternion).add(p);
+      });
+      hip.position.y += (this.seat + 0.1 - hip.position.y) * s;
+      hip.updateMatrixWorld(true);
+      const ahead = new Vector3(0, 0.6, 1).applyQuaternion(root.quaternion);
+      this.legs.forEach((l, i) => {
+        solve(l, feet[i], ahead, s);
+        l.end.parent!.getWorldQuaternion(q1);
+        l.end.quaternion.slerp(q2.copy(q1).invert().multiply(flat[i]), s);
+        l.end.updateMatrixWorld(true);
+      });
+    }
+    p.y = now.lift;
+    const right = new Vector3(1, 0, 0).applyQuaternion(root.quaternion);
+    const bend = (name: string, axis: Vector3, a: number) => Math.abs(a) > 1e-3 && swing(bones.get(`Bip01_${name}`)!, q0.setFromAxisAngle(axis, a));
+    bend('Spine', right, now.lean * 0.4);
+    bend('Spine1', right, now.lean * 0.3);
+    bend('Spine2', right, now.lean * 0.3);
+    bend('Spine2', UP, now.twist);
+    bend('Neck', right, now.nod * 0.4);
+    bend('Head', right, now.nod * 0.6);
+    bend('Head', UP, now.turn);
+
+    const base = place(hip, new Vector3());
+    this.arms.forEach((a, i) => {
+      const r = i ? goal.right : goal.left;
+      const on = r ? 1 : 0;
+      if (r) {
+        // de repouso para a pose: o alvo já nasce no lugar, e só a força cresce
+        const f = a.k < 0.05 ? 1 : soft;
+        const y = r.floor ? r.y - base.y : r.y;
+        for (const [key, v] of [['x', r.x], ['y', y], ['z', r.z], ['palm', r.palm], ['up', r.up]] as const) a.now[key] += (v - a.now[key]) * f;
+      }
+      a.k += (on - a.k) * soft;
+      if (a.k < 0.02) return;
+      const n = a.now;
+      const target = new Vector3(n.x * a.side, n.y, n.z).applyQuaternion(root.quaternion).add(base);
+      const pole = new Vector3(a.side * 0.55, -1, -0.35).applyQuaternion(root.quaternion);
+      solve(a, target, pole, a.k);
+      // a mão: dedos para a frente (ou para cima) e o indicador para cima (ou para dentro, com a palma para baixo)
+      const tip = new Vector3(-a.side * 0.12, Math.sin(n.up * 1.5), Math.cos(n.up * 1.5)).normalize();
+      const index = new Vector3(-a.side * Math.sin(n.palm * 1.5), Math.cos(n.palm * 1.5) * Math.cos(n.up * 1.5), -Math.sin(n.up * 1.5) * Math.cos(n.palm * 1.5));
+      index.addScaledVector(tip, -index.dot(tip)).normalize();
+      const want = new Quaternion().setFromRotationMatrix(m0.makeBasis(tip.clone().cross(index).normalize(), index, tip)).premultiply(root.quaternion).multiply(a.frame);
+      a.end.parent!.getWorldQuaternion(q1);
+      a.end.quaternion.slerp(q2.copy(q1).invert().multiply(want), a.k);
+      a.end.updateMatrixWorld(true);
+    });
+    this.carry(held);
+  }
+
+  private carry(held: HeldItem): void {
+    if (held === this.held) return;
+    this.held = held;
+    if (this.heldMesh) {
+      release(this.heldMesh);
+      this.heldMesh.removeFromParent();
+    }
+    this.heldMesh = heldModel(held, this.look.skin)?.build(this.palette, false) ?? null;
+    if (this.heldMesh) this.grip.add(this.heldMesh);
   }
 
   dispose(): void {
-    release(this.root);
-    this.mesh.skeleton.dispose();
+    // a malha e as texturas da pessoa são de todos que têm o mesmo corpo; os adereços são só dela
+    this.root.traverse((o) => {
+      if (o instanceof Mesh && !(o as SkinnedMesh).isSkinnedMesh) o.geometry.dispose();
+    });
+    for (const m of this.meshes) m.skeleton.dispose();
+    this.mixer.stopAllAction();
     this.palette.dispose();
     this.root.removeFromParent();
   }
