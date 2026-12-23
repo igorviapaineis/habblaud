@@ -48,5 +48,7 @@ tela comum; a variação entre rodadas passa de 5%):
 | Mesa | 5,5 para 6,4 ms | 2,7 para 2,7 ms |
 | Pessoa de perto | 5,8 para 7,3 ms | 2,6 para 2,6 ms |
 
+Em tela comum, nessas quatro vistas o relevo ainda está desligado: ele só entra nos últimos passos do zoom.
+
 Montar uma pessoa passou de 5,6 para 12,6 ms (uma vez, quando ela entra), e a malha de perto, de 6 para 11 mil triângulos.
 O pacote do 3D passou de 187,7 para 197,1 KB com gzip.
