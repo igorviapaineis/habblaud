@@ -1,7 +1,7 @@
 // Acabamento da imagem: sombra nos cantos (onde duas superfícies se encontram), brilho em volta do que acende e cor de foto.
 // A cena vai para uma textura em meia precisão e volta para a tela em três passos pequenos. Em máquina fraca nada disto roda
-// (index.ts decide): a cena sai direto, com o mesmo tom.
-import { Color, DepthTexture, HalfFloatType, Matrix4, type PerspectiveCamera, RGBFormat, RGFormat, type Scene, ShaderMaterial, type Texture, UnsignedInt101111Type, UnsignedIntType, Vector2, WebGLRenderTarget, type WebGLRenderer } from 'three';
+// (quality.ts decide): a cena sai direto, com o mesmo tom.
+import { Color, DepthTexture, HalfFloatType, Matrix4, type PerspectiveCamera, RGBAFormat, RGBFormat, RGFormat, type Scene, ShaderMaterial, type Texture, UnsignedInt101111Type, UnsignedIntType, Vector2, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const VERTEX = /* glsl */ `varying vec2 vUv;
@@ -107,10 +107,14 @@ const FINAL = /* glsl */ `varying vec2 vUv;
 const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>) =>
   new FullScreenQuad(new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false }));
 
+/** Cor sem transparência: a compacta gasta metade da memória, mas nem toda placa desenha nela. */
+const COMPACT = { format: RGBFormat, type: UnsignedInt101111Type } as const;
+const PLAIN = { format: RGBAFormat, type: HalfFloatType } as const;
+
 export class Post {
-  private readonly scene = new WebGLRenderTarget(1, 1, { format: RGBFormat, type: UnsignedInt101111Type, samples: 4, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
+  private readonly scene = new WebGLRenderTarget(1, 1, { ...this.colour, samples: 4, depthTexture: new DepthTexture(1, 1, UnsignedIntType) });
   private readonly small = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, depthBuffer: false }));
-  private readonly halo = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGBFormat, type: UnsignedInt101111Type, depthBuffer: false }));
+  private readonly halo = [0, 1].map(() => new WebGLRenderTarget(1, 1, { ...this.colour, depthBuffer: false }));
   private readonly unproject = new Matrix4();
   private readonly occlusion = pass(OCCLUSION, { depth: { value: this.scene.depthTexture }, unproject: { value: this.unproject }, texel: { value: new Vector2() }, scale: { value: new Vector2() } });
   private readonly soften = pass(SOFTEN, { map: { value: null }, step: { value: new Vector2() } });
@@ -118,7 +122,30 @@ export class Post {
   private readonly final = pass(FINAL, { map: { value: this.scene.texture }, shade: { value: this.small[0].texture }, halo: { value: this.halo[0].texture }, dusk: { value: new Color(0.34, 0.24, 0.18) }, toneMappingExposure: { value: 1 } });
   private readonly size = new Vector2();
 
-  constructor(private readonly renderer: WebGLRenderer) {}
+  private constructor(
+    private readonly renderer: WebGLRenderer,
+    private readonly colour: typeof COMPACT | typeof PLAIN,
+  ) {}
+
+  /** O acabamento, ou null se a placa de vídeo não desenha nas texturas dele. */
+  static create(renderer: WebGLRenderer): Post | null {
+    for (const colour of [COMPACT, PLAIN]) {
+      const post = new Post(renderer, colour);
+      if (post.fits()) return post;
+      post.dispose();
+    }
+    return null;
+  }
+
+  private fits(): boolean {
+    const gl = this.renderer.getContext();
+    const ok = [this.scene, this.small[0], this.halo[0]].every((t) => {
+      this.renderer.setRenderTarget(t);
+      return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    });
+    this.renderer.setRenderTarget(null);
+    return ok;
+  }
 
   private run(quad: FullScreenQuad, from: Texture, to: WebGLRenderTarget, x: number, y: number): void {
     const u = (quad.material as ShaderMaterial).uniforms;

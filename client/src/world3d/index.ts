@@ -56,6 +56,7 @@ import { Hud, OFF } from './hud';
 import { Casting } from './cast';
 import { Person, personReady } from './person';
 import { Post } from './post';
+import { Meter } from './quality';
 import { closeUp, reliefAt } from './light';
 import { detail, paint } from './shape';
 import { WALL_H } from './surface';
@@ -85,6 +86,8 @@ const SUN_DIR = new Vector3(7.5, 12, 6.5).normalize();
 const SHADOW = 2048;
 /** Quem está mais longe que isto da câmera só tem a mancha no chão. */
 const PERSON_SHADOW = 45;
+/** Descanso depois de montar algo, antes de voltar a medir a máquina (ms). */
+const SETTLE = 1500;
 /** Tempo por quadro para montar salas novas (ms): o prédio aparece aos poucos, sem travar. */
 const BUILD_BUDGET = 10;
 const DARK: Rgb = [104, 104, 128];
@@ -129,6 +132,9 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
     return null;
   }
 }
+
+/** Há texto escrito que a volta para a pixel art apagaria? */
+const typing = (): boolean => [...document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input')].some((e) => e.value !== e.defaultValue && !/^(checkbox|radio|range)$/.test(e.type));
 
 /** O endereço como a página abriu: um link de agente ou entrega que ainda não foi seguido vai junto na volta. */
 const OPENED = location.href;
@@ -177,9 +183,13 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   // o resto da luz (céu, preenchimento, luminárias) está em light.ts
   scene.add(sun, sun.target);
 
-  const post = new Post(renderer);
-  /** Sem o acabamento da imagem (post.ts). */
-  const plain = new URLSearchParams(location.search).has('simples');
+  const post = Post.create(renderer);
+  const meter = new Meter();
+  /** `?simples=1` ou `2`: começa um ou dois degraus abaixo, para comparar. */
+  const lower = Number(new URLSearchParams(location.search).get('simples'));
+  if (lower === 1 || lower === 2) meter.level = lower === 1 ? 1 : 0;
+  /** Última vez que uma sala ou pessoa foi montada: até assentar, a demora não conta. */
+  let builtAt = 0;
 
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   const controls = new OrbitControls(camera, canvas);
@@ -263,7 +273,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   // ------------------------------------------------------------------ câmera
 
   const free = () => ({ w: Math.max(120, viewW - insets.left - insets.right), h: Math.max(120, viewH - insets.top - insets.bottom) });
-  const dprOf = () => (options.powerSave ? 1 : Math.min(2, window.devicePixelRatio || 1));
+  const dprOf = () => (options.powerSave || !meter.level ? 1 : Math.min(2, window.devicePixelRatio || 1));
 
   const resize = () => {
     const w = canvas.clientWidth || window.innerWidth;
@@ -394,6 +404,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       if (old?.key === w.key) continue;
       if (performance.now() - started > BUILD_BUDGET) break;
       old?.model.dispose();
+      builtAt = performance.now();
       const model = new AreaModel({ name: w.room?.ghost ? '' : (w.room?.info.name ?? w.name ?? ''), theme: w.room?.theme, layout: w.layout, season, extra: w.extra });
       areas.set(w.id, { id: w.id, key: w.key, layout: w.layout, model, room: w.room, lit: old?.lit ?? 0 });
       model.update(at, low, 0, true);
@@ -558,6 +569,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
           if (!a) continue;
         } else if (!built || performance.now() < until) {
           built = true;
+          builtAt = performance.now();
           dropActor(ch.id);
           a = { ch, body: new Person(ch.appearance, who, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
           a.blob.rotation.x = -Math.PI / 2;
@@ -931,8 +943,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     detail.far = pxPerTile(d) < FAR;
     closeUp.value = reliefAt(pxPerTile(d) * renderer.getPixelRatio());
     renderer.info.reset();
-    if (plain) renderer.render(scene, camera);
-    else post.render(scene, camera);
+    if (post && meter.level === 2 && !options.powerSave) post.render(scene, camera);
+    else renderer.render(scene, camera);
     hud.draw(now, dt, options, { agent: selection?.type === 'agent' ? selection.id : null, hover });
     if (soundCbs.size && !playback) {
       ear.setView(viewW, viewH, 1);
@@ -982,6 +994,12 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       failed = 0;
       // sem a placa de vídeo, a biblioteca deixa de desenhar sem avisar
       lostAt = renderer.getContext().isContextLost() ? lostAt || ts : 0;
+      if (ts - builtAt < SETTLE || (cap && cap < 30)) meter.reset();
+      else if (meter.push((realDt * 1000) / (1000 / (cap || 60))) && !typing()) {
+        console.warn('[world3d] máquina sem folga para o 3D');
+        pause(true);
+        return leave3d();
+      }
       if (!lostAt || ts - lostAt < MAX_LOST) return;
     } catch (err) {
       console.error('[world3d]', err);
@@ -1088,7 +1106,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       cars.dispose();
       effects.dispose();
       glow.dispose();
-      post.dispose();
+      post?.dispose();
       hud.destroy();
       renderer.dispose();
     },
@@ -1101,6 +1119,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
       dpr: renderer.getPixelRatio(),
+      level: meter.level,
+      post: !!post,
       view: [viewW, viewH],
       areas: areas.size,
       rooms: present().length,
