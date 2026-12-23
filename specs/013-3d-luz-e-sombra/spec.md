@@ -68,8 +68,9 @@ os carros que passam embaixo.
 ### Measurable Outcomes
 
 - **SC-001**: O dono recebe imagens de antes e depois na mesma câmera: prédio e sala, de dia e de noite.
-- **SC-002**: Com 14 salas na tela, o número de triângulos cai pela metade e o tempo de placa de vídeo por quadro não
-  aumenta, medidos no mesmo aparelho, com a mesma cena. De perto, a sombra e a luz novas custam no máximo 10%.
+- **SC-002**: Com 14 salas na tela, o número de triângulos cai pela metade e o tempo de placa de vídeo por quadro
+  diminui em tela de densidade 1, medidos no mesmo aparelho, com a mesma cena. Em tela de densidade 2 e de perto, a sombra e
+  a luz novas custam no máximo 5%.
 - **SC-003**: Com o 3D desligado, a página continua sem baixar nada dele.
 
 ## Assumptions

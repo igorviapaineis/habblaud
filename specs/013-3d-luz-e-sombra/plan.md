@@ -10,13 +10,13 @@ nada (foi o erro da primeira medição, que parecia mostrar que pixel não custa
 
 | Vista | Densidade | Antes | Depois |
 |---|---|---|---|
-| Prédio | 1 | 6,1 ms | 4,9 ms |
-| Prédio | 2 | 11,3 ms | 11,1 ms |
-| Sala | 1 | 3,8 ms | 4,1 ms |
-| Sala | 2 | 12,2 ms | 13,0 ms |
+| Prédio | 1 | 6,1 ms | 5,0 ms |
+| Prédio | 2 | 11,3 ms | 11,5 ms |
+| Sala | 1 | 3,8 ms | 3,8 ms |
+| Sala | 2 | 12,2 ms | 12,5 ms |
 
-Triângulos por quadro com o prédio na tela: de 1,27 para 0,52 milhão (com o passe da sombra, de 2,13 para 0,93). Na sala, a
-sombra e a luz novas custam de 5 a 6%.
+Triângulos por quadro com o prédio na tela: de 1,27 para 0,57 milhão (com o passe da sombra, de 2,13 para 1,01). Em tela
+de densidade 2, a sombra e a luz novas custam cerca de 2%, perto da variação entre uma medição e outra.
 
 ## Desenho
 
