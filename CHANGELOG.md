@@ -19,6 +19,9 @@ do meio (0.**3**.0).
 - **Luz e sombra no 3D:** à noite, os abajures clareiam o piso, as paredes, os móveis e quem está perto deles, e os postes
   clareiam a calçada, a cerca viva e os carros. Os móveis fazem sombra no tapete, no chão e nos objetos em volta. Em
   telas comuns, a vista do prédio inteiro ficou mais leve para a placa de vídeo.
+- **Personagens e texturas no 3D:** as pessoas têm corpo contínuo, mãos, rosto com pálpebra, nariz e boca, cabelo em mechas
+  e roupa com gola, punho e barra, nas cores e no estilo que cada agente já tinha. De perto, madeira mostra o veio, tecido
+  mostra a trama, e piso, tijolo e lambri têm relevo.
 - **Fila de decisão nas Pendências (modo equipe):** primeiro as perguntas e o que está travado, depois as revisões, as
   suas tarefas e o que você pediu a outras pessoas, sempre da mais antiga para a mais nova. Cada revisão diz qual agente
   entregou, e dá para filtrar por agente. Depois de decidir uma, a seguinte abre sozinha; "Próxima" passa adiante sem

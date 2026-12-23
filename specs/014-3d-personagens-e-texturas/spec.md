@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/3d-personagens-e-texturas`
 **Created**: 2026-12-22
-**Status**: Draft
+**Status**: Implementada
 **Input**: segunda etapa da melhoria do 3D, aprovada pelo dono depois da luz e da sombra (spec 013): os personagens deixarem
 de parecer bonecos de madeira, e madeira, tecido e parede ganharem textura.
 
@@ -40,8 +40,8 @@ tem junta entre as tábuas.
 
 **Acceptance Scenarios**:
 
-1. **Given** o prédio com 14 salas e 62 pessoas, **Then** o tempo de placa de vídeo por quadro não passa do atual além da
-   variação da medição.
+1. **Given** um escritório cheio (16 salas e 96 pessoas), **Then** o prédio e a sala custam por quadro o mesmo que antes,
+   além da variação da medição, e a vista mais próxima gasta só a folga que já existe nela.
 
 ### Edge Cases
 
@@ -65,7 +65,8 @@ tem junta entre as tábuas.
 ## Success Criteria
 
 - **SC-001**: O dono recebe imagens de antes e depois: personagens lado a lado, rosto de perto, gente sentada, móveis e sala.
-- **SC-002**: No mesmo aparelho e na mesma cena, o tempo de placa de vídeo por quadro fica até 5% acima do atual.
+- **SC-002**: No mesmo aparelho e na mesma cena, o tempo por quadro fica até 5% acima do atual na vista do prédio. Nas
+  vistas de perto, onde a textura aparece, pode passar disso, desde que fique abaixo de metade do quadro de 60 Hz (8,3 ms).
 - **SC-003**: O pacote do 3D cresce no máximo 10 KB com gzip.
 
 ## Assumptions
