@@ -385,7 +385,12 @@ export class PermissionCard {
     this.always = h('div', { class: 'ui-perm__always', hidden: true }, h('span', { class: 'ui-perm__always-label', text: tr('Aprovar e não perguntar de novo:') }), list);
 
     this.reason = h('textarea', { class: 'ui-perm__reason', attrs: { rows: 2, maxlength: MESSAGE_MAX, placeholder: tr('Motivo (opcional, vai para o agente). Ex.: use pnpm em vez de npm'), 'aria-label': tr('Motivo da recusa (opcional)') } });
-    holdReload(() => !!this.reason.value.trim() && !!this.ctx.agent(this.agentId)?.permission);
+    // motivo ou resposta por mandar, enquanto o pedido ainda espera (o de agora, mesmo durante o timelapse)
+    holdReload(() => {
+      const waiting = this.ctx.store.liveSnapshot?.agents.find((a) => a.id === this.agentId)?.permission?.id === this.id;
+      const answered = this.askRefs.some((r) => r.other.checked || r.text.value.trim() || r.options.some((o) => o.checked));
+      return waiting && (answered || !!this.reason.value.trim());
+    });
     this.interrupt = h('input', { type: 'checkbox', class: 'ui-perm__check' });
     this.interruptRow = h('label', { class: 'ui-perm__check-row' }, this.interrupt, h('span', { text: tr('Interromper o agente (ele para e espera você)') }));
     this.denySubmit = h('button', { class: 'ui-btn ui-perm__btn ui-perm__btn--deny', type: 'submit' }, tr('Recusar'));

@@ -13329,6 +13329,10 @@ button.ui-board__stuck:hover {
   height: auto;
   padding: 8px 12px;
   transform: translateX(-50%);
-  background: var(--ui-bg-solid);
   white-space: normal;
+}
+
+.ui-stopped,
+.ui-stopped:hover {
+  background: var(--ui-bg-solid);
 }
