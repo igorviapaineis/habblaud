@@ -93,19 +93,24 @@ export function bevelBox(w: number, h: number, d: number, r: number): BufferGeom
 /**
  * Mede a UV em períodos do padrão, na peça antes de girar: o desenho tem o mesmo tamanho em toda peça e corre no
  * comprimento dela. Cada triângulo é visto pelo eixo que mais encara; `from` faz cada peça começar num ponto do padrão.
- * Quem já traz a UV medida em tiles (tubos e cabelos) avisa em `userData.laid`.
+ * Quem já traz a UV medida em tiles (tubos e cabelos) avisa em `userData.laid`. Na peça comprida demais para o inteiro (a rua
+ * passa de 600 tiles), o desenho cresce até caber: um triângulo só vai de ponta a ponta, e não dá para recomeçar no meio.
  */
 export function lay(g: BufferGeometry, scale: Vector3, span: number, from: number): Int16Array {
   const p = g.getAttribute('position');
   const out = new Int16Array(p.count * 2);
-  const put = (i: number, u: number, v: number) => out.set([Math.round((u / span + from) * UV_STEPS), Math.round((v / span + from * 0.618) * UV_STEPS)], i * 2);
+  let period = span;
+  const put = (i: number, u: number, v: number) => out.set([Math.round((u / period + from) * UV_STEPS), Math.round((v / period + from * 0.618) * UV_STEPS)], i * 2);
   if (g.userData.laid) {
     const uv = g.getAttribute('uv');
     for (let i = 0; i < p.count; i++) put(i, uv.getX(i), uv.getY(i));
     return out;
   }
   g.computeBoundingBox();
-  const size = g.boundingBox!.getSize(new Vector3()).multiply(scale).toArray();
+  const { min, max } = g.boundingBox!;
+  const size = max.clone().sub(min).multiply(scale).toArray();
+  const reach = Math.max(...[min, max].flatMap((v) => v.clone().multiply(scale).toArray()).map(Math.abs));
+  period = Math.max(span, reach / (0x7fff / UV_STEPS - 2));
   const long = size.indexOf(Math.max(...size));
   const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
   for (let i = 0; i < p.count; i += 3) {

@@ -49,6 +49,13 @@ describe('acabamentos no mesmo material', () => {
     }
   });
 
+  it('peça de centenas de tiles não estoura o inteiro da UV', () => {
+    const uv = lay(new BoxGeometry(620, 0.1, 6).toNonIndexed(), new Vector3(1, 1, 1), 0.8, 0.9);
+    const wide = Math.max(...uv.filter((_, i) => i % 2 === 0)) - Math.min(...uv.filter((_, i) => i % 2 === 0));
+    const deep = Math.max(...uv.filter((_, i) => i % 2 === 1)) - Math.min(...uv.filter((_, i) => i % 2 === 1));
+    expect(wide / deep).toBeCloseTo(620 / 6, 0);
+  });
+
   it('a escala da peça conta na medida do padrão', () => {
     const uv = lay(new BoxGeometry(1, 0.1, 0.1).toNonIndexed(), new Vector3(3, 1, 1), 1, 0);
     expect(Math.max(...uv) - Math.min(...uv)).toBe(3 * UV_STEPS);
