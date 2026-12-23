@@ -5,7 +5,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { notificationState, type Notifier } from './notify';
-import { loadPrefs, safeLocalStorage, type UiPrefs } from './prefs';
+import { loadPrefs, opens3d, safeLocalStorage, type UiPrefs } from './prefs';
 import { PushSettingsGroup } from './settings-push';
 import { SoundSettingsGroup } from './settings-sound';
 import type { SoundControl } from './sound';
@@ -337,8 +337,7 @@ export class SettingsPopover implements UiComponent {
     const p = this.ctx.prefs;
     this.visualMode.set(p.visualMode);
     for (const [key, r] of this.switches) {
-      // 3D: a vista que está na tela, que pode ter vindo do endereço (?3d=1) ou ter voltado para a de sempre.
-      const on = key === 'demo' ? !!this.ctx.store.liveSnapshot?.meta.demo : key === 'view3d' ? !!this.ctx.world.view3d : p[key];
+      const on = key === 'demo' ? !!this.ctx.store.liveSnapshot?.meta.demo : key === 'view3d' ? this.wants3d() : p[key];
       setAttr(r.btn, 'aria-checked', String(on));
       r.btn.disabled = key === 'demo' && this.demoBusy;
     }
@@ -368,9 +367,14 @@ export class SettingsPopover implements UiComponent {
     notif.btn.disabled = state === 'unsupported';
   }
 
+  /** A vista pedida: a do endereço (?3d=) ou, sem ele, a preferência. */
+  private wants3d(): boolean {
+    return opens3d(new URLSearchParams(location.search), this.ctx.prefs);
+  }
+
   /** Salva a vista escolhida e recarrega sem o ?3d= do endereço; se não deu para salvar, a escolha vai no endereço. */
   private toggle3d(): void {
-    const on = !this.ctx.world.view3d;
+    const on = !this.wants3d();
     this.ctx.updatePrefs({ view3d: on });
     const url = new URL(location.href);
     if (loadPrefs(safeLocalStorage()).view3d === on) url.searchParams.delete('3d');

@@ -120,16 +120,13 @@ export function createWorld3d(canvas: HTMLCanvasElement, store: OfficeStore): (W
   }
 }
 
-/** O endereço como a página abriu: a interface limpa os parâmetros ao seguir um link de agente ou entrega. */
-const OPENED = location.href;
-
 /**
  * O canvas da página já é 3D e não volta a desenhar em 2D: recarrega sem a opção. O `3d=0` garante a vista de sempre
  * mesmo se a preferência não puder ser gravada (senão a página recarregaria sem parar).
  */
 function leave3d(): void {
   forget3d(safeLocalStorage());
-  const url = new URL(OPENED);
+  const url = new URL(location.href);
   url.searchParams.set('3d', '0');
   location.replace(url);
 }
@@ -931,7 +928,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     });
     schedule(cap);
     if (cap && !sleepsBetweenFrames(cap) && lastTs && ts - lastTs < 1000 / cap - 2) return;
-    const realDt = lastTs ? Math.min(0.25, Math.max(0, (ts - lastTs) / 1000)) : 1 / 60;
+    const elapsed = lastTs ? Math.max(0, (ts - lastTs) / 1000) : 1 / 60;
+    const realDt = Math.min(0.25, elapsed);
     lastTs = ts;
     const dt = realDt * (playback ? Math.max(0, playback.scale()) : 1);
     if (playback) worldNow += dt * 1000;
@@ -939,7 +937,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       frame(playback ? worldNow : Date.now(), dt, realDt);
       failed = 0;
       // sem a placa de vídeo, a biblioteca deixa de desenhar sem avisar
-      lost = renderer.getContext().isContextLost() ? lost + realDt : 0;
+      lost = renderer.getContext().isContextLost() ? lost + elapsed : 0;
       if (lost < MAX_LOST) return;
     } catch (err) {
       console.error('[world3d]', err);
@@ -974,7 +972,6 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   };
 
   return {
-    view3d: true,
     select: (sel, o) => setSelection(sel, !!o?.focus),
     getSelection: () => selection,
     onSelect: on(selectCbs),

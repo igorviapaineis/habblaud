@@ -66,8 +66,6 @@ export interface SoundCue {
 }
 
 export interface WorldApi {
-  /** A vista na tela é a do escritório em 3D (client/src/world3d). */
-  readonly view3d?: boolean;
   /** Seleciona (ou limpa) um agente/sala. `focus` move a câmera até ele. */
   select(sel: Selection, opts?: { focus?: boolean }): void;
   getSelection(): Selection;
