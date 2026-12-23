@@ -4,10 +4,10 @@ import { type AnimationAction, AnimationMixer, type Bone, Color, Group, Matrix4,
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Appearance, HeldItem, Pose } from '../art/api';
 import { type Body, bodyOf, kitOf } from './assets';
-import { castFor } from './cast';
+import { type Actor, toneOf } from './cast';
 import { DESK_H } from './furniture';
 import { type Costume, drawCape, drawHat } from './season';
-import { Palette, release, Shape } from './shape';
+import { levels, Palette, release, Shape } from './shape';
 
 /** Raio da cabeça com que os chapéus foram desenhados (season.ts). */
 const HEAD = 0.175;
@@ -176,16 +176,18 @@ function heldModel(item: HeldItem, skin: string): Shape | null {
 }
 
 /**
- * Tinge a roupa de cima com a cor do agente: o alfa da textura diz onde é pano, e a dobra e a costura vêm do claro e do
- * escuro do original, medidos contra a média dele.
+ * Tinge a roupa de cima com a cor do agente e leva a pele ao tom dele. O alfa da textura diz onde: cheio é pano (a dobra e a
+ * costura vêm do claro e do escuro do original, medidos contra a média dele), metade é pele, zero fica como na foto.
  */
 const DYE = {
   key: 'person',
-  pars: 'uniform vec3 dye;\n  uniform float dyeMean;',
+  pars: 'uniform vec3 dye;\n  uniform vec3 tone;\n  uniform float dyeMean;',
   apply: /* glsl */ `#include <map_fragment>
   #ifdef USE_MAP
     float fold = dot(diffuseColor.rgb / max(diffuse, vec3(0.001)), vec3(0.2126, 0.7152, 0.0722)) / dyeMean;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * dye * clamp(mix(1.0, fold, 0.85), 0.0, 2.2), sampledDiffuseColor.a);
+    float worn = smoothstep(0.55, 0.95, sampledDiffuseColor.a);
+    vec3 bare = diffuseColor.rgb * mix(vec3(1.0), tone, min(1.0, sampledDiffuseColor.a * 2.0));
+    diffuseColor.rgb = mix(bare, diffuse * dye * clamp(mix(1.0, fold, 0.85), 0.0, 2.2), worn);
   #endif`,
 } as const;
 
@@ -193,7 +195,7 @@ const DYE = {
 function cloth(hex: string): Color {
   const c = new Color(hex);
   const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
-  return c.setHSL(hsl.h, hsl.s * 0.62, Math.min(0.78, 0.08 + hsl.l * 0.82));
+  return c.setHSL(hsl.h, hsl.s * 0.74, Math.min(0.76, 0.05 + hsl.l * 0.74));
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -245,7 +247,7 @@ interface Arm extends Limb {
 }
 
 /** O arquivo da pessoa já chegou? O primeiro pedido começa a baixar. */
-export const personReady = (look: Appearance): boolean => !!bodyOf(castFor(look).file);
+export const personReady = (who: Actor): boolean => !!bodyOf(who.file);
 
 export class Person {
   /** Pés na origem, olhando para +Z. */
@@ -273,10 +275,9 @@ export class Person {
   private placed = false;
   private readonly height: number;
 
-  constructor(readonly look: Appearance, readonly costume?: Costume) {
-    const { file, look: sex } = castFor(look);
-    const body = bodyOf(file) as Body;
-    this.sex = sex;
+  constructor(readonly look: Appearance, who: Actor, readonly costume?: Costume) {
+    const body = bodyOf(who.file) as Body;
+    this.sex = who.look;
     this.rig = clone(body.scene);
     this.root.add(this.rig);
     this.root.updateMatrixWorld(true);
@@ -291,8 +292,9 @@ export class Person {
       const mat = new MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughness: hair ? 0.75 : 0.72, metalness: 0 });
       if (hair) Object.assign(mat, { alphaTest: 0.4, side: src.side });
       if (mat.map) mat.map.anisotropy = 8;
-      m.material = this.palette.add(mat, hair ? undefined : { ...DYE, uniforms: { dye: { value: dye }, dyeMean: { value: Math.max(0.02, 0.2126 * mean.r + 0.7152 * mean.g + 0.0722 * mean.b) } } });
+      m.material = this.palette.add(mat, hair ? undefined : { ...DYE, uniforms: { dye: { value: dye }, tone: { value: toneOf(who, look.skin) }, dyeMean: { value: Math.max(0.02, 0.2126 * mean.r + 0.7152 * mean.g + 0.0722 * mean.b) } } });
       m.castShadow = m.receiveShadow = true;
+      if (!hair) levels(m);
       // folga para o braço erguido: evita refazer a esfera a cada pose
       m.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.4);
       this.meshes.push(m);

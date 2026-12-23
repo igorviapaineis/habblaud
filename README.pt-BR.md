@@ -1695,7 +1695,8 @@ estável: o mesmo aviso vale para as atualizações do Codex.
 ## Licença
 
 [MIT](LICENSE). As imagens em `client/public/assets` (logotipo, ilustrações, quadros e pôsteres) foram geradas com
-IA para este projeto e convertidas em pixel art pelos scripts de `scripts/assets/`.
+IA para este projeto e convertidas em pixel art pelos scripts de `scripts/assets/`. As pessoas, os móveis e as superfícies da vista em 3D vêm
+do Microsoft Rocketbox (MIT) e do Poly Haven (CC0): veja [os créditos](client/public/assets/3d/CREDITS.md).
 
 ## Vida social
 

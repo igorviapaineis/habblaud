@@ -449,15 +449,14 @@ export class Shape {
 export const detail = { far: false };
 
 /**
- * Junta os vértices que caem na mesma célula de `cell` tiles e devolve os triângulos que sobram (três índices cada). `group`
- * separa o que se move junto: dois ossos não dividem vértice. O que é fino mas comprido (haste, pé de mesa) fica como é: some
- * a largura, mas o comprimento ainda aparece de longe.
+ * Junta os vértices que caem na mesma célula de `cell` tiles e devolve os triângulos que sobram (três índices cada). O que é
+ * fino mas comprido (haste, pé de mesa) fica como é: some a largura, mas o comprimento ainda aparece de longe.
  */
-export function simplify(pos: ArrayLike<number>, cell: number, group?: (i: number) => number): Uint32Array {
+export function simplify(pos: ArrayLike<number>, cell: number): Uint32Array {
   const first = new Map<number, number>();
   const at = (i: number) => {
     const cut = (k: number) => Math.round(pos[i * 3 + k] / cell) + 8192;
-    const key = ((cut(0) * 16384 + cut(2)) * 16384 + cut(1)) * 32 + (group?.(i) ?? 0);
+    const key = (cut(0) * 16384 + cut(2)) * 16384 + cut(1);
     const seen = first.get(key);
     if (seen === undefined) first.set(key, i);
     return seen ?? i;
@@ -481,17 +480,16 @@ export function simplify(pos: ArrayLike<number>, cell: number, group?: (i: numbe
 export function levels<T extends Mesh>(mesh: T, cell = 0.05): T {
   const g = mesh.geometry as BufferGeometry;
   if (!g.userData.fine) {
-    const bone = g.getAttribute('skinIndex') as BufferAttribute | undefined;
     const pos = g.getAttribute('position').array;
     const fine = pos.length / 3;
-    const pick = simplify(pos, cell, bone && ((i) => bone.getX(i)));
+    const pick = simplify(pos, cell);
     for (const [name, a] of Object.entries(g.attributes) as [string, BufferAttribute][]) {
       const size = a.itemSize;
       const array = new (a.array.constructor as Float32ArrayConstructor)(a.array.length + (pick.length / 2) * size);
       array.set(a.array);
       for (let i = 0; i < pick.length; i += 2) {
-        // a posição e os ossos vêm do mesmo vértice; a cor e a normal, do canto original
-        const from = pick[name === 'position' || name.startsWith('skin') ? i + 1 : i];
+        // a posição vem do vértice da célula; a cor e a normal, do canto original
+        const from = pick[name === 'position' ? i + 1 : i];
         for (let k = 0; k < size; k++) array[(fine + i / 2) * size + k] = a.array[from * size + k];
       }
       g.setAttribute(name, new BufferAttribute(array, size, a.normalized));

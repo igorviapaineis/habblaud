@@ -53,6 +53,7 @@ import { Cars } from './cars';
 import { Exterior, shellLayout, SKY } from './exterior';
 import { Effects, Glow } from './fx';
 import { Hud, OFF } from './hud';
+import { Casting } from './cast';
 import { Person, personReady } from './person';
 import { Post } from './post';
 import { closeUp, reliefAt } from './light';
@@ -223,6 +224,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
   const soundCbs = new Set<(c: SoundCue) => void>();
   const menuCbs = new Set<(roomId: string, at: { x: number; y: number }) => void>();
   const actors = new Map<string, Actor>();
+  const casting = new Casting();
   const areas = new Map<string, Area>();
   const insets: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   const abort = new AbortController();
@@ -540,6 +542,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     const until = performance.now() + BUILD_BUDGET;
     let built = false;
     const seen = new Set<string>();
+    casting.sync(sim.people());
     for (const ch of sim.people()) {
       if (ch.inside || ch.alpha <= 0.05 || now < ch.hiddenUntil) continue;
       const spot = ch.seated ? sim.spots.get(ch.atSpot) : undefined;
@@ -548,14 +551,15 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       let a = actors.get(ch.id);
       const costume = seasonalCostume(season, ch.info.seed);
       if (!a || a.body.look !== ch.appearance || a.body.costume !== costume) {
-        if (!personReady(ch.appearance)) {
+        const who = casting.of(ch.id);
+        if (!personReady(who)) {
           // o arquivo dela ainda está chegando
           motion = true;
           if (!a) continue;
         } else if (!built || performance.now() < until) {
           built = true;
           dropActor(ch.id);
-          a = { ch, body: new Person(ch.appearance, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
+          a = { ch, body: new Person(ch.appearance, who, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
           a.blob.rotation.x = -Math.PI / 2;
           a.blob.position.y = 0.035;
           people.add(a.body.root, a.blob);

@@ -1,6 +1,6 @@
 // Arquivos da vista em 3D (specs/015-3d-realista): pessoas e movimentos do Microsoft Rocketbox (MIT) e móveis e superfícies do
 // Poly Haven (CC0), já reduzidos por scripts/assets3d. Tudo sai do próprio Habblaud; nada é buscado em outro servidor.
-import { type AnimationClip, BufferAttribute, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three';
+import { type AnimationClip, BufferAttribute, BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -78,6 +78,25 @@ export function kitOf(): Kit {
   return kit;
 }
 
+/** A pessoa de perto e, depois dela, a versão leve: `levels` (shape.ts) desenha uma ou outra. */
+function joined(near: BufferGeometry, far: BufferGeometry): BufferGeometry {
+  const g = new BufferGeometry();
+  const first = near.getAttribute('position').count;
+  for (const [name, a] of Object.entries(near.attributes)) {
+    const [b, size] = [far.getAttribute(name), a.itemSize];
+    const out = new (name === 'skinIndex' ? Uint8Array : Float32Array)((a.count + b.count) * size);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k);
+    for (let i = 0; i < b.count; i++) for (let k = 0; k < size; k++) out[(a.count + i) * size + k] = b.getComponent(i, k);
+    g.setAttribute(name, new BufferAttribute(out, size));
+  }
+  const [x, y] = [near.index!, far.index!];
+  g.setIndex([...x.array, ...Array.from(y.array, (i) => i + first)]);
+  g.userData = { fine: x.count, coarse: y.count };
+  near.dispose();
+  far.dispose();
+  return g;
+}
+
 const bodies = new Map<string, Body | null>();
 
 /** A pessoa `name`, ou null enquanto o arquivo dela não chega (o primeiro pedido começa a baixar). */
@@ -89,7 +108,14 @@ export function bodyOf(name: string): Body | null {
     (g: GLTF) => {
       // as medidas vêm na malha
       let extras = {} as Pick<Body, 'top' | 'skull'>;
-      g.scene.traverse((o) => void (o.userData.skull && (extras = o.userData as typeof extras)));
+      const part = new Map<string, Mesh>();
+      g.scene.traverse((o) => {
+        if (o.userData.skull) extras = o.userData as typeof extras;
+        if ((o as Mesh).isMesh) part.set(((o as Mesh).material as MeshStandardMaterial).name, o as Mesh);
+      });
+      const [near, far] = [part.get('corpo')!, part.get('longe')!];
+      near.geometry = joined(near.geometry, far.geometry);
+      far.removeFromParent();
       bodies.set(name, { scene: g.scene, top: extras.top, skull: extras.skull });
     },
     (err) => {

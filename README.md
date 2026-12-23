@@ -1684,7 +1684,8 @@ the same warning applies to Codex updates.
 ## License
 
 [MIT](LICENSE). The images in `client/public/assets` (logo, illustrations, pictures and posters) were generated with
-AI for this project and converted into pixel art by the scripts in `scripts/assets/`.
+AI for this project and converted into pixel art by the scripts in `scripts/assets/`. The people, furniture and surfaces of the 3D view come from
+Microsoft Rocketbox (MIT) and Poly Haven (CC0): see [the credits](client/public/assets/3d/CREDITS.md).
 
 ## Social life
 
