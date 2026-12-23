@@ -17,8 +17,9 @@ com movimento natural.
 
 **Acceptance Scenarios**:
 
-1. **Given** um agente, **When** a página abre de novo ou em outro computador, **Then** ele é sempre a mesma pessoa, a mais
-   parecida com a aparência que já tinha (sexo, pele, cabelo e tipo de roupa).
+1. **Given** um agente, **When** a página abre de novo no mesmo navegador, **Then** ele é a mesma pessoa, a mais parecida
+   com a aparência que já tinha (sexo, pele, cabelo e tipo de roupa). Em outro navegador pode ser outra, porque a escolha
+   desvia de quem já está na sala.
 2. **Given** dois agentes na mesma sala, **Then** eles não são a mesma pessoa com a mesma roupa enquanto houver opção.
 3. **Given** cada pose que existe hoje (digitar, andar, correr, levantar a mão, dormir, beber, conversar e as outras),
    **Then** ela é reconhecível, com os pés no chão, sentada na cadeira e com as mãos no teclado.
@@ -52,7 +53,7 @@ móveis com forma e acabamento de móvel.
 ## Requirements
 
 - **FR-001**: A simulação, a interface, os cliques, as permissões e o que o servidor envia MUST ficar como estão: muda só o
-  desenho em `client/src/world3d`.
+  desenho em `client/src/world3d`, mais a espera e o aviso antes de a página voltar sozinha para a pixel art.
 - **FR-002**: Todo arquivo de terceiros MUST ter licença que permita redistribuir (MIT ou CC0), com origem e aviso no repo.
 - **FR-003**: Nenhum serviço externo MUST ser chamado pelo navegador: os arquivos são servidos pelo próprio Habblaud.
 - **FR-004**: A primeira sala modelo MUST ser aprovada pelo dono antes de o resto do prédio mudar.
