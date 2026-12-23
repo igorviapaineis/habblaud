@@ -71,6 +71,10 @@ A pessoa liga e desliga o 3D nas Configurações, sem precisar conhecer o endere
 2. **Given** o 3D aberto pela opção ou pelo endereço, **When** ela desliga, **Then** a página recarrega na vista de sempre.
 3. **Given** a opção ligada e um 3D que falha ou um navegador sem suporte, **When** a página abre, **Then** aparece a vista
    de sempre, sem recarregar em laço, e a opção fica desligada.
+4. **Given** a opção ligada e o 3D que não pôde ser baixado, **Then** aparece a vista de sempre e a opção continua ligada
+   para a próxima visita.
+5. **Given** um navegador que não deixa gravar preferências, **When** a pessoa liga ou desliga, **Then** a vista muda mesmo
+   assim, só naquele endereço.
 
 ### Edge Cases
 

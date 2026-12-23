@@ -5,7 +5,7 @@ import type { UiComponent, UiContext } from './context';
 import { h, iconButton, setAttr, setHidden, setText } from './dom';
 import { ICONS } from './icons';
 import { notificationState, type Notifier } from './notify';
-import type { UiPrefs } from './prefs';
+import { loadPrefs, safeLocalStorage, type UiPrefs } from './prefs';
 import { PushSettingsGroup } from './settings-push';
 import { SoundSettingsGroup } from './settings-sound';
 import type { SoundControl } from './sound';
@@ -368,11 +368,13 @@ export class SettingsPopover implements UiComponent {
     notif.btn.disabled = state === 'unsupported';
   }
 
-  /** Salva a vista escolhida e recarrega sem o ?3d= do endereço, que mandaria mais que a escolha. */
+  /** Salva a vista escolhida e recarrega sem o ?3d= do endereço; se não deu para salvar, a escolha vai no endereço. */
   private toggle3d(): void {
-    this.ctx.updatePrefs({ view3d: !this.ctx.world.view3d });
+    const on = !this.ctx.world.view3d;
+    this.ctx.updatePrefs({ view3d: on });
     const url = new URL(location.href);
-    url.searchParams.delete('3d');
+    if (loadPrefs(safeLocalStorage()).view3d === on) url.searchParams.delete('3d');
+    else url.searchParams.set('3d', on ? '1' : '0');
     history.replaceState(null, '', url);
     location.reload();
   }
