@@ -10,7 +10,7 @@ import type { AreaLayout, ExteriorProp, FloorPatch, TileRect } from '../world/la
 import { tube } from './figure';
 import { bush, flowerbed, Foliage, hedge, leafy, pine, tree } from './foliage';
 import { type Finish, levels, paint, Palette, release, Shape } from './shape';
-import { type Ground, groundOf, patch } from './surface';
+import { type Ground, groundOf, patch, wideOf } from './surface';
 
 /** Quanto a rua e a calçada seguem além do terreno, até sumir na névoa. */
 const BEYOND = 220;
@@ -135,7 +135,7 @@ export class Exterior {
     for (let x = bounds.x - 60; x < bounds.x + bounds.w + 60; x += 2.4) s.slab(1.2, 0.004, 0.13, '#f2cf63', x, -0.054, (z0 + z1) / 2);
     for (const [kind, list] of byKind) {
       const g = groundOf(kind);
-      const m = new Mesh(mergeGeometries(list)!, this.palette.add(new MeshStandardMaterial({ map: g.map, normalMap: g.normalMap, roughness: g.roughness, vertexColors: true })));
+      const m = new Mesh(mergeGeometries(list)!, this.palette.add(new MeshStandardMaterial({ map: g.map, normalMap: g.normalMap, roughness: g.roughness, vertexColors: true }), wideOf(kind)));
       for (const x of list) x.dispose();
       m.receiveShadow = true;
       this.root.add(m);

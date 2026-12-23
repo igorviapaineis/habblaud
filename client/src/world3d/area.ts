@@ -155,6 +155,9 @@ export class AreaModel {
   /** Folhas de porta que correm: elevador (0 e 1) e a entrada do corredor. */
   readonly leaves: { id: string; node: Group; x: number; z: number; dx: number; dz: number }[] = [];
   private readonly solid = new Shape();
+  /** Revestimento do pé das quatro paredes, que nunca se mexe: vira uma malha por material. */
+  private readonly stubs = new Map<Ground, BufferGeometry[]>();
+  private readonly coat = new Map<Ground, MeshStandardMaterial>();
   private readonly flat: { geo: BufferGeometry; into: Group }[] = [];
   private atlas: { ctx: CanvasRenderingContext2D; tex: CanvasTexture; x: number; y: number; row: number } | null = null;
   private drawnAt = -1e9;
@@ -167,6 +170,7 @@ export class AreaModel {
     this.floor();
     this.furniture();
     for (const side of ['north', 'south', 'west', 'east'] as const) this.wall(side);
+    this.clad(this.stubs, this.root);
     for (const item of info.layout.wallItems) this.wallItem(item);
     if (info.layout.kind === 'corridor' && !info.layout.id.startsWith('shell')) this.entrance();
     this.root.add(this.solid.build(this.palette));
@@ -178,6 +182,7 @@ export class AreaModel {
 
   private ground(kind: FloorPatch['kind']): Ground {
     const { theme } = this.info;
+    if (kind === 'tile_white') return 'tile_floor';
     if (!theme || kind !== 'carpet') return kind;
     return theme.deskVariant === 'white' ? 'carpet' : theme.deskVariant === 'dark' ? 'wood_dark' : 'wood';
   }
@@ -374,7 +379,7 @@ export class AreaModel {
     upper.position.y = STUB;
     this.root.add(upper);
     const high = new Shape();
-    const cloth = new Map<Ground, { low: BufferGeometry[]; high: BufferGeometry[] }>();
+    const tall = new Map<Ground, BufferGeometry[]>();
     const both = (y0: number, y1: number, fn: (s: Shape, from: number, to: number, base: number) => void) => {
       if (y0 < STUB) fn(this.solid, y0, Math.min(STUB, y1), 0);
       if (y1 > STUB) fn(high, Math.max(STUB, y0), y1, STUB);
@@ -393,13 +398,13 @@ export class AreaModel {
         const [lo, hi] = [Math.max(y0, from), Math.min(y1, coat.to)];
         from = coat.to;
         if (hi - lo < 0.005) continue;
-        const c = cloth.get(coat.kind) ?? cloth.set(coat.kind, { low: [], high: [] }).get(coat.kind)!;
         both(lo, hi, (_, a, b, base) => {
           const g = panel(u0, u1, a, b, coat.kind, coat.color);
           g.translate(mid, (a + b) / 2 - base, 0);
           g.rotateY(yaw);
           g.translate(ox, 0, oz);
-          (base ? c.high : c.low).push(g);
+          const into = base ? tall : this.stubs;
+          into.set(coat.kind, [...(into.get(coat.kind) ?? []), g]);
         });
         if (coat.trim) both(lo, hi, (s, a, b, base) => put(s, () => this.dado(s, coat, u0, u1, a, b, base)));
       }
@@ -426,7 +431,7 @@ export class AreaModel {
         const mid = (a + b) / 2;
         put(this.solid, () => {
           if (glass) this.solid.box(b - a, 0.08, 0.1, '#aab2be', mid, 0, -THICK / 2, 'metal');
-          else this.solid.box(b - a, 0.13, 0.03, skirt, mid, 0, 0.012, 'matte', undefined, 0.006).slab(b - a, 0.02, THICK, top, mid, STUB - 0.012, -THICK / 2);
+          else this.solid.box(b - a, 0.13, 0.03, skirt, mid, 0, 0.012, 'matte', undefined, 0.006).slab(b - a, 0.02, THICK - 0.008, top, mid, STUB - 0.012, -THICK / 2);
         });
         if (glass)
           for (let x = a; x <= b + 0.01; x += (b - a) / Math.max(1, Math.round((b - a) / 1.4)))
@@ -443,20 +448,23 @@ export class AreaModel {
     }
     const { season } = this.info;
     if (season !== 'none' && side === 'north') for (const { a, b } of spans) put(high, () => drawGarland(high, season, a + 0.1, b - 0.1, WALL_H - STUB));
-    for (const [kind, { low, high: tall }] of cloth) {
-      const { map, normalMap, roughness } = groundOf(kind);
-      const mat = this.palette.add(new MeshStandardMaterial({ map, normalMap, roughness, vertexColors: true }));
-      for (const [list, into] of [[low, this.root], [tall, upper]] as const) {
-        if (!list.length) continue;
-        const m = new Mesh(mergeGeometries(list)!, mat);
-        for (const g of list) g.dispose();
-        m.receiveShadow = true;
-        into.add(m);
-      }
-    }
+    this.clad(tall, upper);
     // a parede não faz sombra: o sol "entra" como se ela estivesse sempre abaixada, em qualquer ângulo da câmera
     upper.add(high.build(this.palette, false));
     this.walls.push({ side, upper, open: true, cut: false, k: 1 });
+  }
+
+  /** Uma malha por material de parede. */
+  private clad(cloth: ReadonlyMap<Ground, BufferGeometry[]>, into: Group): void {
+    for (const [kind, list] of cloth) {
+      const { map, normalMap, roughness } = groundOf(kind);
+      let mat = this.coat.get(kind);
+      if (!mat) this.coat.set(kind, (mat = this.palette.add(new MeshStandardMaterial({ map, normalMap, roughness, vertexColors: true }))));
+      const m = new Mesh(mergeGeometries(list)!, mat);
+      for (const g of list) g.dispose();
+      m.receiveShadow = true;
+      into.add(m);
+    }
   }
 
   /** Meia parede trabalhada, entre as alturas `a` e `b`: ripas de madeira ou molduras, com o arremate no topo. */

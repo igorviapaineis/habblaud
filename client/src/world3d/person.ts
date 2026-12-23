@@ -47,6 +47,8 @@ export function tune(pose: Pose, seated: boolean, held: HeldItem, t: number): Tu
     o.right = at(x, y, z, palm, up);
   };
   const s = Math.sin;
+  // sentado, as mãos descansam nas coxas (no movimento gravado elas conversam)
+  if (seated) both(0.11, 0.09, 0.27, 1, -0.1);
   // com algo na mão, ela fica à frente do corpo
   if (held === 'box') both(0.17, 0.12, 0.3);
   else if (held !== 'none') o.right = at(0.2, seated ? 0.24 : 0.16, 0.27, 0, 0.1);
@@ -305,7 +307,7 @@ export class Person {
       const tip = bone(`${s}_Finger2`).position.clone().normalize();
       const index = bone(`${s}_Finger1`).position.clone().sub(bone(`${s}_Finger4`).position);
       index.addScaledVector(tip, -index.dot(tip)).normalize();
-      const frame = new Quaternion().setFromRotationMatrix(m0.makeBasis(v0.copy(tip).cross(index).normalize().clone(), index, tip)).invert();
+      const frame = new Quaternion().setFromRotationMatrix(m0.makeBasis(v0.copy(index).cross(tip).normalize(), index, tip)).invert();
       return { upper: bone(`${s}_UpperArm`), lower: bone(`${s}_Forearm`), end, frame, side, now: at(0.2, 0, 0.1), k: 0 };
     };
     this.arms = [arm('L', 1), arm('R', -1)];
@@ -457,7 +459,7 @@ export class Person {
       const tip = new Vector3(-a.side * 0.12, Math.sin(n.up * 1.5), Math.cos(n.up * 1.5)).normalize();
       const index = new Vector3(-a.side * Math.sin(n.palm * 1.5), Math.cos(n.palm * 1.5) * Math.cos(n.up * 1.5), -Math.sin(n.up * 1.5) * Math.cos(n.palm * 1.5));
       index.addScaledVector(tip, -index.dot(tip)).normalize();
-      const want = new Quaternion().setFromRotationMatrix(m0.makeBasis(tip.clone().cross(index).normalize(), index, tip)).premultiply(root.quaternion).multiply(a.frame);
+      const want = new Quaternion().setFromRotationMatrix(m0.makeBasis(index.clone().cross(tip).normalize(), index, tip)).premultiply(root.quaternion).multiply(a.frame);
       a.end.parent!.getWorldQuaternion(q1);
       a.end.quaternion.slerp(q2.copy(q1).invert().multiply(want), a.k);
       a.end.updateMatrixWorld(true);

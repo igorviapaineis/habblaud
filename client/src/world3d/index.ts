@@ -5,18 +5,20 @@ import {
   DirectionalLight,
   Fog,
   Group,
+  InstancedMesh,
+  MOUSE,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MOUSE,
   NeutralToneMapping,
   type Object3D,
+  PMREMGenerator,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   Raycaster,
   RingGeometry,
-  Scene,
   SRGBColorSpace,
+  Scene,
   TOUCH,
   Vector2,
   Vector3,
@@ -88,6 +90,8 @@ const SHADOW = 2048;
 const PERSON_SHADOW = 45;
 /** Descanso depois de montar algo, antes de voltar a medir a máquina (ms). */
 const SETTLE = 1500;
+/** ponytail: do 513º em diante a pessoa fica sem a mancha no chão; aumentar se um escritório chegar lá. */
+const MAX_BLOBS = 512;
 /** Tempo por quadro para montar salas novas (ms): o prédio aparece aos poucos, sem travar. */
 const BUILD_BUDGET = 10;
 const DARK: Rgb = [104, 104, 128];
@@ -97,7 +101,6 @@ const TV: ScreenMode[] = ['browser', 'idle', 'chat', 'code'];
 interface Actor {
   ch: Character;
   body: Person;
-  blob: Mesh;
   /** Pés e topo da cabeça na tela (px CSS), e a distância da câmera. */
   feet: Vector2;
   head: Vector2;
@@ -225,7 +228,11 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       c.fillRect(0, 0, 64, 64);
     }),
   });
-  const blobGeo = new PlaneGeometry(0.85, 0.85);
+  /** Uma mancha no chão por pessoa, todas numa malha só. */
+  const blobs = new InstancedMesh(new PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2), blobMat, MAX_BLOBS);
+  blobs.frustumCulled = false;
+  blobs.count = 0;
+  people.add(blobs);
 
   const selectCbs = new Set<(s: Selection) => void>();
   const hoverCbs = new Set<(id: string | null) => void>();
@@ -535,7 +542,6 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     const a = actors.get(id);
     if (!a) return;
     a.body.dispose();
-    a.blob.removeFromParent();
     actors.delete(id);
   };
 
@@ -547,6 +553,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     return out.set(((v.x + 1) / 2) * viewW, ((1 - v.y) / 2) * viewH);
   };
 
+  const spotAt = new Matrix4();
   const syncPeople = (now: number, dt: number) => {
     mark.visible = false;
     // montar uma pessoa leva quase um quadro: entram aos poucos (ao menos uma por quadro), e a troca de roupa espera a vez
@@ -554,6 +561,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
     let built = false;
     const seen = new Set<string>();
     casting.sync(sim.people());
+    blobs.count = 0;
     for (const ch of sim.people()) {
       if (ch.inside || ch.alpha <= 0.05 || now < ch.hiddenUntil) continue;
       const spot = ch.seated ? sim.spots.get(ch.atSpot) : undefined;
@@ -571,10 +579,8 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
           built = true;
           builtAt = performance.now();
           dropActor(ch.id);
-          a = { ch, body: new Person(ch.appearance, who, costume), blob: new Mesh(blobGeo, blobMat), feet: new Vector2(), head: new Vector2(), depth: 0 };
-          a.blob.rotation.x = -Math.PI / 2;
-          a.blob.position.y = 0.035;
-          people.add(a.body.root, a.blob);
+          a = { ch, body: new Person(ch.appearance, who, costume), feet: new Vector2(), head: new Vector2(), depth: 0 };
+          people.add(a.body.root);
           actors.set(ch.id, a);
         } else {
           motion = true;
@@ -585,8 +591,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
       if (ch.pose === 'walk' || ch.pose === 'run') motion = true;
       a.body.update(at, ch.pose, ch.held, now / 1000 + (ch.info.seed % 97), dt);
       const p = a.body.root.position;
-      a.blob.position.x = p.x;
-      a.blob.position.z = p.z;
+      if (blobs.count < MAX_BLOBS) blobs.setMatrixAt(blobs.count++, spotAt.makeTranslation(p.x, 0.035, p.z));
       a.depth = camera.position.distanceTo(p);
       a.body.shadow = a.depth < PERSON_SHADOW;
       const area = lightAt(p.x, p.z);
@@ -603,6 +608,7 @@ function build(canvas: HTMLCanvasElement, store: OfficeStore): WorldApi & { debu
         mark.material.opacity = 0.75 + Math.sin(now / 260) * 0.2;
       }
     }
+    blobs.instanceMatrix.needsUpdate = true;
     for (const id of [...actors.keys()]) if (!seen.has(id)) dropActor(id);
   };
 

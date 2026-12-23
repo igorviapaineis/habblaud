@@ -5,13 +5,14 @@ import type { FloorKind, WallStyle } from '../art/api';
 import { mix } from '../art/core/color';
 import { mulberry32 } from '../../../shared/hash';
 import { kitOf, type Tile } from './assets';
+import type { Extra } from './light';
 import { relief } from './pattern';
 import { paint } from './shape';
 
 export const WALL_H = 2.7;
 
-/** Pisos que o layout não distingue, mas o 3D sim (sala com mesa clara tem carpete; as outras, madeira), e o que é só de parede. */
-export type Ground = FloorKind | 'wood_dark' | 'plaster' | 'brick';
+/** Pisos que o layout não distingue, mas o 3D sim (sala com mesa clara tem carpete; as outras, madeira; banheiro, placa fosca), e o que é só de parede. */
+export type Ground = FloorKind | 'wood_dark' | 'tile_floor' | 'plaster' | 'brick';
 
 interface Surface {
   map: Texture;
@@ -38,8 +39,27 @@ const PHOTO: Partial<Record<Ground, [tile: Tile, span: number, roughness: number
 /** Azulejos: `n` por `n` placas em `span` tiles, com rejunte. */
 const TILED: Partial<Record<Ground, { n: number; span: number; colors: readonly string[]; joint: string }>> = {
   tile_check: { n: 4, span: 2, colors: ['#efece5', '#9fabae'], joint: '#c9c4ba' },
+  tile_floor: { n: 4, span: 2.4, colors: ['#bfc7c5', '#b7c0bf', '#c4cac7'], joint: '#8f9b9c' },
   tile_white: { n: 4, span: 1.2, colors: ['#f3f5f4', '#eceff0'], joint: '#bcc6c9' },
 };
+
+/**
+ * Chão a perder de vista: a mesma foto, girada e maior, entra por cima, e manchas largas mudam o tom. Sem isso o gramado
+ * visto do alto vira uma grade de quadrados iguais.
+ */
+const WIDE: Extra = {
+  key: 'wide',
+  pars: '',
+  uniforms: {},
+  apply: /* glsl */ `
+    vec2 far = mat2(0.8, 0.6, -0.6, 0.8) * vMapUv;
+    vec4 near = texture2D(map, vMapUv);
+    float blend = 0.35 + 0.45 * smoothstep(0.004, 0.03, fwidth(vMapUv.x));
+    diffuseColor.rgb *= mix(near.rgb, texture2D(map, far * 0.23 + 0.31).rgb, blend);
+    float patches = texture2D(map, far * 0.041, 2.0).g + texture2D(map, vMapUv * 0.017, 2.0).g;
+    diffuseColor.rgb *= 0.72 + 0.28 * patches / max(0.02, 2.0 * textureLod(map, vec2(0.5), 12.0).g);`,
+};
+export const wideOf = (kind: Ground): Extra | undefined => (kind === 'grass' ? WIDE : undefined);
 
 const grounds = new Map<Ground, Surface>();
 
